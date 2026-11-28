@@ -56,6 +56,8 @@ test('rw_dsh_install: missing dsh installs with npm when available, then records
     onExec: (cmd) => {
       // Post-install check first: `command -v dsh` finds the freshly installed CLI.
       if (/^command -v dsh$/.test(cmd.trim())) return { code: 0, stdout: '/usr/local/bin/dsh\n', stderr: '' }
+      // Verification: `command -v dsh && dsh --version` — the CLI is runnable.
+      if (/command -v dsh && dsh --version/.test(cmd)) return { code: 0, stdout: '0.2.2-rc.5\n', stderr: '' }
       // The probe loop's `command -v dsh` branch finds nothing before install.
       if (/command -v dsh/.test(cmd)) return { code: 1, stdout: '', stderr: '' }
       if (/command -v npm; command -v pnpm; command -v node; command -v curl; command -v wget/.test(cmd)) {
@@ -105,4 +107,122 @@ test('rw_dsh_install: a LOCAL session is refused (session-scoped like other tool
   } finally {
     await host.dispose()
   }
+})
+
+// ── robustness: categorized failures across platforms, permissions, networks ──
+
+test('rw_dsh_install: a network-level exec failure is categorized as [network] with a next step', async () => {
+  await withRemote({
+    onExec: (cmd) => {
+      // Simulate a dead SSH connection: every command fails at the transport.
+      if (/command -v dsh/.test(cmd)) return { code: 1, stdout: '', stderr: '' }
+      if (/command -v npm; command -v pnpm; command -v node; command -v curl; command -v wget/.test(cmd)) {
+        return { stdout: '/usr/bin/npm\n', code: 0 }
+      }
+      if (/npm install -g/.test(cmd)) return { code: -1, signal: 'TIMEOUT', stdout: '', stderr: 'ssh: connect to host 10.0.0.1 port 22: Connection timed out' }
+      return null
+    },
+    fn: async ({ host }) => {
+      await assert.rejects(
+        () => host.run('rw_dsh_install', {}),
+        (err) => /\[network\]/.test(String(err.message)) && /timed out|check the link/.test(String(err.message)),
+      )
+    },
+  })
+})
+
+test('rw_dsh_install: an installer timeout is categorized as [network], not a bare exit code', async () => {
+  await withRemote({
+    onExec: (cmd) => {
+      if (/command -v dsh/.test(cmd)) return { code: 1, stdout: '', stderr: '' }
+      if (/command -v npm; command -v pnpm; command -v node; command -v curl; command -v wget/.test(cmd)) {
+        return { stdout: '/usr/bin/npm\n', code: 0 }
+      }
+      // A delayed answer beyond the command timeout exercises the REAL pool
+      // deadline path (fake-ssh supports delayMs; a literal signal field would
+      // not survive the harness's channel encoding).
+      if (/npm install -g/.test(cmd)) return { code: 0, stdout: 'late\n', stderr: '', delayMs: 60000 }
+      return null
+    },
+    fn: async ({ host }) => {
+      await assert.rejects(
+        () => host.run('rw_dsh_install', {}),
+        (err) => /\[network\]/.test(String(err.message)) && /timed out/.test(String(err.message)),
+      )
+    },
+  })
+})
+
+test('rw_dsh_install: a permission failure on the install prefix is categorized as [permission]', async () => {
+  await withRemote({
+    onExec: (cmd) => {
+      if (/command -v dsh/.test(cmd)) return { code: 1, stdout: '', stderr: '' }
+      if (/command -v npm; command -v pnpm; command -v node; command -v curl; command -v wget/.test(cmd)) {
+        return { stdout: '/usr/bin/npm\n', code: 0 }
+      }
+      if (/npm install -g/.test(cmd)) return { code: 1, stdout: '', stderr: 'npm ERR! Error: EACCES: permission denied, mkdir /usr/local/lib/node_modules' }
+      return null
+    },
+    fn: async ({ host }) => {
+      await assert.rejects(
+        () => host.run('rw_dsh_install', {}),
+        (err) => /\[permission\]/.test(String(err.message)) && /write permission/.test(String(err.message)),
+      )
+    },
+  })
+})
+
+test('rw_dsh_install: a Windows remote without bash is refused with [platform-unsupported]', async () => {
+  const srv = await startFakeSsh({ platform: 'windows', users: { admin: { password: 'pw' } }, fs: {}, cwd: 'C:/work' })
+  const rec = machine({ host: '127.0.0.1', port: srv.port, username: 'admin', password: 'pw', workspace: 'C:/work', shell: 'native' })
+  const host = await createHost({ machines: [rec], config: { ...CONFIG, port: srv.port, username: 'admin', shell: 'native' } })
+  try {
+    await host.call('/dsh-remote/current', { body: { id: rec.id } })
+    await assert.rejects(
+      () => host.run('rw_dsh_install', {}),
+      (err) => /\[platform-unsupported\]/.test(String(err.message)) && /Git Bash|bash\.exe/.test(String(err.message)),
+    )
+  } finally {
+    await host.dispose()
+    await srv.close()
+  }
+})
+
+test('rw_dsh_install: an install that completes but is not runnable is caught by verification', async () => {
+  await withRemote({
+    onExec: (cmd) => {
+      if (/command -v dsh/.test(cmd) && !/&&/.test(cmd)) return { code: 1, stdout: '', stderr: '' }
+      if (/command -v npm; command -v pnpm; command -v node; command -v curl; command -v wget/.test(cmd)) {
+        return { stdout: '/usr/bin/npm\n', code: 0 }
+      }
+      if (/npm install -g/.test(cmd)) return { code: 0, stdout: 'added 1 package\n', stderr: '' }
+      if (/command -v dsh && dsh --version/.test(cmd)) return { code: 1, stdout: '', stderr: 'dsh: command not found' }
+      return null
+    },
+    fn: async ({ host }) => {
+      await assert.rejects(
+        () => host.run('rw_dsh_install', {}),
+        (err) => /\[verification\]/.test(String(err.message)) && /not runnable/.test(String(err.message)),
+      )
+    },
+  })
+})
+
+test('rw_dsh_install: a registry-reachability failure is categorized as [network] with proxy guidance', async () => {
+  await withRemote({
+    onExec: (cmd) => {
+      if (/command -v dsh/.test(cmd)) return { code: 1, stdout: '', stderr: '' }
+      if (/command -v npm; command -v pnpm; command -v node; command -v curl; command -v wget/.test(cmd)) {
+        return { stdout: '/usr/bin/npm\n', code: 0 }
+      }
+      if (/npm install -g/.test(cmd)) return { code: 1, stdout: '', stderr: 'npm ERR! network ETIMEDOUT: connect to registry.npmjs.org failed' }
+      return null
+    },
+    fn: async ({ host }) => {
+      await assert.rejects(
+        () => host.run('rw_dsh_install', {}),
+        (err) => /\[network\]/.test(String(err.message)) && /registry reachability|proxy/.test(String(err.message)),
+      )
+    },
+  })
 })
