@@ -95,7 +95,7 @@ DSH 0.2.0-rc.2 的 PTC 子调用不保存展示元数据，编辑卡仅显示请
 
 其余要点：
 
-- **21 个模型工具**（便于复制/检索）：`rw_info`、`rw_connect`、`rw_machines`、`rw_pick_workspace`、`rw_list_dir`、`rw_stat`、`rw_read_file`、`rw_write_file`、`rw_edit`、`rw_append`、`rw_mkdir`、`rw_remove`、`rw_move`、`rw_exec`、`rw_search`、`rw_download`、`rw_upload`、`rw_sync`、`rw_push`、`rw_forward`、`rw_disconnect`。
+- **22 个模型工具**（便于复制/检索）：`rw_info`、`rw_connect`、`rw_machines`、`rw_pick_workspace`、`rw_list_dir`、`rw_stat`、`rw_read_file`、`rw_write_file`、`rw_edit`、`rw_append`、`rw_mkdir`、`rw_remove`、`rw_move`、`rw_exec`、`rw_search`、`rw_download`、`rw_upload`、`rw_dsh_install`、`rw_sync`、`rw_push`、`rw_forward`、`rw_disconnect`。
 - **会话列表里区分本地/远程**（`0.8.43+`）—— 远程会话的行首有一个**绿点**，悬停显示 `user@host:port` 与远端路径；打开该会话后，标题栏还会常显一个主机标签（本地会话两者都没有）。判定只看会话 cwd 是否落在 `$DSH_HOME/remote-workspaces/…` 镜像里，所以「保存过但没在用」的机器不会给本地会话打标。
 - **远程会话的终端开箱即在远端**（`0.8.75+`）—— 侧栏终端的 shell 菜单里有插件贡献的 **remote ssh**：按 cwd 智能路由（远程镜像 → `ssh` 进远端工作目录；本地会话 → 自动回落本地 shell），在没人占位时它还是**默认 shell**。已保存的密码由本机凭据桥自动应答（`0.8.81+`，含操作系统钥匙串里的），不会再每次开终端都问一遍 `password:`。
 - **远程文件预览带行号与语法高亮**（`0.8.86+`）—— 代码文件用宿主自家的 Shiki 引擎着色；AI 回答里的 `文件:行号`（或 `#L行号`）链接点开直接落到那一行并闪烁提示。
