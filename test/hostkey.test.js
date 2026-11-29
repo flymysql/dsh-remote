@@ -157,6 +157,23 @@ test('a READ failure never quarantines the trust store, and the warning is print
   }
 })
 
+test('a READ failure fails CLOSED: accept-new must not trust an unverifiable new key', () => {
+  // Content corruption has explicit TOFU-restart semantics. A transient READ
+  // failure is different: the bytes may be perfectly good, so treating the
+  // store as empty would accept any presented key and could overwrite it.
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-hostkey-read-failclosed-'))
+  const store = path.join(dir, 'known_hosts.json')
+  mkdirSync(store) // readFileSync fails without saying the content is corrupt
+  try {
+    const guard = createHostKeyGuard({ host: 'new-host', port: 22, hostKeyMode: 'accept-new' }, store)
+    assert.equal(guard.verifier(makeKeyBlob('ssh-ed25519', 11)), false,
+      'an unreadable trust store must not turn into an empty TOFU store')
+    assert.match(String(guard.lastError), /could not be read|unreadable/i)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('a store incident does not overwrite a real connection error on the guard', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'dsh-hostkey-lasterr-'))
   const file = path.join(dir, 'known_hosts.json')
