@@ -192,6 +192,26 @@ test('listSessionDirs resolves both spellings of the same physical mirror', (t) 
   } finally { rmSync(home, { recursive: true, force: true }) }
 })
 
+test('listSessionDirs sees added and removed sessions across calls (the header cache is not an index)', () => {
+  // The scan caches each session's header facts (immutable per directory) but
+  // the DIRECTORY LIST is re-read every call, so a session created or deleted
+  // between two calls must show up / disappear immediately — the cache must
+  // never behave like a stale index.
+  const home = tempHome()
+  try {
+    const cwd = seedMirror(home)
+    const sessionsRoot = path.join(home, 'sessions')
+    seedSession(sessionsRoot, cwd, 'session-a')
+    assert.deepEqual(listSessionDirs({ sessionsRoot, cwd }).map((s) => s.id), ['session-a'])
+
+    const added = seedSession(sessionsRoot, cwd, 'session-b', { version: 4, suffix: '.zstd' })
+    assert.deepEqual(listSessionDirs({ sessionsRoot, cwd }).map((s) => s.id).sort(), ['session-a', 'session-b'])
+
+    rmSync(added, { recursive: true, force: true })
+    assert.deepEqual(listSessionDirs({ sessionsRoot, cwd }).map((s) => s.id), ['session-a'])
+  } finally { rmSync(home, { recursive: true, force: true }) }
+})
+
 test('deleteSessionsFor skips live sessions unless forced', async () => {
   const home = tempHome()
   try {
