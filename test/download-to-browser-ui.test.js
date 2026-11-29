@@ -68,14 +68,16 @@ for (const [baseURI, mount, local] of [
     const origin = new URL(baseURI).origin
     assert.equal(click.href, origin + mount + 'dsh-remote/download?path=' + encodeURIComponent(filePath)
       + '&sessionId=' + encodeURIComponent(sessionId) + (local ? '&workspace=local' : ''))
-    assert.equal(click.target, '_blank', 'HTTP errors must open away from the workspace')
+    assert.equal(click.target, undefined, 'the download must not flash a new tab: it is a same-origin attachment')
     assert.equal(click.rel, 'noopener')
     assert.equal(click.download, undefined, 'the response decides whether this is an attachment')
     assert.deepEqual(fixture.requests, [], 'HTTP downloads must not fetch the file in the page')
     await fixture.ui.tick()
     const tree = await fixture.render()
     assert.equal(fixture.download(tree).disabled, false)
-    assert.doesNotMatch(fixture.ui.text(tree), /Download started on this computer/)
+    // The click is fire-and-forget, but the note must still appear: returning
+    // no name from the anchor path turned this string into dead code.
+    assert.match(fixture.ui.text(tree), /Download started on this computer/)
   })
 }
 
