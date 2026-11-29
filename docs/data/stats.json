@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-11-28T19:58:34.291Z",
+  "generatedAt": "2026-11-29T07:22:26.246Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-11-28T19:58:33.908Z",
+    "generatedAt": "2026-11-29T07:22:25.986Z",
     "tz": "Asia/Shanghai",
     "daily": [
       {
@@ -123,16 +123,16 @@
       },
       {
         "day": "2026-11-29",
-        "dau": 2182
+        "dau": 2751
       }
     ],
-    "wau": 6445,
-    "mau": 9794,
-    "installs": 9794,
+    "wau": 6603,
+    "mau": 9936,
+    "installs": 9936,
     "byVersion": [
       {
         "version": "1.5.0",
-        "n": 4712
+        "n": 4731
       },
       {
         "version": "1.3.0",
@@ -140,11 +140,11 @@
       },
       {
         "version": "1.4.1",
-        "n": 3111
+        "n": 3114
       },
       {
         "version": "1.4.0",
-        "n": 2810
+        "n": 2811
       },
       {
         "version": "1.2.1",
@@ -156,11 +156,11 @@
       },
       {
         "version": "1.3.1",
-        "n": 2558
+        "n": 2561
       },
       {
         "version": "1.6.0",
-        "n": 2096
+        "n": 2324
       },
       {
         "version": "0.8.91",
@@ -168,7 +168,7 @@
       },
       {
         "version": "1.1.2",
-        "n": 1212
+        "n": 1221
       },
       {
         "version": "0.8.94",
@@ -182,15 +182,15 @@
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 6489
+        "n": 6574
       },
       {
         "platform": "darwin",
-        "n": 1838
+        "n": 1871
       },
       {
         "platform": "linux",
-        "n": 1438
+        "n": 1462
       },
       {
         "platform": "android",
@@ -209,15 +209,11 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-11-28T19:58:33.932Z",
-    "latest": "1.6.0",
-    "lastWeek": 137028,
-    "lastMonth": 349413,
+    "checkedAt": "2026-11-29T07:22:26.017Z",
+    "latest": "1.6.2",
+    "lastWeek": 148499,
+    "lastMonth": 367407,
     "daily": [
-      {
-        "day": "2026-10-29",
-        "downloads": 3607
-      },
       {
         "day": "2026-10-30",
         "downloads": 7713
@@ -333,6 +329,10 @@
       {
         "day": "2026-11-27",
         "downloads": 13310
+      },
+      {
+        "day": "2026-11-28",
+        "downloads": 21601
       }
     ],
     "zeroDays": [],
@@ -340,8 +340,8 @@
   },
   "repo": {
     "stars": 365,
-    "forks": 71,
-    "openIssues": 7,
-    "pushedAt": "2026-11-28T18:17:28Z"
+    "forks": 72,
+    "openIssues": 15,
+    "pushedAt": "2026-11-29T07:21:41Z"
   }
 }
