@@ -134,6 +134,21 @@ test('startExecJob registers with our own kind and forwards the streaming tap', 
   assert.deepEqual(rec.chunks.map((c) => c.channel), ['stdout', 'stderr'])
 })
 
+test('startExecJob reassembles UTF-8 text split across stream chunks', async () => {
+  const registry = fakeRegistry()
+  const expected = '中文-🐳\n'
+  const bytes = Buffer.from(expected, 'utf8')
+  const pool = fakePool(async (_cmd, opts) => {
+    for (const byte of bytes) opts.onData('stdout', Buffer.from([byte]))
+    return { code: 0, signal: null, stdout: '', stderr: '' }
+  })
+  const job = startExecJob(registry, { pool, command: 'echo unicode' })
+  await new Promise((r) => setTimeout(r, 20))
+  const rec = registry._rec(job.id)
+  assert.equal(rec.chunks.map((c) => c.text).join(''), expected,
+    'network chunk boundaries must not turn CJK/emoji output into replacement characters')
+})
+
 test('startExecJob reports exit codes and honours an explicit job deadline', async () => {
   const registry = fakeRegistry()
   const pool = fakePool(async () => ({ code: 0, signal: null, stdout: 'ok', stderr: '' }))
