@@ -191,7 +191,7 @@ test('#228: an empty query is a gateway/bad-request', async () => {
 })
 
 /** A pool whose exec streams NUL records through onData, like both real backends. */
-function streamingPool({ records, code = 0, stderr = '' }) {
+function streamingPool({ records, code = 0, stderr = '', chunkBytes = 0 }) {
   const calls = []
   return {
     calls,
@@ -199,8 +199,12 @@ function streamingPool({ records, code = 0, stderr = '' }) {
     async exec(script, opts = {}) {
       calls.push({ script, opts })
       for (const record of records) {
-        opts.onData?.('stdout', record + '\u0000')
-        if (opts.signal?.aborted) return { code: null, signal: 'ABORTED', stdout: '', stderr }
+        const bytes = Buffer.from(record + '\u0000', 'utf8')
+        const step = chunkBytes > 0 ? chunkBytes : bytes.length
+        for (let offset = 0; offset < bytes.length; offset += step) {
+          opts.onData?.('stdout', bytes.subarray(offset, Math.min(offset + step, bytes.length)))
+          if (opts.signal?.aborted) return { code: null, signal: 'ABORTED', stdout: '', stderr }
+        }
       }
       return { code, stdout: '', stderr }
     },
@@ -243,6 +247,27 @@ test('#228: streamed enumeration finds a file past maxOutputChars instead of tru
     assert.deepEqual(result.matches, [{ path: 'needle-at-the-end.txt', type: 'file' }],
       'the last record must survive even though buffered stdout would have been cut at 200k')
     assert.equal(result.incomplete, false)
+  } finally {
+    handle.dispose()
+  }
+})
+
+test('#228: UTF-8 filenames split across onData chunks stay intact', async () => {
+  // A network chunk is arbitrary byte framing, not a UTF-8 character boundary.
+  // Decoding each chunk with String(chunk) turns a CJK/emoji filename split
+  // across two chunks into U+FFFD replacement characters, so the file exists
+  // remotely but can never be found by its real name.
+  const service = new CoreService()
+  const pool = streamingPool({ records: ['/srv/proj/src/中文-🐳.txt'], chunkBytes: 1 })
+  const handle = installWorkspaceFilesRemote({
+    inject(names, cb) { cb({ get: () => service, effect: () => {} }) },
+  }, {
+    resolveBinding: (cwd) => (cwd === MIRROR.mirrorDir ? MIRROR : null),
+    poolForMachine: () => pool,
+  })
+  try {
+    const result = await service.search({ workspaceRoot: MIRROR.mirrorDir }, { query: '中文-🐳' })
+    assert.deepEqual(result.matches, [{ path: 'src/中文-🐳.txt', type: 'file' }])
   } finally {
     handle.dispose()
   }
