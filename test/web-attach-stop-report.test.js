@@ -17,8 +17,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -88,26 +88,39 @@ test('the stop command reaps a real dsh-named process group without blocking for
   if (process.platform !== 'linux' || !existsSync('/proc')) return t.skip('needs /proc (the stop command guards on it)')
   const dir = mkdtempSync(path.join(tmpdir(), 'dsh-stop-'))
   const bin = path.join(dir, 'dsh')
+  const pidFile = path.join(dir, 'pid')
   writeFileSync(bin, '#!/bin/sh\nsleep 30\n')
   chmodSync(bin, 0o755)
-  // detached: the child leads its own process group, exactly the shape
-  // `kill -- -$P` targets (the real launch uses setsid).
-  const child = spawn(bin, [], { detached: true, stdio: 'ignore' })
+  let pid = 0
   t.after(() => {
-    try { process.kill(-child.pid, 'SIGKILL') } catch { /* already gone */ }
+    if (pid) { try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ } }
     rmSync(dir, { recursive: true, force: true })
   })
-  await new Promise((resolve) => setTimeout(resolve, 150))
+  // Start the fake dsh through a shell that exits immediately, so it is
+  // reparented to init instead of staying OUR child. That matters: the stop
+  // command decides "dead" by /proc, a zombie still has a /proc entry, and the
+  // spawnSync below blocks this process's event loop — libuv cannot reap a
+  // direct child until it returns, so the probe would (correctly for a zombie)
+  // report FAILED. `setsid` makes it a process-group leader, the shape
+  // `kill -- -$P` targets (the real launch uses setsid too).
+  // The background child must not inherit the pipes: spawnSync reads stdout to
+  // EOF, so a child still holding them keeps THIS call blocked for its whole
+  // `sleep 30` (and the process is then already gone when we look for it).
+  const launch = spawnSync('sh', ['-c', 'setsid "$1" </dev/null >/dev/null 2>&1 & echo $! > "$2"', 'sh', bin, pidFile], { encoding: 'utf8' })
+  assert.equal(launch.status, 0, 'the fake remote must start: ' + String(launch.stderr || ''))
+  for (let i = 0; i < 50 && !existsSync(pidFile); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+  pid = Number(readFileSync(pidFile, 'utf8').trim())
+  assert.ok(pid > 0, 'the fake dsh pid must be readable')
+  for (let i = 0; i < 25 && !existsSync(`/proc/${pid}/cmdline`); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.match(readFileSync(`/proc/${pid}/cmdline`, 'utf8'), /dsh/, 'the argv must look like dsh for the kill to be allowed')
 
   const started = Date.now()
-  const res = spawnSync('sh', ['-c', buildStopCommand(child.pid)], { encoding: 'utf8', timeout: 15000 })
+  const res = spawnSync('sh', ['-c', buildStopCommand(pid)], { encoding: 'utf8', timeout: 15000 })
   const elapsed = Date.now() - started
   assert.equal(res.status, 0, 'the stop command must always exit 0 so teardown cannot fail the caller')
   assert.ok(!String(res.stdout).includes(STOP_FAILED_MARKER), 'the process must not survive: ' + String(res.stdout))
   assert.ok(elapsed < 2000, `a stop must not block for seconds (took ${elapsed}ms; the old probe waited 1-3s)`)
-  let alive = true
-  try { process.kill(child.pid, 0) } catch { alive = false }
-  assert.equal(alive, false, 'the PID must be gone after the stop command')
+  assert.equal(existsSync(`/proc/${pid}`), false, 'the PID must be gone after the stop command')
 })
 
 // ── the full chain: a real WebAttach, a scripted pool, the real route ────────

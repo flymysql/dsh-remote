@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.1 更新说明](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.1.md)：修复 `rw_dsh_install` 探针从未真正运行、安装路径记到错误机器，以及 `@` 补全把 SSH 连接/认证失败当成路径错误。
+[1.6.2 更新说明](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.2.md)：搜索快路径对齐（隐藏文件/gitignore）、工作区列表提速、open 中的关闭竞态、存储读错误不再被误隔离。
 
 ## 3 步开始
 
