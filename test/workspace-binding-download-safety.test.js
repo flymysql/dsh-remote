@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { requestSessionHint } from '../lib/binding.js'
 import { createFsRoutes, mirrorDownloadTarget } from '../lib/routes-fs.js'
+import { assertDownloadHasNoSymlinks } from '../lib/mirror-paths.js'
 import { createHost, machine } from './harness/plugin-host.js'
 import { startFakeSsh } from './harness/fake-ssh.js'
 
@@ -25,6 +26,40 @@ test('download targets use remote and local path grammars with separator-aware b
     assert.throws(() => mirrorDownloadTarget('/mirror', '/project', remote, path.posix), error => error.httpStatus === 403)
   }
   assert.throws(() => mirrorDownloadTarget('C:\\mirror', 'D:\\project', 'E:\\file', path.win32), error => error.httpStatus === 403)
+})
+
+test('a symlinked MIRROR ROOT is a supported layout; a link BELOW it is still refused', (t) => {
+  // Users relocate ~/.dsh (or one mirror) to another disk, and the plugin
+  // picked that path — the root is not remote-controlled, so it may be a
+  // symlink/junction. Only the segments below it are remote names, and those
+  // must never traverse a link. Before the fix the root itself was lstat'd and
+  // every rw_sync/download against a relocated mirror failed with the
+  // "must be a regular file" message meant for a file.
+  const base = mkdtempSync(path.join(tmpdir(), 'dsh-mirror-link-'))
+  const real = path.join(base, 'real')
+  const link = path.join(base, 'link')
+  mkdirSync(real)
+  try {
+    try {
+      symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
+    } catch {
+      return t.skip('directory links are unavailable')
+    }
+    assert.doesNotThrow(() => assertDownloadHasNoSymlinks(link, path.join(link, 'a.txt')),
+      'the mirror root itself may be a link')
+    assert.doesNotThrow(() => assertDownloadHasNoSymlinks(link, path.join(link, 'sub', 'deep', 'b.txt')))
+
+    const outside = path.join(base, 'outside')
+    mkdirSync(outside)
+    symlinkSync(outside, path.join(real, 'sub'), process.platform === 'win32' ? 'junction' : 'dir')
+    assert.throws(
+      () => assertDownloadHasNoSymlinks(link, path.join(link, 'sub', 'b.txt')),
+      /symbolic link inside the workspace mirror/,
+      'a link INSIDE the mirror must still be refused, and the message must name it',
+    )
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
 })
 
 test('Windows downloads reject remote names that could redirect or alias local files', () => {
