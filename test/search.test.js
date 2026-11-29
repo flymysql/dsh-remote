@@ -180,6 +180,12 @@ test('searchViaShell maps the search ignore rules onto per-tool flags', async ()
   assert.match(rgCmd, /--glob='!\*\.snap'/)
   assert.match(rgCmd, /--glob='!Library\/Caches\/'/, 'anchored rules go to rg')
   assert.match(rgCmd, /--glob='\*\.ts'/, 'the glob filter still applies')
+  // rg's defaults are NOT the walk's: dotfiles and .gitignore'd files would be
+  // silently missing (the #304 class of silent miss). One match past the cap
+  // keeps a file that fills it exactly honest.
+  assert.match(rgCmd, /(?:^|\s)--hidden(?:\s|$)/, 'rg must search hidden files, like the SFTP walk')
+  assert.match(rgCmd, /(?:^|\s)--no-ignore(?:\s|$)/, 'rg must not apply .gitignore, like the SFTP walk')
+  assert.match(rgCmd, /--max-count 501(?:\s|$)/, 'the cap is requested one past maxMatches (500 default) so a filled cap reports truncation')
   assert.match(rgCmd, / -- 'TODO' \.$/, 'the tools run from the search root, so globs anchor there')
 
   // grep: -I is "skip binary files" and must stay; excludes are basename-only.
@@ -250,6 +256,51 @@ test('searchViaShell honours the search ignore rules on a real tree', async (t) 
     assert.ok(gFiles.includes(path.join(root, 'Library/Caches/top.txt')),
       'grep cannot express an anchored rule (documented limitation)')
   }
+})
+
+test('searchViaShell finds hidden and gitignored files, like the SFTP walk', async (t) => {
+  // The fast path exists to return the SAME set the walk returns. rg's defaults
+  // disagreed: dotfiles/dot-dirs are skipped without --hidden, and everything
+  // .gitignore/.ignore excludes is skipped without --no-ignore. Users saw
+  // "that file does not exist" for `.env`, `.github/**` and local-only dirs on
+  // any POSIX host with ripgrep — and the walk found them on the same tree.
+  if (process.platform === 'win32') return t.skip('POSIX shell fast path only')
+  if (!hasShellTool('rg')) return t.skip('rg is not installed (the grep fallback has no --hidden)')
+
+  const root = writeTempTree({
+    '.env': 'NEEDLE dotfile\n',
+    '.github/workflows/ci.yml': 'NEEDLE dotdir\n',
+    'src/a.ts': 'NEEDLE src\n',
+    'ignored/b.ts': 'NEEDLE gitignored\n',
+  })
+  // A .git dir makes ripgrep apply .gitignore; the ignore rule is the point.
+  mkdirSync(path.join(root, '.git'))
+  writeFileSync(path.join(root, '.gitignore'), 'ignored/\n')
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const pool = { platform: 'posix', exec: async (script) => runShell(script) }
+  const r = await searchViaShell(pool, root, { pattern: 'NEEDLE', ignorePatterns: DEFAULT_SEARCH_IGNORE })
+  const files = [...new Set(r.matches.map((m) => m.path))]
+  for (const rel of ['.env', '.github/workflows/ci.yml', 'src/a.ts', 'ignored/b.ts']) {
+    assert.ok(files.includes(path.join(root, rel)), `${rel} must be found, got: ${JSON.stringify(files)}`)
+  }
+  assert.ok(!files.some((p) => p.split(path.sep).includes('.git') && !p.includes('.github')),
+    '--hidden must not resurface .git/ (it is in DEFAULT_SEARCH_IGNORE)')
+})
+
+test('searchViaShell reports truncation when a file fills the cap exactly', async (t) => {
+  // `--max-count` is PER FILE, so asking for exactly maxMatches made rg stop at
+  // the cap and print no "extra" row — parseGrepLines could not tell a complete
+  // result from a cut one (the #304 silent-miss class).
+  if (process.platform === 'win32') return t.skip('POSIX shell fast path only')
+  if (!hasShellTool('rg')) return t.skip('this pins the rg branch (grep prints every row)')
+
+  const root = writeTempTree({ 'one.ts': 'NEEDLE 1\nNEEDLE 2\nNEEDLE 3\nNEEDLE 4\n' })
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const pool = { platform: 'posix', exec: async (script) => runShell(script) }
+  const r = await searchViaShell(pool, root, { pattern: 'NEEDLE', maxMatches: 3 })
+  assert.equal(r.matches.length, 3, 'the cap still bounds the result')
+  assert.equal(r.truncated, true, 'a full cap means there may be more — say so')
 })
 
 test('searchViaShell reports scanned as distinct files with hits', async () => {
