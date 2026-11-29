@@ -2,6 +2,13 @@
 
 All notable changes to **dsh-remote**.
 
+## 1.6.1 — 2026-11-29
+### 修复：安装探针与 @ 补全的失败分类
+
+- **`rw_dsh_install` 的探针从未真正运行（#324）**：探针脚本此前用 `'; '` 拼接多行，`for ...; do;` 在所有 shell 里都是语法错误——远端在第一条判断前就以 exit 2 退出。于是 `probeOnly` 对已装 dsh 的机器回答「未安装」，已安装分支成为死代码，普通调用会在可用安装上重跑 `npm install -g`。改为换行拼接，`report()` 统一输出绝对路径与版本并退出，补 npm/pnpm 全局 prefix 回退（nvm / 自定义 prefix 下 `command -v dsh` 拿不到可用路径）；安装后重新探测而不是解析 installer 输出，定位不到就如实报告、不记录裸 `dsh`；安装命令去掉 `&& dsh --version`（全局 bin 未进 PATH 时会把成功报成失败）。
+- **`webAttachCommand` 落到错误的机器（#324）**：工具在会话绑定的机器上执行，却把路径写进 `store.currentId`（当前机器）；两台机器并存时会把 A 的路径写进 B 的记录。改为按 binding 反查（`machineRecordFor`）。
+- **`@` 补全把 SSH 连接/认证失败当成路径错误（#325）**：`ssh failed (exit 255): … Permission denied (publickey).` 同时命中 `Permission denied`，被归为「单个目录不可读」——每次按键返回空结果且永不打开熔断，代价是每次按键都重连一次。transport 文案改为优先判定并补齐 connect/auth 家族（`ssh failed`、publickey / privatekey / identity file / load key、authentication、please try again 等），目录 EACCES 仍降级为空结果。
+
 ## 1.6.0 — 2026-11-28
 ### 提交图、IDE 偏好与一大批健壮性修复
 
@@ -725,7 +732,8 @@ vs「没在 <文件> 里找到主机」。
   「在这台机器上打开这个目录」（走 /mirror，会建/复用镜像并把选择记在那台机器上）。之前是**一张卡片只显示当前机器**的
   最近工作区 —— 多机时会描述一台跟你正在看的行不同的机器。
 - **页面自动感知外部变化**：设置页每 5 秒轻量轮询一次注册表（本地 JSON 读取），并在窗口重新聚焦时刷新一次（含重读
-  ~/.ssh/config）。所以 agent 调 w_connect 换机器、或另一个标签页切机器，这边不用手动刷新就会跟上。
+  ~/.ssh/config）。所以 agent 调 
+w_connect 换机器、或另一个标签页切机器，这边不用手动刷新就会跟上。
 - 顺带修一个自己引入的问题：成功/错误提示原来只渲染在**手动表单内部**，而表单现在默认折叠 —— 列表里点「打开」「连接」的
   反馈会看不见。现在提示在面板级始终可见。
 

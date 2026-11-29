@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.0 更新说明](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.0.md)：远程提交图、IDE 按钮可见性偏好，以及搜索/同步/自更新/转发等一大批健壮性修复。
+[1.6.1 更新说明](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.1.md)：修复 `rw_dsh_install` 探针从未真正运行、安装路径记到错误机器，以及 `@` 补全把 SSH 连接/认证失败当成路径错误。
 
 ## 3 步开始
 
