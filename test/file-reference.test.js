@@ -329,6 +329,42 @@ test('overlay: a rejecting remote listing falls back and opens the breaker', asy
 // for failureCooldownMs — a per-path failure answers its own query empty and
 // leaves the provider ready, while a transport failure still trips the breaker
 // with exactly the original cooldown semantics.
+test('provider: an SSH CONNECT/auth failure is transport, not a per-path miss', async () => {
+  // The OpenSSH backend wraps every connect failure as
+  // `ssh failed (exit <code>): <stderr>` (lib/openssh.js), and sshd answers a
+  // rejected key with `Permission denied (publickey).` — a message that also
+  // matches the per-path wording. Classifying it per-path (the pre-fix bug)
+  // answers the keystroke `[]` and never opens the breaker, so every keystroke
+  // pays another connect attempt.
+  const shapes = [
+    'browse failed: ssh failed (exit 255): root@build.example: Permission denied (publickey).',
+    'browse failed: ssh failed (exit 255): root@build.example: Permission denied, please try again.',
+    'browse failed: ssh failed (exit 255): Load key "/home/u/.ssh/id_ed25519": Permission denied',
+    'browse failed: All configured authentication methods failed',
+  ]
+  for (const message of shapes) {
+    const provider = createRemoteFileReference({
+      listDir: async () => { throw new Error(message) },
+      config: { failureCooldownMs: 5000 },
+      onError: () => {},
+    })
+    // null (not []) is the "host failed" answer the overlay turns into a
+    // fallback + markDown(); [] would silently claim the directory is empty.
+    assert.equal(await provider.list('src/ma', undefined), null, message)
+    provider.dispose()
+  }
+})
+
+test('provider: an unreadable directory still degrades empty (not transport)', async () => {
+  const provider = createRemoteFileReference({
+    listDir: async () => { throw new Error('browse failed: Permission denied') },
+    config: { failureCooldownMs: 5000 },
+    onError: () => {},
+  })
+  assert.deepEqual(await provider.list('locked/ma', undefined), [])
+  provider.dispose()
+})
+
 test('overlay: a per-path completion failure never marks the provider down; a transport failure still does', async () => {
   let clock = 1000
   let transport = false
@@ -381,6 +417,15 @@ test('overlay: a per-path completion failure never marks the provider down; a tr
   // the breaker exists to prevent.
   transport = true
   transportMessage = 'sftp session to build.example timed out: Permission denied (publickey)'
+  assert.deepEqual(await service.list(remoteAgent, 'src/'), [{ path: 'mirror-only.txt', kind: 'file' }])
+  assert.equal(provider.ready(), false)
+  // The CONNECT-failure shape of the same wording (lib/openssh.js: `ssh failed
+  // (exit 255): … Permission denied (publickey).`) is transport too — this is
+  // the shape a wrong key/host actually produces, and the one the first
+  // classification pass missed.
+  clock += 5000
+  assert.equal(provider.ready(), true)
+  transportMessage = 'browse failed: ssh failed (exit 255): root@build.example: Permission denied (publickey).'
   assert.deepEqual(await service.list(remoteAgent, 'src/'), [{ path: 'mirror-only.txt', kind: 'file' }])
   assert.equal(provider.ready(), false)
   transportMessage = ''
