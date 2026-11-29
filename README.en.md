@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.2 release notes](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.2.md): search fast-path parity (hidden/gitignored files), a much faster workspace listing, the close-during-open race, and store read errors no longer quarantined.
+[1.6.3 release notes](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.3.md): UTF-8 output preserved across SSH chunks, the session-header race fixed, and known_hosts read failures now fail closed.
 
 ## Install
 
