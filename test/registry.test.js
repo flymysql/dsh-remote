@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, statSync, existsSync, readdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync, statSync, existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { loadMachines, saveMachines, sanitizeMachine, applyMachine, machineId } from '../lib/registry.js'
@@ -181,6 +181,28 @@ test('a corrupt registry recovers: load fails safe, save rebuilds, the torn orig
     const kept = readdirSync(d).filter((f) => f.startsWith('machines.json.corrupt-'))
     assert.equal(kept.length, 1, 'the recovery save must not erase the quarantined crash evidence')
   } finally {
+    rmSync(d, { recursive: true, force: true })
+  }
+})
+
+test('a READ failure is not corruption: the registry file stays put and the incident is logged (continues #295)', () => {
+  const d = tmp()
+  const warnings = []
+  const realWarn = console.warn
+  console.warn = (...args) => warnings.push(args.join(' '))
+  try {
+    // A directory at the registry path makes readFileSync fail with EISDIR —
+    // the same shape a transient EBUSY/EPERM (antivirus, sync client, network
+    // home) takes from the caller's side. The old single catch renamed the
+    // file aside, the UI showed every machine gone, and the next save wrote an
+    // empty registry over a perfectly good file.
+    mkdirSync(file(d))
+    assert.deepEqual(loadMachines(file(d)), { list: [], currentId: null, explicitNone: false })
+    assert.equal(existsSync(file(d)), true, 'a read error must not move the registry aside')
+    assert.deepEqual(readdirSync(d), ['machines.json'], 'no quarantine file may appear for a read error')
+    assert.match(warnings.join('\n'), /could not be read/, 'the incident must be observable')
+  } finally {
+    console.warn = realWarn
     rmSync(d, { recursive: true, force: true })
   }
 })

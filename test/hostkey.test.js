@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { blobAlgorithm, createHostKeyGuard, isHostKeyKnown, keyFingerprint, loadKnownHosts, makeKeyBlob } from '../lib/hostkey.js'
@@ -126,6 +126,48 @@ test('hostKeyMode=verify on a corrupt store still fails closed, with the inciden
       'the corrupt store must still be moved aside in verify mode')
     const incident = hostkeyModule.lastKnownHostsCorruption?.()
     assert.ok(incident, 'the corruption incident must be recorded even when the connect fails anyway')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a READ failure never quarantines the trust store, and the warning is printed once', () => {
+  // A directory at the store path makes readFileSync fail (EISDIR) — the shape
+  // a transient EBUSY/EPERM takes. Renaming a good store aside would silently
+  // discard every pinned host key, and the next connect would TOFU-accept
+  // whatever key is presented: a security downgrade caused by a lock.
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-hostkey-readerr-'))
+  const store = path.join(dir, 'known_hosts.json')
+  mkdirSync(store)
+  const warnings = []
+  const realWarn = console.warn
+  console.warn = (...args) => warnings.push(args.join(' '))
+  try {
+    assert.equal(isHostKeyKnown(store, 'h', 22), false, 'the boolean contract is unchanged')
+    assert.deepEqual(loadKnownHosts(store), {})
+    assert.equal(existsSync(store), true, 'the store must stay in place')
+    assert.deepEqual(readdirSync(dir), ['known_hosts.json'], 'no quarantine file may appear')
+    // A connect reads the store more than once; a persistent failure must not
+    // re-log on every read.
+    isHostKeyKnown(store, 'h', 22)
+    assert.equal(warnings.filter((w) => /could not be read/.test(w)).length, 1, 'one warning per incident')
+  } finally {
+    console.warn = realWarn
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a store incident does not overwrite a real connection error on the guard', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-hostkey-lasterr-'))
+  const file = path.join(dir, 'known_hosts.json')
+  writeFileSync(file, '{not json')
+  try {
+    const guard = createHostKeyGuard({ host: 'h', port: 22, hostKeyMode: 'accept-new' }, file)
+    guard.lastError = 'ssh failed: Permission denied (publickey).'
+    assert.equal(guard.verifier(makeKeyBlob('ssh-ed25519', 9)), true, 'TOFU still accepts')
+    assert.equal(guard.lastError, 'ssh failed: Permission denied (publickey).',
+      'the first cause wins: the diagnosis must not blame the trust store')
+    assert.match(String(guard.lastIncident), /corrupt/i, 'the incident stays observable on its own channel')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
