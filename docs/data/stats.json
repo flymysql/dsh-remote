@@ -1,14 +1,10 @@
 {
-  "generatedAt": "2026-11-29T07:22:26.246Z",
+  "generatedAt": "2026-11-29T20:28:55.583Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-11-29T07:22:25.986Z",
+    "generatedAt": "2026-11-29T20:28:55.262Z",
     "tz": "Asia/Shanghai",
     "daily": [
-      {
-        "day": "2026-10-31",
-        "dau": 0
-      },
       {
         "day": "2026-11-01",
         "dau": 0
@@ -123,78 +119,82 @@
       },
       {
         "day": "2026-11-29",
-        "dau": 2751
+        "dau": 3369
+      },
+      {
+        "day": "2026-11-30",
+        "dau": 2228
       }
     ],
-    "wau": 6603,
-    "mau": 9936,
-    "installs": 9936,
+    "wau": 6583,
+    "mau": 10278,
+    "installs": 10278,
     "byVersion": [
       {
         "version": "1.5.0",
-        "n": 4731
+        "n": 4774
       },
       {
         "version": "1.3.0",
-        "n": 3141
+        "n": 3145
       },
       {
         "version": "1.4.1",
-        "n": 3114
+        "n": 3118
       },
       {
         "version": "1.4.0",
-        "n": 2811
+        "n": 2815
       },
       {
         "version": "1.2.1",
-        "n": 2793
+        "n": 2794
       },
       {
         "version": "1.2.0",
-        "n": 2738
+        "n": 2741
       },
       {
         "version": "1.3.1",
-        "n": 2561
+        "n": 2565
       },
       {
         "version": "1.6.0",
-        "n": 2324
+        "n": 2368
+      },
+      {
+        "version": "1.6.3",
+        "n": 2283
       },
       {
         "version": "0.8.91",
-        "n": 1876
+        "n": 1877
       },
       {
         "version": "1.1.2",
-        "n": 1221
+        "n": 1331
       },
       {
         "version": "0.8.94",
         "n": 1132
-      },
-      {
-        "version": "0.8.85",
-        "n": 639
       }
     ],
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 6574
+        "n": 6733
       },
       {
         "platform": "darwin",
-        "n": 1871
+        "n": 1915
       },
       {
         "platform": "linux",
-        "n": 1462
+        "n": 1599
       },
       {
         "platform": "android",
-        "n": 18
+        "n": 20
       },
       {
         "platform": "ios",
@@ -209,8 +209,8 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-11-29T07:22:26.017Z",
-    "latest": "1.6.2",
+    "checkedAt": "2026-11-29T20:28:55.287Z",
+    "latest": "1.6.3",
     "lastWeek": 148499,
     "lastMonth": 367407,
     "daily": [
@@ -339,9 +339,9 @@
     "note": "npm daily counts have reporting gaps; zero-value days are flagged and are not real zero usage."
   },
   "repo": {
-    "stars": 365,
+    "stars": 370,
     "forks": 72,
-    "openIssues": 15,
-    "pushedAt": "2026-11-29T07:21:41Z"
+    "openIssues": 9,
+    "pushedAt": "2026-11-29T16:30:14Z"
   }
 }
