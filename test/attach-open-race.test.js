@@ -81,7 +81,7 @@ function makeWorld(over = {}) {
   }
   const routes = createWebAttachRoutes({
     sendJson: (res, status, body) => { sent.push({ status, body }) },
-    readBody: async () => over.rawBody,
+    readBody: async (req) => (req && req.__body !== undefined ? req.__body : over.rawBody),
     parseJsonObject: (raw) => JSON.parse(raw || '{}'),
     config: { webAttachPortStart: portStart, webAttachDshHome: '', webAttachWaitSeconds: 5 },
     webAttaches,
@@ -155,6 +155,28 @@ test('a racing pair releases a stale entry ONCE before the fresh open (close-bef
   assert.deepEqual(await acceptingPorts([world.portStart, world.portStart + 1]), [winner.localPort])
   await winner.close()
   assert.deepEqual(await acceptingPorts([world.portStart, world.portStart + 1]), [])
+})
+
+test('a close that arrives while an open is in flight closes what the open created', async (t) => {
+  // The open holds the per-machine gate for the whole multi-second
+  // `attach.open()`; a close in that window used to find no map entry, answer
+  // "nothing to close", and then the open installed a live local listener
+  // (plus, on the launch path, a remote `dsh web`) that nothing would stop.
+  const world = makeWorld({})
+  t.after(async () => { const live = world.webAttaches.get('m1'); if (live) await live.close() })
+  const post = (body) => world.route.handler({ method: 'POST', url: '/dsh-remote/web-attach', headers: {}, __body: JSON.stringify(body) }, {})
+
+  const opening = post({ action: 'open', machineId: 'm1', existingUrl: 'http://127.0.0.1:3999/?token=t0ken' })
+  // Let the open claim the gate and park inside pool.connect() (next macrotask).
+  await new Promise((resolve) => setImmediate(resolve))
+  const closing = post({ action: 'close', machineId: 'm1' })
+  await Promise.all([opening, closing])
+
+  assert.deepEqual(world.sent.map((r) => r.status), [200, 200])
+  assert.equal(world.sent[0].body.ok, true, 'the open itself still succeeds')
+  assert.equal(world.sent[1].body.closed, true, 'the close must close the tunnel the open created, not report "none"')
+  assert.equal(world.webAttaches.size, 0, 'no session may survive the close')
+  assert.deepEqual(await acceptingPorts([world.portStart, world.portStart + 1]), [], 'no listener may stay bound')
 })
 
 test('a second open proceeds FRESH when the in-flight open failed', async (t) => {

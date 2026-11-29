@@ -17,6 +17,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import {
   WebAttach, buildStopCommand, parseStopOutcome, stopRemoteReport,
   STOP_FAILED_MARKER, STOP_REFUSED_MARKER, STOP_UNVERIFIED_MARKER,
@@ -75,6 +79,35 @@ test('the reporting stop command still crosses the POSIX sh boundary as one line
   // The probe must survive the close/reopen quoting, not just exist in the raw
   // command — shell-syntax.test.js parses this form with a real sh.
   assert.ok(wrapped.includes('echo __DSH_REMOTE_STOP_FAILED__'))
+})
+
+// ── the stop command against a real process (Linux) ──────────────────────────
+test('the stop command reaps a real dsh-named process group without blocking for seconds', async (t) => {
+  // Only a real /proc can answer this: the command's own guard is `[ -d /proc ]`,
+  // and the argv check needs a real cmdline. Skipped where either is absent.
+  if (process.platform !== 'linux' || !existsSync('/proc')) return t.skip('needs /proc (the stop command guards on it)')
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-stop-'))
+  const bin = path.join(dir, 'dsh')
+  writeFileSync(bin, '#!/bin/sh\nsleep 30\n')
+  chmodSync(bin, 0o755)
+  // detached: the child leads its own process group, exactly the shape
+  // `kill -- -$P` targets (the real launch uses setsid).
+  const child = spawn(bin, [], { detached: true, stdio: 'ignore' })
+  t.after(() => {
+    try { process.kill(-child.pid, 'SIGKILL') } catch { /* already gone */ }
+    rmSync(dir, { recursive: true, force: true })
+  })
+  await new Promise((resolve) => setTimeout(resolve, 150))
+
+  const started = Date.now()
+  const res = spawnSync('sh', ['-c', buildStopCommand(child.pid)], { encoding: 'utf8', timeout: 15000 })
+  const elapsed = Date.now() - started
+  assert.equal(res.status, 0, 'the stop command must always exit 0 so teardown cannot fail the caller')
+  assert.ok(!String(res.stdout).includes(STOP_FAILED_MARKER), 'the process must not survive: ' + String(res.stdout))
+  assert.ok(elapsed < 2000, `a stop must not block for seconds (took ${elapsed}ms; the old probe waited 1-3s)`)
+  let alive = true
+  try { process.kill(child.pid, 0) } catch { alive = false }
+  assert.equal(alive, false, 'the PID must be gone after the stop command')
 })
 
 // ── the full chain: a real WebAttach, a scripted pool, the real route ────────

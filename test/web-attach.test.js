@@ -420,7 +420,9 @@ test('the stop command reports a surviving process, a refusal, and an unverifiab
   const cmd = buildStopCommand(1234)
   assert.match(cmd, /__DSH_REMOTE_STOP_FAILED__/, 'a process that survives the signal must be distinguishable from a dead one')
   assert.match(cmd, /\[ -d "\/proc\/\$P" \] && echo __DSH_REMOTE_STOP_FAILED__/, 'the probe runs after the kill')
-  assert.match(cmd, /while \[ -d "\/proc\/\$P" \] && \[ "\$i" -lt 3 \]; do sleep 1/, 'the probe waits briefly: SIGTERM needs a scheduler turn before /proc shows the death')
+  assert.match(cmd, /while \[ -d "\/proc\/\$P" \] && \[ "\$i" -lt 10 \]/, 'the probe is bounded')
+  assert.match(cmd, /if sleep 0\.1 2>\/dev\/null; then :; else sleep 1; i=9; fi/,
+    'the probe polls at 0.1s where sleep accepts fractions, one 1s step otherwise (never a busy loop, never the old 3s)')
   assert.match(cmd, /__DSH_REMOTE_STOP_REFUSED__/, 'the never-kill-a-stranger refusal must be visible, not silent')
   assert.match(cmd, /__DSH_REMOTE_STOP_UNVERIFIED__/, 'a remote without /proc must say so instead of printing nothing')
   assert.match(cmd, /elif \[ ! -d \/proc \]/, 'the unverified shape is exactly the macOS/other-Unix case')
