@@ -212,6 +212,24 @@ test('listSessionDirs sees added and removed sessions across calls (the header c
   } finally { rmSync(home, { recursive: true, force: true }) }
 })
 
+test('listSessionDirs does not cache a missing header before the session log is written', () => {
+  // A session directory can exist BEFORE its first log line is complete. The
+  // index caches header facts for speed, but caching that early empty result
+  // would make the session invisible forever (and cleanup would never find it).
+  const home = tempHome()
+  try {
+    const cwd = seedMirror(home)
+    const sessionsRoot = path.join(home, 'sessions')
+    const dir = path.join(sessionsRoot, projectKey(cwd), encodeSegment('session-late'))
+    mkdirSync(dir, { recursive: true })
+    assert.deepEqual(listSessionDirs({ sessionsRoot, cwd }), [], 'no readable header yet')
+
+    writeFileSync(path.join(dir, 'session.jsonl'), JSON.stringify({ type: 'session', version: 0, id: 'session-late', cwd, createdAt: 0 }) + '\n')
+    assert.deepEqual(listSessionDirs({ sessionsRoot, cwd }).map((s) => s.id), ['session-late'],
+      'a header that appears after the first scan must be picked up')
+  } finally { rmSync(home, { recursive: true, force: true }) }
+})
+
 test('deleteSessionsFor skips live sessions unless forced', async () => {
   const home = tempHome()
   try {
