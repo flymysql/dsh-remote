@@ -55,6 +55,42 @@ test('diff body lines resembling headers keep their source line numbers', async 
   assert.equal(opened[0].args[1].params.line, 2)
 })
 
+test('checkout switching feeds status/graph and the SVG keeps parent edges', async t => {
+  const requests = []
+  const C1 = { hashFull: 'a1', hash: 'a1', parents: [], author: 'alice', date: '2026-01-01', refs: [], subject: 'root' }
+  const C2 = { hashFull: 'b2', hash: 'b2', parents: ['a1'], author: 'bob', date: '2026-01-02', refs: [], subject: 'next' }
+  const C3 = { hashFull: 'c3', hash: 'c3', parents: ['a1', 'b2'], author: 'carol', date: '2026-01-03', refs: [], subject: 'merge' }
+  const ui = mountClient({ effectDependencies: true, languages: ['en'], fetch: async url => {
+    const q = new URL(String(url), 'http://localhost').searchParams
+    requests.push(q)
+    const action = q.get('action')
+    if (action === 'checkouts') return reply({ ok: true, available: true, entries: [
+      { path: '/remote/a', commonDir: '/remote/a/.git', branch: 'main', label: 'main · /remote/a' },
+      { path: '/remote/wt', commonDir: '/remote/a/.git', branch: 'feature', label: 'feature · /remote/wt' },
+    ] })
+    if (action === 'graph') return reply({ ok: true, available: true, repo: q.get('repoPath'), current: 'main', entries: [C3, C2, C1], branches: [] })
+    if (action === 'status') return reply(status(q.get('repoPath') || 'a'))
+    return reply({ ok: true, available: true, patch: patch('change') })
+  } })
+  t.after(() => ui.dispose())
+  const body = ui.body('dsh-remote/changes'), p = props('a')
+  let tree = await ui.settleComponent(body, p)
+  const select = ui.elements(tree).find((el) => el.props['data-rw-checkout'])
+  assert.ok(select, 'checkout selector must be rendered')
+  select.props.onChange({ target: { value: '/remote/wt' } })
+  tree = await ui.settleComponent(body, p)
+  await ui.click(tree, /Commit graph/)
+  tree = await ui.settleComponent(body, p)
+  const nodes = ui.elements(tree).filter((el) => el.props['data-rw-commit'])
+  assert.equal(nodes.length, 3, 'one circle per commit, including a merge')
+  const edges = ui.elements(tree).filter((el) => el.props['data-rw-commit-edge'])
+  assert.equal(edges.length, 3, 'each parent gets an edge')
+  assert.equal(edges[0].props['data-rw-commit-edge'], 'c3>a1')
+  assert.equal(edges[1].props['data-rw-commit-edge'], 'c3>b2')
+  assert.equal(nodes.find((node) => node.props['data-rw-commit'] === 'c3').props['data-rw-commit-lane'], 0, 'the merge reuses its first parent lane')
+  assert.ok(requests.some((q) => q.get('action') === 'graph' && q.get('repoPath') === '/remote/wt'), 'graph uses the selected checkout')
+})
+
 test('a late Git status response cannot replace the next session or its file navigation', async t => {
   const first = deferred(), opened = []
   const ui = mountClient({ effectDependencies: true, fetch: async url => {
