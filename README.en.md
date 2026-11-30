@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.4 release notes](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.4.md): categorized `rw_dsh_install` failures (network/permission/platform/verification) and a real post-install verification gate.
+[1.6.5 release notes](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.5.md): shared memory hub, ProxyCommand multi-target fix, HOME skills, checkout graph, persistent PowerShell and CI reliability.
 
 ## Install
 

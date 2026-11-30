@@ -2,7 +2,7 @@
 
 All notable changes to **dsh-remote**.
 
-## Unreleased
+## 1.6.5 — 2026-11-30
 ### 跨会话 / 跨工作区 / 跨机器的共享记忆 hub
 
 - **新增 5 个模型工具**：`rw_memory_write` / `rw_memory_search` / `rw_memory_list` / `rw_memory_export` / `rw_memory_peer`。本地 hub（默认 `$DSH_HOME/remote-memory`，`memory.hubDir` 可改）存追加式不可变 Markdown 条目，分三个池：`global` / `projects/<id>` / `machines/<id>`。设计见 docs/design/memory-sharing.md。
@@ -10,6 +10,15 @@ All notable changes to **dsh-remote**.
 - **跨机器**：项目身份机器无关——工作区里 `.dsh-memory/project.json` 声明 > git remote 归一化 > 路径哈希兑底，解析结果缓存进 mirror meta；机器身份复用 mirror 身份（alias 优先，重绑定不丢记忆）。
 - **同步（均 opt-in）**：`memory.gitRemote` 把 hub 变 git 仓库（写入后 pull --rebase + push，条目不可变故合并恒为并集，多台本地主机共享）；`rw_memory_peer` 经 SFTP 与远端自治 agent 的 `~/.dsh/memory` 互推（union 合并，manifest 增量）；机器级条目默认不参与同步（`memory.syncMachineScope`）。
 - **安全**：写入前凭据红线扫描（密钥/token/密码赋值一律拒写，`memory.denyPatterns` 可追加；peer 拉入同样过红线）；hub 目录 0600；写入进审计日志；`rw_memory_export` 可导出便携副本到工作区 `.dsh/MEMORY.md`。
+
+## 1.6.5 — 2026-11-30
+### 跳板机、HOME 技能、checkout 提交图与持久 PowerShell
+
+- **同一跳板机的多目标连接修复（#351）**：系统 OpenSSH 的显式 `proxy` 改为携带完整参数的 `ProxyCommand`，内层 ssh 也继承端口/用户/私钥/StrictHostKeyChecking/BatchMode 等设置，不再卡在跳板机 host-key 提示后报 `Timed out while waiting for handshake`。
+- **从远端 HOME 发现用户级技能（#349）**：新增 `remoteUserSkillDirs`（默认 `['.dsh/skills', '.agents/skills']`，`[]` 关闭）。相对路径只在登录用户 HOME 内解析，绝对路径必须显式 opt-in；非法 HOME 或 `/` 只跳过该机器用户根，不扫描无关目录。项目根优先级不变，用户 `.dsh`/`.agents` 为 380/480，自定义根递增。
+- **多 checkout 与提交图（#353）**：`action=checkouts` 列出主仓库及其全部 worktree、以及子目录独立克隆；status/diff/graph 支持 `repoPath`。Git 页签新增 checkout 切换和 SVG 提交图，按 parents 计算 lane，合并提交也有边。
+- **Windows 持久 PowerShell（#352）**：`persistentPowerShell: true` 时每个 pool 保持一个 pwsh runspace，跨 `rw_exec` 保留 cwd/env/模块；JSON-lines 任务与 Base64 结果帧避免转义歧义，超时/取消/关闭回收 worker。
+- **CI 可靠性（#359）**：高亮编辑器等待行数与新文本并保留失败现场；coverage 单文件下限失败自动重跑一次并保留覆盖块证据，降低偶发 V8 块丢失导致的红 CI。
 
 ## 1.6.4 — 2026-11-30
 ### `rw_dsh_install`：可分类、可执行的安装失败诊断
