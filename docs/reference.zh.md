@@ -95,11 +95,12 @@ DSH 0.2.0-rc.2 的 PTC 子调用不保存展示元数据，编辑卡仅显示请
 
 其余要点：
 
-- **22 个模型工具**（便于复制/检索）：`rw_info`、`rw_connect`、`rw_machines`、`rw_pick_workspace`、`rw_list_dir`、`rw_stat`、`rw_read_file`、`rw_write_file`、`rw_edit`、`rw_append`、`rw_mkdir`、`rw_remove`、`rw_move`、`rw_exec`、`rw_search`、`rw_download`、`rw_upload`、`rw_dsh_install`、`rw_sync`、`rw_push`、`rw_forward`、`rw_disconnect`。
+- **27 个模型工具**（便于复制/检索）：`rw_info`、`rw_connect`、`rw_machines`、`rw_pick_workspace`、`rw_list_dir`、`rw_stat`、`rw_read_file`、`rw_write_file`、`rw_edit`、`rw_append`、`rw_mkdir`、`rw_remove`、`rw_move`、`rw_exec`、`rw_search`、`rw_download`、`rw_upload`、`rw_dsh_install`、`rw_sync`、`rw_push`、`rw_forward`、`rw_disconnect`、`rw_memory_write`、`rw_memory_search`、`rw_memory_list`、`rw_memory_export`、`rw_memory_peer`。
 - **会话列表里区分本地/远程**（`0.8.43+`）—— 远程会话的行首有一个**绿点**，悬停显示 `user@host:port` 与远端路径；打开该会话后，标题栏还会常显一个主机标签（本地会话两者都没有）。判定只看会话 cwd 是否落在 `$DSH_HOME/remote-workspaces/…` 镜像里，所以「保存过但没在用」的机器不会给本地会话打标。
 - **远程会话的终端开箱即在远端**（`0.8.75+`）—— 侧栏终端的 shell 菜单里有插件贡献的 **remote ssh**：按 cwd 智能路由（远程镜像 → `ssh` 进远端工作目录；本地会话 → 自动回落本地 shell），在没人占位时它还是**默认 shell**。已保存的密码由本机凭据桥自动应答（`0.8.81+`，含操作系统钥匙串里的），不会再每次开终端都问一遍 `password:`。
 - **远程文件预览带行号与语法高亮**（`0.8.86+`）—— 代码文件用宿主自家的 Shiki 引擎着色；AI 回答里的 `文件:行号`（或 `#L行号`）链接点开直接落到那一行并闪烁提示。
 - **远程项目技能无需先同步**（issue #120）—— 远程工作区的 `.dsh/skills` 与 `.agents/skills` 会直接进入 DSH 技能目录，支持目录型 `SKILL.md` 和顶层 `.md`，完整正文按需经 SFTP 加载；同名时远端内容优先于本地镜像副本。技能里引用相邻资源时用 `rw_list_dir` / `rw_read_file` 读取。写入、推送、autoPush 会立即失效目录缓存；后台或外部进程的修改由每 5 分钟一次的**只失效、不联网**刷新兜底，不会制造定时 SFTP 流量。普通本地会话仍只使用宿主原有技能目录。
+- **跨会话 / 跨工作区 / 跨机器的共享记忆** —— 本地 hub（默认 `$DSH_HOME/remote-memory`，追加式 Markdown 条目）让任意会话沉淀的经验在下次会话开箱可召回：远程会话启动时自动注入该项目/机器的最近记忆，`rw_memory_write` / `rw_memory_search` / `rw_memory_list` 随时可读写；项目身份机器无关（工作区里 `.dsh-memory/project.json` 声明 > git remote 归一化 > 路径哈希兑底），所以在机器 A 上写的项目记忆，换到机器 B 打开同一项目时直接可见。写入前有凭据红线扫描（记忆会被同步共享，密钥一律拒写）；机器级条目默认不参与同步。可选同步：`memory.gitRemote` 把 hub 变成 git 仓库（多台本地主机共享，条目不可变故合并恒为并集）；`rw_memory_peer` 经 SFTP 与远端自治 agent 的 `~/.dsh/memory` 互推（union 合并）；`rw_memory_export` 把项目记忆导出成工作区里的 `.dsh/MEMORY.md` 便携副本。
 - **把远端机器的 DSH 界面挂到本机**（`0.8.36+`）—— 不用在远端开任何端口：插件主动 SSH 连过去，在远端**只监听 `127.0.0.1`** 地起一个 `dsh web`，再把端口经隧道搬回本机的一个 loopback 端口。地址带一次性登录令牌，只在本机这次跳转里用一次。
 - **审计日志可以在本机直接打开** —— 面板里预览最近条目，另有「打开日志文件」「在文件夹中显示」直接调用本机程序打开那个日志（日志在运行 DSH 的机器上，浏览器打不开它）。
 - **远端跨平台** —— 文件访问走 SFTP 协议层（不依赖 POSIX shell），Linux/macOS/Windows 远端都能列/读/写/搜索/同步。
@@ -331,7 +332,7 @@ scripts/dev-run.sh --status    # 是否在运行
 | `webAttachCommand` | string | `dsh` | 在远端启动 `dsh web` 用的命令；远端 `dsh` 不在 SSH 登录 PATH 时改这里（也可按机器在设置页「高级」里单独设，机器级优先） |
 | `webAttachDshHome` | string | `''` | 远端启动时导出的 `DSH_HOME`；留空则复用远端用户自己的 harness home |
 | `webAttachWaitSeconds` | int | `45` | 等待远端 `dsh web` 打印启动令牌的秒数 |
-| `localTools` | string | `bootstrap` | 本地 session（cwd 不在远程镜像里）暴露哪些 `rw_*` 工具（issue #63）：`bootstrap`=只暴露配置闭环 `rw_machines`/`rw_connect`/`rw_pick_workspace`（其余 19 个在本地 session 必然报 "this session is LOCAL"，暴露只是白占 schema）；`none`=完全不暴露 `rw_*`（远程配置只能走设置页）；`all`=旧的 full 暴露。远程 session（cwd 在镜像里）不受影响，始终全量；非法值按 `bootstrap` 处理 |
+| `localTools` | string | `bootstrap` | 本地 session（cwd 不在远程镜像里）暴露哪些 `rw_*` 工具（issue #63）：`bootstrap`=只暴露配置闭环 `rw_machines`/`rw_connect`/`rw_pick_workspace`（其余 24 个要么在本地 session 必然报 "this session is LOCAL"，要么（rw_memory_*）只有全局池可用——默认都不占 schema；需要本地也用记忆就设 `all`）；`none`=完全不暴露 `rw_*`（远程配置只能走设置页）；`all`=旧的 full 暴露。远程 session（cwd 在镜像里）不受影响，始终全量；非法值按 `bootstrap` 处理 |
 | `telemetry` | bool | `true` | 匿名运行安装心跳（含后台运行，不代表独立人数；启动后及运行期间每 15 分钟检查，北京时间当天成功后不再发送，失败下次重试；仅 HMAC 伪名、版本、平台、架构和 Node 版本，不含主机或项目）。`false` 关闭（管理员路径）；0.8.78 曾有的设置页复选框已于 0.8.81 移除——已存在的用户关闭选择仍被尊重 |
 | `remoteTerminalDefault` | bool | `true` | 让 shell 菜单里的「remote ssh」启动器成为终端**默认 shell**（宿主未配置、用户未手动选择时）：远程会话开终端即落到远端工作目录，本地会话自动回落本地 shell（issue #55）；`false` 则只保留菜单项 |
 | `tui` | bool | `true` | TUI 适配层（dsh-tui）总开关；`false` 时不注册 `/dsh-remote` 页面、工作区 provider 与状态行字段 |
@@ -339,6 +340,7 @@ scripts/dev-run.sh --status    # 是否在运行
 | `tuiProviderRecentLimit` | int | `5` | 每台机器列出的最近远程项目数（1–20） |
 | `tuiAutoSwitchWorkspace` | bool | `true` | 在浏览目录里按 `w`「设为工作区」后立即把会话切过去 |
 | `tuiLang` | string | `''` | TUI 层文案语言：`''`=自动（中文；`DSH_TUI_LANG=en` 时英文），`zh` / `en` 固定 |
+| `memory` | object | — | 共享记忆 hub（详见 docs/design/memory-sharing.md）：`enabled`（默认 `true`）；`hubDir`（`''`=`$DSH_HOME/remote-memory`）；`gitRemote`（opt-in：把 hub 同步到 git 远端，多台本地主机共享）；`autoSync`（默认 `true`，写入后自动 pull --rebase + push）；`autoRecall`（默认 `true`，远程会话启动注入最近记忆）；`recallLimit`（默认 5）；`syncMachineScope`（默认 `false`：机器级条目不出本机）；`denyPatterns`（追加的凭据红线正则）；`digestSuggestAfter`（默认 12 次 `rw_exec` 后提示一次沉淀建议，0=关闭） |
 | `remoteSandbox` | string | `inherit` | 远程操作套用哪套 sandbox 语义（0.8.54+）：`inherit`=读取本机 `ctx.sandboxPolicy` 已解析的模式（read-only 拒远端写入/命令/转发，workspace-write 把远端写入围在 workspace 根内，danger-full-access 全放行）；`off`=不设围栏（旧行为）；也可显式写某一模式。**这是遏制不是安全边界**，硬边界请在远端一侧做 |
 | `credentialFallback` | string | `refuse` | 系统密钥库写密码失败时怎么办（0.8.54+）：`refuse`=不保存该密码（机器照常保存，界面报出失败原因，绝不把明文写进 machines.json）；`plain`=旧的明文回退（会警告）。主动关掉加密（`backend: plain`）不受影响 |
 
