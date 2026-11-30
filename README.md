@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.3 更新说明](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.3.md)：修复 SSH 分块导致的中文/emoji 乱码、会话日志头竞态，以及 known_hosts 读失败时的信任降级。
+[1.6.4 更新说明](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.4.md)：`rw_dsh_install` 按网络/权限/平台/验证分类安装失败，并要求安装后实际可运行。
 
 ## 3 步开始
 
