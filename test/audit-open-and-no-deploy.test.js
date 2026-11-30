@@ -9,8 +9,9 @@
 //      path is always surfaced so a headless host still gives the user something.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { AUDIT_MAX_BYTES } from '../lib/audit.js'
 import { createHost, machine } from './harness/plugin-host.js'
 
 /** The audit route opens files on the HOST; keep the test from launching real apps. */
@@ -109,5 +110,39 @@ test('audit is only written when the auditLog config is on (the open button neve
   await withHost(async ({ host }) => {
     const on = await host.call('/dsh-remote/audit?limit=5', { method: 'GET' })
     assert.equal(on.json.auditEnabled, true)
+  }, { auditLog: true })
+})
+
+test('GET /audit lists the tail of a large log', async () => {
+  await withHost(async ({ host }) => {
+    const file = path.join(host.root, 'audit.log')
+    const lines = Array.from({ length: 20000 }, (_, i) =>
+      `${String(i).padStart(5, '0')} | 2026-11-28T00:00:00.000Z | root@box:22 | exec | 0 | echo line-${i}`)
+    writeFileSync(file, lines.join('\n') + '\n', 'utf8')
+    const r = await host.call('/dsh-remote/audit?limit=3', { method: 'GET' })
+    assert.equal(r.status, 200)
+    assert.deepEqual(r.json.lines, lines.slice(-3))
+  }, { auditLog: true })
+})
+
+test('the append path rotates an oversized audit log to audit.log.1 and keeps the bytes', async () => {
+  await withHost(async ({ host }) => {
+    const file = path.join(host.root, 'audit.log')
+    const rotated = file + '.1'
+    const seed = 'z'.repeat(AUDIT_MAX_BYTES + 1)
+    writeFileSync(file, seed, 'utf8')
+
+    // Any audited attempt goes through the same append path. The in-process
+    // connect API audits its failure and keeps the test offline.
+    await host.api.connect({ machineId: 'm-1' }).catch(() => {})
+
+    assert.equal(existsSync(rotated), true, 'the oversized log must be preserved as audit.log.1')
+    assert.equal(readFileSync(rotated, 'utf8'), seed, 'older entries stay inspectable byte for byte')
+    const fresh = readFileSync(file, 'utf8')
+    assert.equal(fresh.split('\n').filter(Boolean).length, 1, 'the next append starts a fresh one-line log')
+    assert.match(fresh, /\| connect \|/)
+
+    const listed = await host.call('/dsh-remote/audit?limit=5', { method: 'GET' })
+    assert.deepEqual(listed.json.lines, fresh.split('\n').filter(Boolean), 'the panel now reads the fresh log')
   }, { auditLog: true })
 })
