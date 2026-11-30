@@ -336,6 +336,7 @@ scripts/dev-run.sh --status    # 是否在运行
 | `telemetry` | bool | `true` | 匿名运行安装心跳（含后台运行，不代表独立人数；启动后及运行期间每 15 分钟检查，北京时间当天成功后不再发送，失败下次重试；仅 HMAC 伪名、版本、平台、架构和 Node 版本，不含主机或项目）。`false` 关闭（管理员路径）；0.8.78 曾有的设置页复选框已于 0.8.81 移除——已存在的用户关闭选择仍被尊重 |
 | `remoteTerminalDefault` | bool | `true` | 让 shell 菜单里的「remote ssh」启动器成为终端**默认 shell**（宿主未配置、用户未手动选择时）：远程会话开终端即落到远端工作目录，本地会话自动回落本地 shell（issue #55）；`false` 则只保留菜单项 |
 | `remoteUserSkillDirs` | string[] | `['.dsh/skills', '.agents/skills']` | 额外发现 SSH 登录用户 HOME 下的用户级技能（issue #349）：相对路径只在该 HOME 内解析，绝对路径属于显式 opt-in；`[]` 关闭 HOME 级发现。非法 HOME 或 `/` 只跳过该机器的用户根，不扫描无关目录 |
+| `persistentPowerShell` | bool | `false` | Windows 远端使用持久 PowerShell runspace（issue #352）：跨 `rw_exec` 保留 cwd、环境变量和已加载模块，命令经 Base64 结果帧返回，超时/取消/关闭会回收 worker。需远端有 `pwsh`；`false` 保持现有 Git Bash/原生路径 |
 | `tui` | bool | `true` | TUI 适配层（dsh-tui）总开关；`false` 时不注册 `/dsh-remote` 页面、工作区 provider 与状态行字段 |
 | `tuiProviderListRecent` | bool | `true` | TUI 工作区选择器里是否列出每台机器最近的远程项目 |
 | `tuiProviderRecentLimit` | int | `5` | 每台机器列出的最近远程项目数（1–20） |
