@@ -169,12 +169,31 @@ try {
   // #178, #184, #189, #190) — wait for the overlay to own the new text first.
   // The condition is the same one the assertions below rely on, so a genuinely
   // broken overlay still fails here instead of being papered over.
-  await page.waitForFunction(()=>{
-    const line=document.querySelector('[data-rw-editor-line="3"]')
-    return !!line && (line.textContent||'').includes('third target')
-  })
+  // Require BOTH the line count and the content, and allow a loaded runner more
+  // than the bare 12s. A partially rebuilt line table must not pass merely
+  // because line 3 exists.
+  const thirdLineReady = () => {
+    const rows = [...document.querySelectorAll('[data-rw-editor-line]')]
+    const line = document.querySelector('[data-rw-editor-line="3"]')
+    return rows.length >= 4 && !!line && (line.textContent || '').includes('third target')
+  }
+  await page.waitForFunction(thirdLineReady, undefined, { timeout: 30000 })
   await page.evaluate(()=>window.__hl.jump(3))
-  await page.waitForFunction(()=>window.__hl.editorRef.current.selectionStart===15)
+  try {
+    await page.waitForFunction(()=>window.__hl.editorRef.current.selectionStart===15, undefined, { timeout: 30000 })
+  } catch (error) {
+    // Leave the ACTUAL overlay state behind when the timing assumption is
+    // wrong; a bare TimeoutError cannot distinguish a race from a product bug.
+    const state = await page.evaluate(() => ({
+      value: window.__hl?.editorRef?.current?.value,
+      selectionStart: window.__hl?.editorRef?.current?.selectionStart,
+      lines: [...document.querySelectorAll('[data-rw-editor-line]')].map((node) => ({
+        line: node.getAttribute('data-rw-editor-line'), text: node.textContent,
+      })),
+    })).catch((probeError) => ({ probeError: String(probeError) }))
+    console.error('highlighted-editor line-table snapshot:', JSON.stringify(state))
+    throw error
+  }
   assert.equal(await file.locator('[data-rw-highlight-editor]').getAttribute('data-rw-editor-highlighted'),'false','unknown grammar must be reported honestly')
   const plainLine=file.locator('[data-rw-editor-line="3"]')
   assert.equal(await plainLine.evaluate(node=>getComputedStyle(node.parentElement).visibility),'visible','unknown grammar must still show line positioning')

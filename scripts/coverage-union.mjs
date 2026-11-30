@@ -233,6 +233,20 @@ if (fileGate !== null) {
   }
   if (breaches.length) {
     console.error(`\n✖ per-file coverage floor breached:\n  ${breaches.join('\n  ')}`)
+    // #220: a rerun-passing run occasionally loses one file's V8 block. Give
+    // that class exactly ONE fresh serial run — a real coverage gap fails both
+    // times, while a dropped block usually recovers. The evidence above stays
+    // in the log either way.
+    if (process.env.COVERAGE_RETRY_ATTEMPT !== '1') {
+      console.error('  retrying the serial coverage run once (COVERAGE_RETRY_ATTEMPT=1)')
+      const retry = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...args], {
+        cwd: repo,
+        env: { ...process.env, COVERAGE_RETRY_ATTEMPT: '1' },
+        stdio: 'inherit',
+        timeout: 600000,
+      })
+      process.exit(retry.status ?? 1)
+    }
     process.exit(1)
   }
   console.log(`\n✔ per-file coverage floor: every file ≥ its floor (global ${fileGate}%, ${FILE_FLOORS.size} documented exception(s))`)
