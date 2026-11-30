@@ -335,6 +335,7 @@ scripts/dev-run.sh --status    # 是否在运行
 | `localTools` | string | `bootstrap` | 本地 session（cwd 不在远程镜像里）暴露哪些 `rw_*` 工具（issue #63）：`bootstrap`=只暴露配置闭环 `rw_machines`/`rw_connect`/`rw_pick_workspace`（其余 24 个要么在本地 session 必然报 "this session is LOCAL"，要么（rw_memory_*）只有全局池可用——默认都不占 schema；需要本地也用记忆就设 `all`）；`none`=完全不暴露 `rw_*`（远程配置只能走设置页）；`all`=旧的 full 暴露。远程 session（cwd 在镜像里）不受影响，始终全量；非法值按 `bootstrap` 处理 |
 | `telemetry` | bool | `true` | 匿名运行安装心跳（含后台运行，不代表独立人数；启动后及运行期间每 15 分钟检查，北京时间当天成功后不再发送，失败下次重试；仅 HMAC 伪名、版本、平台、架构和 Node 版本，不含主机或项目）。`false` 关闭（管理员路径）；0.8.78 曾有的设置页复选框已于 0.8.81 移除——已存在的用户关闭选择仍被尊重 |
 | `remoteTerminalDefault` | bool | `true` | 让 shell 菜单里的「remote ssh」启动器成为终端**默认 shell**（宿主未配置、用户未手动选择时）：远程会话开终端即落到远端工作目录，本地会话自动回落本地 shell（issue #55）；`false` 则只保留菜单项 |
+| `remoteUserSkillDirs` | string[] | `['.dsh/skills', '.agents/skills']` | 额外发现 SSH 登录用户 HOME 下的用户级技能（issue #349）：相对路径只在该 HOME 内解析，绝对路径属于显式 opt-in；`[]` 关闭 HOME 级发现。非法 HOME 或 `/` 只跳过该机器的用户根，不扫描无关目录 |
 | `tui` | bool | `true` | TUI 适配层（dsh-tui）总开关；`false` 时不注册 `/dsh-remote` 页面、工作区 provider 与状态行字段 |
 | `tuiProviderListRecent` | bool | `true` | TUI 工作区选择器里是否列出每台机器最近的远程项目 |
 | `tuiProviderRecentLimit` | int | `5` | 每台机器列出的最近远程项目数（1–20） |
