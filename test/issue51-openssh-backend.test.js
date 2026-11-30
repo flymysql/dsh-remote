@@ -101,9 +101,12 @@ test('#51: BatchMode is on for key/agent/GSSAPI and OFF when a secret is offered
   assert.ok(withSecret.includes('NumberOfPasswordPrompts=1'), 'the prompt count must stay bounded')
 })
 
-test('#51: an explicit jump host maps onto -J, and hostKeyMode onto StrictHostKeyChecking', () => {
+test('#51: an explicit jump host maps onto a fully-optioned ProxyCommand, and hostKeyMode onto StrictHostKeyChecking', () => {
   const args = baseSshArgs(baseConfig({ proxy: { host: 'bastion', port: 2222, username: 'jump' } })).join(' ')
-  assert.ok(args.includes('-J jump@bastion:2222'), 'the explicit jump host must become -J')
+  assert.ok(args.includes('ProxyCommand=ssh -W %h:%p'), 'the jump must use an explicit ProxyCommand (#351)')
+  assert.ok(args.includes("'-p' '2222'"), 'the bastion port must reach the inner ssh')
+  assert.ok(args.includes("'-l' 'jump'"), 'the bastion user must reach the inner ssh')
+  assert.ok(args.includes('jump@bastion'), 'the bastion destination must reach the inner ssh')
 
   assert.deepEqual(hostKeyArgs({ hostKeyMode: 'verify' }), ['-o', 'StrictHostKeyChecking=yes'])
   assert.deepEqual(hostKeyArgs({ hostKeyMode: 'off' }), ['-o', 'StrictHostKeyChecking=no'])
