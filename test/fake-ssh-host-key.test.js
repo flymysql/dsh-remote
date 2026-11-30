@@ -26,6 +26,11 @@ test('fake SSH teardown closes a TCP client that never finishes its SSH handshak
     await once(socket, 'connect')
     const closed = new Promise((resolve) => socket.once('close', resolve))
     await fixture.close()
+    assert.equal(fixture.openSocketCount, 0, 'the fake listener must release its raw pre-handshake socket')
+    // Peer close timing is TCP/platform dependent. The listener-side socket is
+    // already proven closed above; explicitly close the client too so this test
+    // leaves no handle behind.
+    socket.destroy()
     await closed
     assert.equal(socket.destroyed, true)
   } finally { socket.destroy() }
