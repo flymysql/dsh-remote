@@ -259,3 +259,125 @@ test('the local forward wires its socket at accept time without double-registrat
   assert.equal(socket.destroyed, true)
   assert.equal(channel.closed, true)
 })
+
+// ── stopping a local forward closes its established sockets ──────────────────
+//
+// The reverse direction has owned and closed each accepted pair on Stop since
+// #269 (`entry.connections`); the local direction created `entry.sockets` but
+// never populated it, so `_teardownEntry` iterated an empty set and every
+// established tunnel survived Stop until the SSH connection itself died. This
+// is the same intent in the other direction: an accepted socket belongs to the
+// entry that accepted it, from accept until close, and Stop destroys whatever
+// is still owned.
+
+/** Start one local forward and keep the manager, definition and live entry. */
+async function startOwnedLocalForward(client) {
+  const netDouble = fakeNet()
+  const mgr = new ForwardManager({ connect: async () => client }, { net: netDouble })
+  const def = mgr.define({ direction: 'local', listenPort: 7003, targetHost: '127.0.0.1', targetPort: 9999 })
+  const res = await mgr.start(def)
+  assert.equal(res.ok, true)
+  const entry = mgr.servers.get(def.id)
+  assert.ok(entry && entry.kind === 'local', 'the running local entry must be registered')
+  return { mgr, def, entry, server: entry.server }
+}
+
+/**
+ * A socket double that mimics net.Socket.destroy(): the first call marks it
+ * destroyed and reports 'close' on a later turn, later calls are no-ops. The
+ * real destructions are counted so a double destroy is assertable.
+ */
+function ownedSocket() {
+  const s = new EventEmitter()
+  s.destroyed = false
+  s.destroyCalls = 0
+  s.destroy = () => {
+    if (s.destroyed) return
+    s.destroyed = true
+    s.destroyCalls += 1
+    setImmediate(() => s.emit('close'))
+  }
+  s.pipe = () => s
+  return s
+}
+
+test('stopping a local forward destroys its established socket and empties the ownership set', async () => {
+  const client = new DeferringClient()
+  const { mgr, def, entry } = await startOwnedLocalForward(client)
+  try {
+    const socket = ownedSocket()
+    entry.server.accept(socket)
+    const channel = fakeChannel()
+    client.answer(null, channel)
+    await turn()
+    assert.equal(entry.sockets.has(socket), true, 'an established pair is owned by its entry')
+    assert.equal(socket.destroyed, false)
+
+    mgr.stop(def.id, { forget: true })
+    await turn()
+
+    assert.equal(socket.destroyed, true, 'Stop must destroy the established local socket')
+    assert.equal(socket.destroyCalls, 1, 'the close handler must not destroy it a second time')
+    assert.equal(entry.sockets.size, 0, 'Stop must empty the tracked set')
+    assert.equal(channel.closed, true, 'the paired channel is released with the socket')
+  } finally {
+    mgr.stopAll()
+  }
+})
+
+test('a socket that closes on its own leaves the tracked set (no leak, no double destroy)', async () => {
+  const client = new DeferringClient()
+  const { mgr, def, entry } = await startOwnedLocalForward(client)
+  try {
+    const socket = ownedSocket()
+    entry.server.accept(socket)
+    assert.equal(entry.sockets.has(socket), true, 'the entry owns the socket from accept time')
+
+    // The client side goes away by itself: the accept-time 'close' handler owns
+    // the cleanup, exactly as it does for the issue #54 mid-window reset.
+    socket.emit('close')
+    await turn()
+
+    assert.equal(entry.sockets.size, 0, 'a closed socket must not stay owned')
+    assert.equal(socket.destroyCalls, 1)
+    mgr.stop(def.id, { forget: true })
+    await turn()
+    assert.equal(socket.destroyCalls, 1, 'Stop must not destroy an already-closed socket again')
+  } finally {
+    mgr.stopAll()
+  }
+})
+
+test('a mid-window reset releases ownership, and the late channel is still closed', async () => {
+  const uncaught = trapUncaught()
+  try {
+    const client = new DeferringClient()
+    const { mgr, def, entry } = await startOwnedLocalForward(client)
+    try {
+      const socket = ownedSocket()
+      entry.server.accept(socket)
+      assert.equal(entry.sockets.has(socket), true, 'the socket is owned while the round-trip is pending')
+
+      abruptReset(socket)
+      await turn()
+      await turn()
+
+      assert.deepEqual(uncaught.seen, [], 'a client reset must be cleanup, never an uncaught exception')
+      assert.equal(entry.sockets.has(socket), false, 'a reset pair must not stay owned')
+      assert.equal(socket.destroyCalls, 1)
+
+      const channel = fakeChannel()
+      client.answer(null, channel)
+      await turn()
+      assert.equal(channel.closed, true, 'a late channel for a dead socket must not be leaked')
+
+      mgr.stop(def.id, { forget: true })
+      await turn()
+      assert.equal(socket.destroyCalls, 1, 'Stop after a reset must stay idempotent')
+    } finally {
+      mgr.stopAll()
+    }
+  } finally {
+    uncaught.stop()
+  }
+})
