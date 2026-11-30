@@ -62,6 +62,10 @@ The terminal starts in the session's remote directory. A pixel fish welcomes you
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-terminal.png" alt="Native remote terminal with pixel fish and actual SSH command output" width="1000"/>
 
+### Shared memories across sessions
+
+Persist what this task taught you (build commands, machine quirks, dead ends) with `rw_memory_write` into the local memory hub; the next session recalls it automatically. Project memories are shared across machines (open the same project on another host and they are there), and writes pass a credential red line first. See the detailed reference for the full memory section.
+
 ### Port forwarding (SSH tunnels)
 
 Open the listener on the side that initiates the connection: a listener here is a local forward (`ssh -L`); one on the remote is a reverse forward (`ssh -R`). Run several at once. Each forward names its **host**, so you can define a tunnel for a machine that is not connected yet and start it once that machine is. Every forward can be edited in place — direction, ports, target or owning host; a running one is stopped first and restarted with the new settings. Tick auto reconnect per row to restore only the forwards that were running, scoped to their machine — enabling it for a reverse forward first warns that the remote will listen again.
