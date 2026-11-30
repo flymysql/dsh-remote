@@ -87,8 +87,22 @@ if (run.status !== 0) {
 const sources = new Map()
 for (const name of readdirSync(covDir)) {
   if (!name.endsWith('.json')) continue
+  // A V8 worker can still be flushing its final JSON when the parent starts
+  // reading the directory. Silently skipping that partial file drops the ONLY
+  // well-covered instance of a small module (observed on Node 22 for
+  // lib/open-folder.js), so the union reports 10% even though its tests ran.
+  // Give the writer a short bounded grace period; never hide a persistent
+  // malformed coverage file behind a low coverage percentage.
   let data
-  try { data = JSON.parse(readFileSync(path.join(covDir, name), 'utf8')) } catch { continue }
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      data = JSON.parse(readFileSync(path.join(covDir, name), 'utf8'))
+      break
+    } catch (error) {
+      if (attempt === 5) throw new Error(`invalid V8 coverage JSON: ${name}: ${error.message}`)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
   for (const script of data.result || []) {
     const url = String(script.url || '')
     let file = ''
