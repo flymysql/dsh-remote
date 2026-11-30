@@ -29,7 +29,9 @@ async function setup(t) {
     fs.rmSync(directory, { recursive: true, force: true })
     fs.rmSync(worktree, { recursive: true, force: true })
   })
-  return { root: directory, worktree, pool, binding: { pool, ws: directory, bound: true } }
+  // macOS exposes /var as a symlink to /private/var. The remote `pwd` is
+  // canonical, so compare against real paths rather than the mkdtemp spelling.
+  return { root: fs.realpathSync(directory), worktree: fs.realpathSync(worktree), pool, binding: { pool, ws: directory, bound: true } }
 }
 
 test('#353: a repository and its worktrees are listed with one common object database', { skip: process.platform === 'win32' }, async (t) => {
@@ -57,7 +59,7 @@ test('#353: a non-repository root finds nested independent repositories', { skip
   t.after(async () => { pool.close(); await server.close(); fs.rmSync(directory, { recursive: true, force: true }) })
   const result = await listRemoteCheckouts({ pool, ws: directory, bound: true })
   assert.equal(result.entries.length, 1)
-  assert.equal(result.entries[0].path, nested)
+  assert.equal(result.entries[0].path, fs.realpathSync(nested))
 })
 
 test('#353: status/diff/graph honor repoPath instead of the workspace root', { skip: process.platform === 'win32' }, async (t) => {

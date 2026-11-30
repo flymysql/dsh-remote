@@ -84,6 +84,11 @@ if (run.status !== 0) {
  *  stayed pinned at 44.2%. The union over instances happens at the VERDICT
  *  level below: a line is covered if ANY instance covers it at ITS innermost
  *  level. */
+// Give V8's worker processes a short bounded window to create their final
+// coverage files before enumerating the directory. Retrying JSON.parse alone
+// is not enough when the file has not appeared in readdirSync yet.
+await new Promise((resolve) => setTimeout(resolve, 250))
+
 const sources = new Map()
 for (const name of readdirSync(covDir)) {
   if (!name.endsWith('.json')) continue
