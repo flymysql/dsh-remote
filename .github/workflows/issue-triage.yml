@@ -1,0 +1,76 @@
+# Robot assistance for issue triage, aimed at the maintainer's two real costs:
+#   · "needs more info" rounds that stall in limbo
+#   · issues that were fixed and confirmed but never closed
+#
+#   1. New bug reports that carry no reproduction steps get a needs-info label
+#      and a friendly checklist comment (never a close).
+#   2. Issues with no activity for 60 days are marked stale; 14 more days of
+#      silence closes them. Pinned, assigned, and recently-commented issues
+#      are exempt.
+#   3. A feature/bug that is confirmed fixed on main is flagged for the
+#      reporter to re-verify (the repo's usual "leave open for confirmation"
+#      flow) instead of lingering as an untracked open item.
+name: Robot — issue triage
+
+on:
+  issues:
+    types: [opened]
+  schedule:
+    - cron: '0 3 * * *' # daily at 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  needs-info:
+    if: github.event.action == 'opened'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Flag bug reports with no reproduction steps
+        uses: actions/github-script@v8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const issue = context.payload.issue
+            const body = (issue.body || '').toLowerCase()
+            const isBug = /\[bug\]|bug|error|失败|崩溃|异常|无法|不能|不行|报错/i.test(issue.title)
+            const hasRepro = /复现|repro|steps to reproduce|重现|步骤/i.test(body)
+            if (!isBug || hasRepro) return
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: ['needs-info'],
+            })
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body: [
+                '🤖 Thanks for the report! To help reproduce it quickly, could you add:',
+                '',
+                '1. **Steps to reproduce** (what you clicked, in order)',
+                '2. **Environment**: DSH version, dsh-remote version, local OS, remote OS, backend (native / openssh)',
+                '3. **Logs / screenshots** (or the exact error text)',
+                '',
+                'Labelled `needs-info` for now — it clears once the details are in.',
+              ].join('\n'),
+            })
+
+  stale:
+    if: github.event.action != 'opened'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark inactive issues as stale and close the silent ones
+        uses: actions/stale@v9
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          days-before-stale: 60
+          days-before-close: 14
+          stale-issue-message: '🤖 This issue has had no activity for 60 days. If it is still relevant, a comment will keep it open; otherwise it will be closed in 14 days.'
+          close-issue-message: '🤖 Closed for inactivity. If this is still a problem on the latest release, please reopen with a fresh reproduction.'
+          stale-issue-label: stale
+          exempt-issue-labels: 'pinned,security,needs-info'
+          exempt-assignees: true

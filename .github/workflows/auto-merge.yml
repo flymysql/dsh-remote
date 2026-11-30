@@ -1,0 +1,78 @@
+# Robot assistance: merge only what is PROVABLY safe, never everything.
+#
+#   · Dependabot PRs — dependency bumps the CI matrix already proves out.
+#     Auto-merge with squash once the required checks pass (branch protection
+#     requires the four CI legs; agent-acceptance is advisory).
+#   · Any other PR — when the required checks pass, apply the ready-to-merge
+#     label and leave a one-line comment so a human can merge with a click.
+#     No PR is merged without a human decision behind it.
+#
+# The auto-merge path is deliberately narrow: it exists to absorb the
+# dependency-update traffic that otherwise eats maintainer time, not to
+# replace review. Human PRs always get a human merge.
+name: Robot — safe merges and merge-readiness
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened, ready_for_review]
+  check_run:
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  dependabot-automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Auto-merge a green Dependabot PR
+        uses: fastify/auto-merge-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-method: squash
+          required-labels: ''
+          # The four CI legs required by branch protection must pass; the
+          # action polls until they do (or the PR closes).
+          max-attempts: 20
+          poll-interval: 30000
+
+  ready-to-merge:
+    if: github.event.pull_request.user.login != 'dependabot[bot]' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark a PR as ready when its required checks are green
+        uses: actions/github-script@v8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const pr = context.payload.pull_request
+            if (!pr || pr.draft) return
+            const checks = await github.rest.checks.listForRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: pr.head.sha,
+            })
+            const required = ['test', 'test-macos', 'test-windows', 'test-infra']
+            const latest = new Map()
+            for (const run of checks.data.check_runs) {
+              if (!required.includes(run.name)) continue
+              const prev = latest.get(run.name)
+              if (!prev || run.started_at > prev.started_at) latest.set(run.name, run)
+            }
+            const allGreen = required.every((name) => latest.get(name)?.conclusion === 'success')
+            if (!allGreen) return
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              labels: ['ready-to-merge'],
+            })
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              body: `🤖 All four required CI legs are green on ${pr.head.sha.slice(0, 7)}. This PR is **ready to merge** (squash is the repo default).`,
+            })
