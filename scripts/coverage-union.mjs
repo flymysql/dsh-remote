@@ -57,12 +57,20 @@ const run = spawnSync(
   // Serial + natural exit makes every chain land identically every run; the
   // 40s per-test timeout is still the watchdog against a genuinely hung file.
   ['--import', './test/setup-telemetry-off.mjs', '--import', './test/setup-coverage.mjs', '--test', '--test-timeout=40000', '--test-concurrency=1'],
-  { cwd: repo, env: { ...process.env, NODE_V8_COVERAGE: covDir }, stdio: 'pipe', encoding: 'utf8', timeout: 600000 },
+  // The whole suite's TAP plus V8 diagnostics must fit. The Node default is
+  // only 1 MiB; when it is exceeded spawnSync throws ENOBUFS and no test
+  // summary reaches the log. Also keep run.error/signal visible below — a
+  // null exit status with an empty TAP is otherwise impossible to diagnose.
+  { cwd: repo, env: { ...process.env, NODE_V8_COVERAGE: covDir }, stdio: 'pipe', encoding: 'utf8', timeout: 600000, maxBuffer: 64 * 1024 * 1024 },
 )
 const seconds = ((Date.now() - started) / 1000).toFixed(0)
 if (run.status !== 0) {
-  console.error('the test suite failed — fix it before reading coverage:')
+  console.error(`the test suite failed — fix it before reading coverage (status=${run.status}, signal=${run.signal || 'none'}, error=${run.error?.message || 'none'}):`)
   console.error((run.stdout || '').split('\n').filter((l) => /^✖|^ℹ (tests|pass|fail)/.test(l)).join('\n'))
+  // A loader/syntax/worker failure may not look like a TAP summary at all.
+  if (run.stdout) console.error(String(run.stdout).slice(-16000))
+  if (run.stderr) console.error(String(run.stderr).slice(-16000))
+  if (!run.stdout && !run.stderr) console.error('(no test output was captured)')
   rmSync(covDir, { recursive: true, force: true })
   process.exit(run.status || 1)
 }

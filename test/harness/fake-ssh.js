@@ -193,6 +193,8 @@ export async function startFakeSsh(opts = {}) {
   const execLog = []
   const connections = []
   const sockets = new Set()
+  /** Exec channels whose answer is delayed; close() must settle them too. */
+  const pendingReplies = new Set()
   let authAttempts = 0
 
   const answerExec = (cmd) => {
@@ -294,7 +296,10 @@ export async function startFakeSsh(opts = {}) {
           const stream = acceptExec()
           if (opts.onPtyExec && opts.onPtyExec(info.command, stream, session)) return
           const res = answerExec(info.command)
+          const reply = { stream, timer: null }
+          pendingReplies.add(reply)
           const respond = () => {
+            pendingReplies.delete(reply)
             // A client-side deadline may close the channel before a delayed
             // answer arrives; that is the expected race, not a server crash.
             try {
@@ -306,7 +311,7 @@ export async function startFakeSsh(opts = {}) {
           }
           // A delayed answer exercises the REAL pool timeout path. Do not unref
           // the timer: the test must wait for the delayed server-side write too.
-          if (Number(res.delayMs) > 0) setTimeout(respond, Number(res.delayMs))
+          if (Number(res.delayMs) > 0) reply.timer = setTimeout(respond, Number(res.delayMs))
           else respond()
         })
         // PTY shells: echo whatever arrives, answer `exit` by closing the channel.
@@ -359,13 +364,31 @@ export async function startFakeSsh(opts = {}) {
     execLog,
     get connections() { return connections.length },
     get authAttempts() { return authAttempts },
+    /** Raw TCP sockets still owned by the listener (including pre-handshake). */
+    get openSocketCount() { return sockets.size },
     /** A machine record body a test can hand to /dsh-remote/machines or rw_connect. */
     machine(overrides = {}) {
       return { host: '127.0.0.1', port, username: 'root', password: 'pw', hostKeyMode: 'off', ...overrides }
     },
     async close() {
+      // A caller-side timeout does not finish the server-side exec channel.
+      // Clear delayed answers and close those channels before waiting for the
+      // raw sockets, or the fake listener stays alive after every test passed.
+      for (const reply of pendingReplies) {
+        if (reply.timer) clearTimeout(reply.timer)
+        try { reply.stream.end() } catch { /* already closed */ }
+      }
+      pendingReplies.clear()
+      // Includes pre-handshake / half-open TCP clients, not just negotiated
+      // ssh2 Client objects. Wait for their close EVENTS, not merely for
+      // socket.destroyed: server.close() can complete before those events are
+      // dispatched, and returning early leaves a live handle in the test.
+      const closing = [...sockets].map((socket) => socket.destroyed
+        ? Promise.resolve()
+        : new Promise((resolve) => socket.once('close', resolve)))
       for (const socket of sockets) { try { socket.destroy() } catch { /* gone */ } }
       for (const client of connections) { try { client.end() } catch { /* gone */ } }
+      await Promise.all(closing)
       await new Promise((resolve) => server.close(resolve))
     },
   }

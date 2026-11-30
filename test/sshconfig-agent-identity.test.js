@@ -82,8 +82,13 @@ test('isPublicKeyPath / publicKeyBlob', () => {
 })
 
 test('PreferredKeyAgent puts the wanted key first, or alone with IdentitiesOnly', async () => {
-  const a = utils.parseKey(utils.generateKeyPairSync('ed25519').public)
-  const b = utils.parseKey(utils.generateKeyPairSync('ed25519').public)
+  // Fixed keys: this assertion is about agent ordering, not key generation.
+  // Randomly generated keys made the CI failure impossible to reproduce and
+  // occasionally left parseKey() returning an Error instead of a ParsedKey.
+  const a = utils.parseKey('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICv7yH0Oj7I57TW5FH8CkEWH2HweU71tMnLWzw84ELWt')
+  const b = utils.parseKey('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGjPThHWc+vxcDyZHeSs7KeqNvp1iVXCTUHio9YWGyxI')
+  assert.equal(typeof a.getPublicSSH, 'function', 'fixture A must be a ParsedKey')
+  assert.equal(typeof b.getPublicSSH, 'function', 'fixture B must be a ParsedKey')
   const inner = { getIdentities: (cb) => cb(null, [a, b]), sign: () => {} }
   const want = Buffer.from(b.getPublicSSH())
   const list = (only) => new Promise((resolve, reject) => {
