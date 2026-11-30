@@ -2,6 +2,15 @@
 
 All notable changes to **dsh-remote**.
 
+## Unreleased
+### 跨会话 / 跨工作区 / 跨机器的共享记忆 hub
+
+- **新增 5 个模型工具**：`rw_memory_write` / `rw_memory_search` / `rw_memory_list` / `rw_memory_export` / `rw_memory_peer`。本地 hub（默认 `$DSH_HOME/remote-memory`，`memory.hubDir` 可改）存追加式不可变 Markdown 条目，分三个池：`global` / `projects/<id>` / `machines/<id>`。设计见 docs/design/memory-sharing.md。
+- **跨会话**：远程会话启动时自动注入该项目/机器的最近记忆（`memory.autoRecall`，默认开）；`rw_exec` 达到阈值后提示一次沉淀建议（`memory.digestSuggestAfter`，默认 12 次，0 关闭）。
+- **跨机器**：项目身份机器无关——工作区里 `.dsh-memory/project.json` 声明 > git remote 归一化 > 路径哈希兑底，解析结果缓存进 mirror meta；机器身份复用 mirror 身份（alias 优先，重绑定不丢记忆）。
+- **同步（均 opt-in）**：`memory.gitRemote` 把 hub 变 git 仓库（写入后 pull --rebase + push，条目不可变故合并恒为并集，多台本地主机共享）；`rw_memory_peer` 经 SFTP 与远端自治 agent 的 `~/.dsh/memory` 互推（union 合并，manifest 增量）；机器级条目默认不参与同步（`memory.syncMachineScope`）。
+- **安全**：写入前凭据红线扫描（密钥/token/密码赋值一律拒写，`memory.denyPatterns` 可追加；peer 拉入同样过红线）；hub 目录 0600；写入进审计日志；`rw_memory_export` 可导出便携副本到工作区 `.dsh/MEMORY.md`。
+
 ## 1.6.4 — 2026-11-30
 ### `rw_dsh_install`：可分类、可执行的安装失败诊断
 
