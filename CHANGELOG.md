@@ -7,6 +7,9 @@ All notable changes to **dsh-remote**.
 
 - **每类安装失败都有类别与下一步（#323）**：`[network]`（SSH 传输、超时、registry 不可达）、`[permission]`（安装前缀不可写）、`[not-found]`（缺少 npm/pnpm/node+curl/wget）、`[platform-unsupported]`（Windows 远端没有可用 bash）、`[verification]`（安装完成但 dsh 不可运行）、`[cancelled]`（中途取消）。错误不再只是一个 exit code，网络错误会提示链路/代理，权限错误会提示安装前缀与 sudo/user-prefix。
 - **安装后必须通过验证**：安装器返回 0 不代表可用；装后重新探测 dsh 的绝对路径与版本，找不到可运行二进制即抛 `[verification]`，不再把“装上了但不在 PATH”报成成功。已有幂等探测、npm/pnpm prefix 回退和“记录到会话绑定机器”的行为保持不变。
+- **审计日志有界化（#321）**：`audit.log` 到 4 MiB 自动轮转并保留 `audit.log.1`，面板按尾部读取，不再一次把整个文件读进内存。
+- **停止本地转发即断开既有连接（#319）**：停止本地端口转发时，除了关闭监听 socket，也关闭它已经接受的连接，不再出现“已停止但隧道仍通”的假象。
+
 - **测试基建**：fake-SSH 关闭时等待 raw socket 的 close 事件并清理延迟回复/未结束的 exec channel，coverage 串行模式不再因测试资源未释放而失败；失败日志补充真实错误与原始输出。
 
 ## 1.6.3 — 2026-11-29
