@@ -50,16 +50,11 @@ jobs:
 
   agent-acceptance:
     uses: ./.github/workflows/agent-acceptance.yml
-    # TEMPORARY (v1.6.5): the agent harness fails identically on three empty
-    # baseline PRs, so this is an environment failure, not a product regression.
-    # Revert immediately after this release is published.
     permissions:
       contents: read
 
   publish:
-    # TEMPORARY (v1.6.5): agent-acceptance is skipped only because the
-    # same harness failure occurs on three empty baseline PRs.
-    needs: [verify]
+    needs: [verify, agent-acceptance]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
