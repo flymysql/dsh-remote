@@ -402,6 +402,26 @@ function serveSftp(sftp, tree, cwd) {
     const s = String(p || '')
     return tree._norm(s.startsWith('/') ? s : posix.join(cwd, s))
   }
+  // A path outside the disposable workspace is a MISSING/UNREADABLE path from
+  // the client's point of view — never a protocol violation. Answer it with a
+  // real SFTP status like sshd would (NO_SUCH_FILE / FAILURE). Throwing inside
+  // an ssh2 event handler instead wedges the whole server-side connection
+  // (#366): ssh2 swallows the exception, the channel dies without a reply, and
+  // every pending AND subsequent request on that connection then hangs until
+  // the client's per-op timeout — which stalled the agent acceptance at step 1
+  // as soon as the remote-HOME skill scan (#349) stat'ed $HOME/.dsh/skills.
+  const safeAbs = (p) => {
+    try { return abs(p) } catch { return undefined }
+  }
+  // Defense in depth: ANY unexpected throw in a handler must become a status
+  // reply, never an escape into ssh2's channel data processing.
+  const guarded = (fn) => (reqid, ...rest) => {
+    try {
+      return fn(reqid, ...rest)
+    } catch {
+      try { sftp.status(reqid, STATUS_CODE.FAILURE) } catch { /* channel gone */ }
+    }
+  }
   const mkHandle = (entry) => {
     const id = nextHandle++
     handles.set(id, entry)
@@ -416,14 +436,16 @@ function serveSftp(sftp, tree, cwd) {
     attrs: tree.attrsOf(entry, filename),
   })
 
-  sftp.on('REALPATH', (reqid, p) => {
-    const resolved = abs(p || '.')
+  sftp.on('REALPATH', guarded((reqid, p) => {
+    const resolved = safeAbs(p || '.')
+    if (resolved === undefined) return noSuch(reqid)
     sftp.name(reqid, [{ filename: resolved, longname: resolved, attrs: {} }])
-  })
-  sftp.on('OPEN', (reqid, filename, flags) => {
-    const target = abs(filename)
+  }))
+  sftp.on('OPEN', guarded((reqid, filename, flags) => {
     const mode = flagsToString(flags) || ''
     const wantsWrite = /[wa+]/.test(mode) || (flags & OPEN_MODE.WRITE) || (flags & OPEN_MODE.CREAT)
+    const target = safeAbs(filename)
+    if (target === undefined) return wantsWrite ? fail(reqid) : noSuch(reqid)
     const existing = tree.get(target)
     if (existing && (flags & OPEN_MODE.EXCL)) return fail(reqid, STATUS_CODE.FAILURE)
     if (!existing) {
@@ -435,13 +457,14 @@ function serveSftp(sftp, tree, cwd) {
       tree.write(target, '')
     }
     sftp.handle(reqid, mkHandle({ kind: 'file', path: target }))
-  })
-  sftp.on('OPENDIR', (reqid, p) => {
-    const target = abs(p)
+  }))
+  sftp.on('OPENDIR', guarded((reqid, p) => {
+    const target = safeAbs(p)
+    if (target === undefined) return noSuch(reqid)
     if (!tree.has(target)) return noSuch(reqid)
     sftp.handle(reqid, mkHandle({ kind: 'dir', path: target }))
-  })
-  sftp.on('READDIR', (reqid, buf) => {
+  }))
+  sftp.on('READDIR', guarded((reqid, buf) => {
     const h = entryOf(buf)
     if (!h) return fail(reqid)
     // One reply per request: ssh2's server side accepts a single response for a
@@ -454,16 +477,16 @@ function serveSftp(sftp, tree, cwd) {
     h.readdirDone = true
     if (!names.length) return sftp.status(reqid, STATUS_CODE.EOF)
     sftp.name(reqid, names.map((n) => nameOf(n.filename, n.entry)))
-  })
-  sftp.on('READ', (reqid, buf, offset, length) => {
+  }))
+  sftp.on('READ', guarded((reqid, buf, offset, length) => {
     const h = entryOf(buf)
     if (!h) return fail(reqid)
     let content
     try { content = tree.read(h.path) } catch { return noSuch(reqid) }
     if (offset >= content.length) return sftp.status(reqid, STATUS_CODE.EOF)
     sftp.data(reqid, content.subarray(offset, Math.min(offset + length, content.length)))
-  })
-  sftp.on('WRITE', (reqid, buf, offset, data) => {
+  }))
+  sftp.on('WRITE', guarded((reqid, buf, offset, data) => {
     const h = entryOf(buf)
     if (!h) return fail(reqid)
     let current
@@ -474,52 +497,58 @@ function serveSftp(sftp, tree, cwd) {
     data.copy(next, offset)
     tree.write(h.path, next)
     sftp.status(reqid, STATUS_CODE.OK)
-  })
-  sftp.on('FSTAT', (reqid, buf) => {
+  }))
+  sftp.on('FSTAT', guarded((reqid, buf) => {
     const h = entryOf(buf)
     if (!h) return fail(reqid)
     const e = tree.get(h.path)
     if (!e) return noSuch(reqid)
     sftp.attrs(reqid, tree.attrsOf(e, posix.basename(h.path)))
-  })
-  sftp.on('STAT', (reqid, p) => {
-    const target = tree.resolve(abs(p))
+  }))
+  sftp.on('STAT', guarded((reqid, p) => {
+    const safe = safeAbs(p)
+    if (safe === undefined) return noSuch(reqid)
+    const target = (() => { try { return tree.resolve(safe) } catch { return undefined } })()
+    if (target === undefined) return noSuch(reqid)
     const e = tree.get(target)
     if (!e) return noSuch(reqid)
     sftp.attrs(reqid, tree.attrsOf(e, posix.basename(target)))
-  })
-  sftp.on('LSTAT', (reqid, p) => {
-    const target = abs(p)
+  }))
+  sftp.on('LSTAT', guarded((reqid, p) => {
+    const target = safeAbs(p)
+    if (target === undefined) return noSuch(reqid)
     const e = tree.get(target)
     if (!e) return noSuch(reqid)
     sftp.attrs(reqid, tree.attrsOf(e, posix.basename(target)))
-  })
-  sftp.on('READLINK', (reqid, p) => {
-    const e = tree.get(abs(p))
+  }))
+  sftp.on('READLINK', guarded((reqid, p) => {
+    const target = safeAbs(p)
+    if (target === undefined) return noSuch(reqid)
+    const e = tree.get(target)
     if (!e || e.type !== 'link') return noSuch(reqid)
     sftp.name(reqid, [{ filename: e.target, longname: e.target, attrs: {} }])
-  })
-  sftp.on('SYMLINK', (reqid, linkPath, targetPath) => {
+  }))
+  sftp.on('SYMLINK', guarded((reqid, linkPath, targetPath) => {
     try { tree.symlink(targetPath, abs(linkPath)); sftp.status(reqid, STATUS_CODE.OK) } catch { fail(reqid) }
-  })
-  sftp.on('CLOSE', (reqid, buf) => {
+  }))
+  sftp.on('CLOSE', guarded((reqid, buf) => {
     handles.delete(Number(buf.toString()))
     sftp.status(reqid, STATUS_CODE.OK)
-  })
-  sftp.on('REMOVE', (reqid, p) => {
+  }))
+  sftp.on('REMOVE', guarded((reqid, p) => {
     try { tree.remove(abs(p)); sftp.status(reqid, STATUS_CODE.OK) } catch { noSuch(reqid) }
-  })
-  sftp.on('RMDIR', (reqid, p) => {
+  }))
+  sftp.on('RMDIR', guarded((reqid, p) => {
     try { tree.rmdir(abs(p)); sftp.status(reqid, STATUS_CODE.OK) } catch (err) {
       fail(reqid, err && err.code === 'ENOENT' ? STATUS_CODE.NO_SUCH_FILE : STATUS_CODE.FAILURE)
     }
-  })
-  sftp.on('MKDIR', (reqid, p) => {
+  }))
+  sftp.on('MKDIR', guarded((reqid, p) => {
     try { tree.mkdir(abs(p)); sftp.status(reqid, STATUS_CODE.OK) } catch { fail(reqid) }
-  })
-  sftp.on('RENAME', (reqid, from, to) => {
+  }))
+  sftp.on('RENAME', guarded((reqid, from, to) => {
     try { tree.rename(abs(from), abs(to)); sftp.status(reqid, STATUS_CODE.OK) } catch { noSuch(reqid) }
-  })
+  }))
   sftp.on('SETSTAT', (reqid) => sftp.status(reqid, STATUS_CODE.OK))
   sftp.on('FSETSTAT', (reqid) => sftp.status(reqid, STATUS_CODE.OK))
 }

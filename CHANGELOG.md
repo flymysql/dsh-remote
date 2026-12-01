@@ -2,6 +2,14 @@
 
 All notable changes to **dsh-remote**.
 
+## Unreleased
+### 修复：agent 验收在首次 rw_read_file 后卡死（#366）
+
+- **根因**：#349 的远程 HOME skills 扫描会通过同一连接 SFTP 访问 fixture 工作区之外的路径（`$HOME/.dsh/skills` 等），而测试 harness 的 fake SFTP 处理器（`test/harness/fake-ssh.js`）对界外路径在 ssh2 事件回调里**直接 throw**。ssh2 吞掉异常并在不回包的情况下杀死 channel/连接：连接上所有后续请求（包括 agent 第一步的 `rw_read_file` 的 stat/readFile）只能等逐个操作超时（默认 20s），远超验收脚车的轮询预算——六条矩阵腿全部停在 `status.step=1`。空基线 PR 不成立：`pull_request` 事件检出的是 head 与当时 main 的合并结果，而 #349 已在 main 上。
+- **修复**：界外路径现在像真实 sshd 一样回 SSH_FXP 状态（读类 NO_SUCH_FILE、写类 FAILURE），永不 throw；所有 SFTP 处理器外加 `guarded` 包装作为兜底，任何意外异常都变成状态回包而不是逃逸进 ssh2 的 channel 数据处理。
+- **验收脚本诊断增强**：`agent-web-e2e.mjs` 断言失败时输出完整 `status.error`、首个 tool call/result 对和 dsh web 子进程日志尾部，不再只有最后三条事件。
+- **回归测试**：`test/issue366-sftp-outside-path.test.js` 用 disk fixture 验证界外路径得到干净状态回包、且同一连接上的后续操作立即恢复（修复前此测试复现“挂到 20s 超时”）。
+
 ## 1.6.5 — 2026-11-30
 ### 跨会话 / 跨工作区 / 跨机器的共享记忆 hub
 
