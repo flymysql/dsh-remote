@@ -82,7 +82,10 @@ try {
   await page.locator('[data-rw-tree-row]').filter({ hasText: 'main.c' }).first().waitFor()
   await page.getByRole('button', { name: '远端 Git 改动', exact: true }).click()
   const pane = page.locator('[data-rw-git]')
-  await pane.waitFor(); await pane.getByText(/daily-work/).waitFor()
+  // #353's parent-lane commit graph decorates the commit with a branch badge
+  // as well as the branch selector, so 'daily-work' legitimately appears
+  // twice — assert presence, not uniqueness.
+  await pane.waitFor(); await pane.getByText(/daily-work/).first().waitFor()
   await pane.locator('[data-rw-git-diff-line],.dsh-rw-git-diff-line').filter({ hasText: '+const int value = 3;' }).waitFor()
   assert.match(await pane.innerText(), /STAGED_REMOTE/)
   await page.screenshot({ path: path.join(artifacts, 'git-working.png') })
