@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import { createServer } from 'node:http'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -112,41 +112,57 @@ test('the whole bridge probe times out even when the response keeps sending data
   assert.deepEqual(await child.probeBridge(machine, dir), { ok: false, reason: 'bridge timed out' })
 })
 
-test('main forces askpass only for a usable bridge, otherwise preserves interactive ssh', async (t) => {
-  const dir = fixture(t)
-  writeFileSync(path.join(dir, '.dsh-remote-meta.json'), JSON.stringify({
-    host: machine.host, port: machine.port, username: machine.username, remotePath: '/srv/project',
-  }))
-  const registry = path.join(dir, 'machines.json')
-  writeFileSync(registry, JSON.stringify({ list: [machine] }))
-  let status = 401
-  await bridge(t, dir, (_req, res) => {
-    res.statusCode = status
-    res.end(JSON.stringify({ ok: true, password: machine.password }))
-  })
-  for (status of [401, 200]) {
-    const lines = []
-    const calls = []
-    const sentinel = {}
-    const result = await child.main(['--machines', registry], {
-      cwd: dir, stdin: { isTTY: true }, platform: 'linux',
-      env: { DSH_TERM_DIR: dir, DSH_REMOTE_TERMINAL_DEBUG: '1' },
-      write: line => lines.push(line),
-      handover: (...args) => { calls.push(args); return sentinel },
+// Exercise the real handover path through its spawn boundary. This checks the
+// child process options, not whether ConPTY can actually supply a password.
+for (const platform of ['linux', 'win32']) {
+  for (const status of [401, 200]) {
+    test(`main on ${platform}: HTTP ${status} ${status === 401 ? 'uses plain login' : 'keeps automatic cd'}`, async (t) => {
+      const dir = fixture(t)
+      writeFileSync(path.join(dir, '.dsh-remote-meta.json'), JSON.stringify({
+        host: machine.host, port: machine.port, username: machine.username, remotePath: '/srv/project',
+      }))
+      const registry = path.join(dir, 'machines.json')
+      writeFileSync(registry, JSON.stringify({ list: [machine] }))
+      await bridge(t, dir, (_req, res) => {
+        res.statusCode = status
+        res.end(JSON.stringify({ ok: true, password: machine.password }))
+      })
+      const lines = []
+      const calls = []
+      const subprocess = new EventEmitter()
+      const result = await child.main(['--machines', registry], {
+        cwd: dir, stdin: { isTTY: true }, platform,
+        env: { DSH_TERM_DIR: dir, DSH_REMOTE_TERMINAL_DEBUG: '1' },
+        write: line => lines.push(line),
+        spawn: (file, args, options) => { calls.push({ file, args, options }); return subprocess },
+      })
+      assert.equal(result, subprocess)
+      assert.equal(calls.length, 1)
+      const { file, args, options } = calls[0]
+      assert.match(file, /(?:^|[\\/])ssh(?:\.exe)?$/)
+      assert.equal(options.stdio, 'inherit', 'the launcher must preserve the terminal handles')
+      const loginArgs = ['-tt', '-p', '2222', 'tester@example.invalid']
+      const output = lines.join('')
+      if (status === 401) {
+        assert.deepEqual(args, loginArgs, 'keep the forced PTY, port and user, but omit the remote command')
+        assert.ok(!args.includes(child.remoteCommand('/srv/project')))
+        assert.notEqual(options.env.SSH_ASKPASS_REQUIRE, 'force', 'a rejected bridge must not force askpass')
+        assert.notEqual(options.env.SSH_ASKPASS, path.join(dir, platform === 'win32' ? 'term-askpass.cmd' : 'term-askpass'))
+        assert.match(output, /HTTP 401.*falling back to the interactive prompt/)
+        assert.match(output, /workspace is not entered automatically/)
+        assert.match(output, /未自动切换到工作区目录/)
+      } else {
+        assert.deepEqual(args, [...loginArgs, child.remoteCommand('/srv/project')], 'a usable bridge retains the workspace command')
+        assert.equal(options.env.SSH_ASKPASS_REQUIRE, 'force')
+        assert.equal(options.env.SSH_ASKPASS, path.join(dir, platform === 'win32' ? 'term-askpass.cmd' : 'term-askpass'))
+        assert.equal(options.env.DSH_TS_HOST, machine.host)
+        assert.equal(options.env.DSH_TS_PORT, String(machine.port))
+        assert.equal(options.env.DSH_TS_USERNAME, machine.username)
+        assert.match(output, /using saved credentials/)
+        assert.doesNotMatch(output, /saved password unavailable|falling back|not entered automatically|未自动切换/)
+      }
+      assert.ok(!output.includes(machine.password), 'diagnostics must not expose the password')
+      assert.ok(!output.includes('fixture-token'), 'diagnostics must not expose the bearer')
     })
-    assert.equal(result, sentinel)
-    assert.equal(calls.length, 1)
-    assert.equal(calls[0][0], 'ssh')
-    assert.ok(calls[0][1].includes('tester@example.invalid'))
-    if (status === 401) {
-      assert.equal(calls[0].length, 2, 'no forced askpass environment on failure')
-      assert.match(lines.join(''), /HTTP 401.*falling back to the interactive prompt/)
-    } else {
-      assert.equal(calls[0][2].SSH_ASKPASS_REQUIRE, 'force')
-      assert.equal(calls[0][2].SSH_ASKPASS, path.join(dir, 'term-askpass'))
-      assert.match(lines.join(''), /using saved credentials/)
-    }
-    assert.ok(!lines.join('').includes(machine.password), 'diagnostics must not expose the password')
-    assert.ok(!lines.join('').includes('fixture-token'), 'diagnostics must not expose the bearer')
   }
-})
+}
