@@ -2,6 +2,20 @@
 
 All notable changes to **dsh-remote**.
 
+## 1.6.7 — 2026-12-03
+### 安全：凭据红线与文件权限收紧（#375 / #376）
+
+- **`rw_memory_write` 红线覆盖各 shell 拼写（#375 / PR #377）**：`` 边界无法命中 `AWS_SECRET_ACCESS_KEY`、`DB_PASSWORD`、`GITHUB_TOKEN` 这类前缀式变量名（`_` 是单词字符），现已支持标识符前后缀；新增 `uri-credential`（`scheme://user:pass@host`）、`session-header`（`Cookie: session=…`、`Authorization: Basic …`）、`shell-set-assignment`（fish `set -gx`）、`powershell-env-setter`（`[Environment]::SetEnvironmentVariable`）、`windows-credential-cli`（`cmdkey /pass:`、`net use … /user:`）五组模式。占位符与普通散文放行规则不变。
+- **插件数据树私有权限（#376 / PR #378）**：审计日志（含远端命令原文）改为创建即 0600 并对既有文件 chmod；镜像根与镜像目录创建 0700、再次打开时收紧。轮转经 rename 权限保留；Windows 上 chmod 为 no-op，由用户配置文件 ACL 决定。
+
+### 修复：终端凭据桥失效时回退交互式密码输入（#380 / PR #381）
+
+- 保存密码的凭据桥返回 401 / 超时 / 坏响应时，不再被强制 askpass 卡死：先探测桥，失败则复用 plain-login 语义（移除本次启动的 cd-and-exec 远程命令，保留 `-tt` / 目标用户 / 端口），用户手动输入密码；200 且返回有效密码时保留原自动 cd 与强制 askpass。带回退提示（中英文）。
+
+### 设置页：IDE 按钮开关与自动展开统一控件（PR #379）
+
+- 「显示「IDE 模式」按钮」原先独立复选框，与紧邻的宿主 Switch 不一致；现统一为宿主 Switch（无 Switch 时回落 RwCheckbox，行为不变）。
+
 ## 1.6.6 — 2026-12-03
 ### 安全：保存密码不再出现在子进程命令行（#372）
 
