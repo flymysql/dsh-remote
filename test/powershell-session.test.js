@@ -85,3 +85,53 @@ test('close kills the worker and settles a pending command as CLOSED', async () 
   assert.equal(result.signal, 'CLOSED')
   assert.equal(child.killed, true)
 })
+
+// --- #373: a settled command's deadline must never reach a later command ---
+
+test('an aborted command leaves no deadline that kills the next command (#373)', async () => {
+  const children = []
+  const session = new PersistentPowerShellSession({ spawn: () => { const child = fakePowerShell(); children.push(child); return child } })
+  const ac = new AbortController()
+  const first = session.exec('sleep 60', { timeoutMs: 40, signal: ac.signal })
+  ac.abort()
+  assert.equal((await first).signal, 'ABORTED')
+  // The aborted command's 40 ms deadline is disarmed. The next command runs on
+  // a fresh worker with NO deadline of its own (a promoted background job) and
+  // must still be running long after the old timer would have fired.
+  let settled = false
+  const next = session.exec('sleep 60', { timeoutMs: 0 }).then((r) => { settled = true; return r })
+  await new Promise((r) => setTimeout(r, 150))
+  assert.equal(settled, false, 'the old deadline must not settle the next command')
+  session.close()
+  assert.equal((await next).signal, 'CLOSED')
+})
+
+test('a crashed worker leaves no deadline that kills the next command (#373)', async () => {
+  const children = []
+  const session = new PersistentPowerShellSession({ spawn: () => { const child = fakePowerShell(); children.push(child); return child } })
+  const first = session.exec('sleep 60', { timeoutMs: 40 })
+  children[0].emit('close', 1) // worker crash → pending settled as CLOSED
+  assert.equal((await first).signal, 'CLOSED')
+  let settled = false
+  const next = session.exec('sleep 60', { timeoutMs: 0 }).then((r) => { settled = true; return r })
+  await new Promise((r) => setTimeout(r, 150))
+  assert.equal(settled, false, "the crashed command deadline must not settle the next command")
+  session.close()
+  assert.equal((await next).signal, 'CLOSED')
+})
+
+test('a marker-prefixed garbage line fails only its own command, not the session (#373)', async () => {
+  const child = fakePowerShell()
+  const session = new PersistentPowerShellSession({ spawn: () => child })
+  // Write-Host-style raw stdout bypasses Out-String framing and can begin with
+  // the marker prefix. It is not a valid result frame for the pending command;
+  // that command fails honestly, but the SESSION stays usable.
+  const pending = session.exec('sleep 60', { timeoutMs: 5000 })
+  child.stdout.emit('data', Buffer.from('__DSH_PWSH_RESULT__not-a-frame\n'))
+  const result = await pending
+  assert.equal(result.signal, 'CLOSED')
+  assert.match(result.stderr, /invalid PowerShell result frame/)
+  const next = await session.exec('echo alive')
+  assert.equal(next.stdout, 'alive\n', 'the next command still works after a garbage marker line')
+  session.close()
+})
