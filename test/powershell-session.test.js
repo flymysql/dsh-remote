@@ -85,3 +85,53 @@ test('close kills the worker and settles a pending command as CLOSED', async () 
   assert.equal(result.signal, 'CLOSED')
   assert.equal(child.killed, true)
 })
+
+test('aborting a command leaves no deadline that kills the next worker', async () => {
+  const children = []
+  const session = new PersistentPowerShellSession({ spawn: () => { const child = fakePowerShell(); children.push(child); return child } })
+  const ac = new AbortController()
+  const first = session.exec('sleep 60', { timeoutMs: 40, signal: ac.signal })
+  ac.abort()
+  assert.equal((await first).signal, 'ABORTED')
+  assert.equal(children[0].killed, true, 'abort still tears its own worker down')
+  const next = session.exec('echo ok', { timeoutMs: 5000 })
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  const result = await next
+  assert.equal(result.signal, null, 'the cancelled call\'s deadline must not outlive it')
+  assert.equal(result.stdout, 'ok\n')
+  assert.equal(children.length, 2, 'a replacement worker was spawned')
+  assert.equal(children[1].killed, false, 'a stale deadline must not kill the replacement')
+  session.close()
+})
+
+test('a crashed worker leaves no deadline that kills its replacement', async () => {
+  const children = []
+  const session = new PersistentPowerShellSession({ spawn: () => { const child = fakePowerShell(); children.push(child); return child } })
+  const first = session.exec('sleep 60', { timeoutMs: 40 })
+  children[0].emit('close', 1)
+  assert.equal((await first).signal, 'CLOSED')
+  const next = session.exec('echo ok', { timeoutMs: 5000 })
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  const result = await next
+  assert.equal(result.signal, null, 'the failed call\'s deadline must not outlive it')
+  assert.equal(result.stdout, 'ok\n')
+  assert.equal(children[1].killed, false)
+  session.close()
+})
+
+test('raw output that begins with the result marker does not swallow the result', async () => {
+  const child = fakePowerShell()
+  const write = child.stdin.write
+  // Write-Host / [Console]::Write bypass the Out-String capture, so a command CAN
+  // put the literal marker on stdout; it is output, not a result frame.
+  child.stdin.write = (line) => {
+    child.stdout.emit('data', Buffer.from('__DSH_PWSH_RESULT__not-a-frame\n'))
+    return write(line)
+  }
+  const session = new PersistentPowerShellSession({ spawn: () => child })
+  const result = await session.exec('echo ok')
+  assert.equal(result.code, 0)
+  assert.equal(result.stdout, 'ok\n', 'the command keeps its real result')
+  assert.equal(child.killed, false, 'the worker stays alive')
+  session.close()
+})
