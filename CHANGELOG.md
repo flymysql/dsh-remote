@@ -2,11 +2,11 @@
 
 All notable changes to **dsh-remote**.
 
-## Unreleased
+## 1.6.6 — 2026-12-03
 ### 安全：保存密码不再出现在子进程命令行（#372）
 
-- **macOS** 不再 `security add-generic-password … -w <密码>`，改为 `security -i` 交互模式：命令从 stdin 读，密码经提示符输入，argv 不含明文。
-- **Windows** 的 DPAPI 保护脚本改为从 stdin 读密码（`[Console]::In.ReadToEnd()`，控制台输入编码显式钉为 UTF-8，5.1 默认 legacy 代码页会损坏非 ASCII 密码）；读回路径输出 base64 由 Node 按 UTF-8 解码，避开控制台输出代码页的有损转换。已在 Windows PowerShell 5.1 上验证 ASCII、引号/$、中日韩+重音字符、emoji 密码逐字节往返。
+- **macOS** 不再 `security add-generic-password … -w <密码>`（明文进 argv），改用官方 `-X <hex>` 通道：密码以 UTF-8 十六进制传递，无明文。`security` 的交互提示读的是 /dev/tty 而非 stdin（Apple SecurityTool 源码证实），headless 下无法脚本化喂密码，故不采用提示路径。
+- **Windows** 的 DPAPI 保护脚本改为从 stdin 读密码（`[Console]::In.ReadToEnd()`，控制台输入编码显式钉为 UTF-8，5.1 默认 legacy 代码页会损坏非 ASCII 密码）；读回路径输出 base64 由 Node 按 UTF-8 解码，避开控制台输出代码页的有损转换；新 .bin 密文带版本前缀，避免密码文本本身恰为合法 base64 时的读回歧义（兼容旧文件）。已在 Windows PowerShell 5.1 上验证 ASCII、引号/$、中日韩+重音字符、emoji 密码逐字节往返。
 
 ### 修复：persistentPowerShell 已结束命令的定时器不再误杀后续命令（#373）
 
