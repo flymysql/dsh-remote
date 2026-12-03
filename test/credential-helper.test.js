@@ -25,7 +25,7 @@ test('the macOS keychain helper receives the secret on stdin, never on argv (#37
     assert.ok(!args.includes('test-only'),'no password as an argv element')
     assert.equal(options.stdio[0],'pipe')
     const input=child.stdin.read().toString()
-    assert.match(input,/^add-generic-password -U -s dsh-remote -a fixture -w\ntest-only\n$/,'command line then the secret on its own input line')
+    assert.match(input,/^add-generic-password -U -s dsh-remote -a fixture -w\ntest-only\ntest-only\n$/,'command line, then the secret on the password prompt line AND the retype prompt line')
     assert.equal(child.stdin.writableEnded,true)
     child.emit('close',0)
   })
