@@ -18,10 +18,13 @@ function useHelper(t, platform, run) {
   t.after(()=>{mock.restoreAll();syncBuiltinESMExports();Object.defineProperty(process,'platform',descriptor)})
 }
 
-test('argument-only keychain helpers do not receive an unused stdin pipe',async t=>{
-  useHelper(t,'darwin',({child,bin,options})=>{
+test('the macOS keychain helper passes the secret as hex, never as plaintext argv (#372)',async t=>{
+  useHelper(t,'darwin',({child,bin,args,options})=>{
     assert.equal(bin,'security')
-    assert.equal(options.stdio[0],'ignore')
+    assert.deepEqual(args.slice(0,-1),['add-generic-password','-U','-s','dsh-remote','-a','fixture','-X'])
+    assert.equal(args.at(-1),Buffer.from('test-only','utf8').toString('hex'),'the password data is its UTF-8 hex, not the plaintext')
+    assert.ok(!args.includes('test-only'),'no plaintext password as an argv element')
+    assert.equal(options.stdio[0],'ignore',"security's prompt path reads /dev/tty, so no stdin pipe is used")
     child.emit('close',0)
   })
   assert.equal((await saveSecret('fixture','test-only')).ok,true)

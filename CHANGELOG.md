@@ -3,6 +3,16 @@
 All notable changes to **dsh-remote**.
 
 ## Unreleased
+### 安全：保存密码不再出现在子进程命令行（#372）
+
+- **macOS** 不再 `security add-generic-password … -w <密码>`，改为 `security -i` 交互模式：命令从 stdin 读，密码经提示符输入，argv 不含明文。
+- **Windows** 的 DPAPI 保护脚本改为从 stdin 读密码（`[Console]::In.ReadToEnd()`，控制台输入编码显式钉为 UTF-8，5.1 默认 legacy 代码页会损坏非 ASCII 密码）；读回路径输出 base64 由 Node 按 UTF-8 解码，避开控制台输出代码页的有损转换。已在 Windows PowerShell 5.1 上验证 ASCII、引号/$、中日韩+重音字符、emoji 密码逐字节往返。
+
+### 修复：persistentPowerShell 已结束命令的定时器不再误杀后续命令（#373）
+
+- 取消/超时/worker 崩溃的命令原先留下未清除的 deadline，到点后 `close()` 掉**当前** worker，把后续长命令（含提升出的后台任务）判为 CLOSED。现在所有结算路径统一走 `_settle()`：删除 pending、清定时器、恰好 resolve 一次。
+- 输出中以结果标记 `__DSH_PWSH_RESULT__` 开头的非帧行（`Write-Host` 等绕过采集的原始 stdout）不再导致整个会话 `_failPending`，只如实判失败当前命令，后续正常结果帧照常解析。
+
 ### 修复：agent 验收在首次 rw_read_file 后卡死（#366）
 
 - **根因**：#349 的远程 HOME skills 扫描会通过同一连接 SFTP 访问 fixture 工作区之外的路径（`$HOME/.dsh/skills` 等），而测试 harness 的 fake SFTP 处理器（`test/harness/fake-ssh.js`）对界外路径在 ssh2 事件回调里**直接 throw**。ssh2 吞掉异常并在不回包的情况下杀死 channel/连接：连接上所有后续请求（包括 agent 第一步的 `rw_read_file` 的 stat/readFile）只能等逐个操作超时（默认 20s），远超验收脚车的轮询预算——六条矩阵腿全部停在 `status.step=1`。空基线 PR 不成立：`pull_request` 事件检出的是 head 与当时 main 的合并结果，而 #349 已在 main 上。
