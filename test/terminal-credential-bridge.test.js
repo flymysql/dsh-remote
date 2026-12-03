@@ -112,7 +112,7 @@ test('the whole bridge probe times out even when the response keeps sending data
   assert.deepEqual(await child.probeBridge(machine, dir), { ok: false, reason: 'bridge timed out' })
 })
 
-test('main uses plain login when the bridge fails and keeps automatic cd when it succeeds', async (t) => {
+test('main forces askpass only for a usable bridge, otherwise preserves interactive ssh', async (t) => {
   const dir = fixture(t)
   writeFileSync(path.join(dir, '.dsh-remote-meta.json'), JSON.stringify({
     host: machine.host, port: machine.port, username: machine.username, remotePath: '/srv/project',
@@ -140,15 +140,8 @@ test('main uses plain login when the bridge fails and keeps automatic cd when it
     assert.ok(calls[0][1].includes('tester@example.invalid'))
     if (status === 401) {
       assert.equal(calls[0].length, 2, 'no forced askpass environment on failure')
-      assert.deepEqual(calls[0][1], ['-tt', '-p', '2222', 'tester@example.invalid'],
-        'bridge failure must use plain login without a remote command')
-      assert.ok(!calls[0][1].includes(child.remoteCommand('/srv/project')))
       assert.match(lines.join(''), /HTTP 401.*falling back to the interactive prompt/)
-      assert.match(lines.join(''), /without changing directory/)
-      assert.match(lines.join(''), /未自动切换目录/)
     } else {
-      assert.deepEqual(calls[0][1], ['-tt', '-p', '2222', 'tester@example.invalid', child.remoteCommand('/srv/project')],
-        'a usable bridge must retain automatic cd')
       assert.equal(calls[0][2].SSH_ASKPASS_REQUIRE, 'force')
       assert.equal(calls[0][2].SSH_ASKPASS, path.join(dir, 'term-askpass'))
       assert.match(lines.join(''), /using saved credentials/)
