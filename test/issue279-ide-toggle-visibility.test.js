@@ -42,6 +42,7 @@ test('#279: RemoteIdeToggle returns null when the preference hides it', () => {
 
 test('#279: the settings panel exposes the switch (both locales, stable test id)', () => {
   assert.ok(source.includes("'data-testid': 'ide-toggle-visible'"), 'the preferences panel renders the switch with a stable test id')
+  assert.ok(source.includes('onChange: (on) => ideToggleSetVisible(on === true)'), 'the row uses the same switch control as the auto-open preference')
   assert.ok(source.includes("'settings.ideToggleVisible': '显示「IDE 模式」按钮'"), 'zh label present')
   assert.ok(source.includes("'settings.ideToggleVisible': 'Show the IDE mode button'"), 'en label present')
 })
