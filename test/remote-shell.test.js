@@ -559,10 +559,10 @@ test('a pipe on stdin is not interactive; a console is', () => {
   assert.equal(child.stdinIsInteractive({ stdin: {}, fstat: () => { throw new Error('EBADF') } }), false)
 })
 
-test('a deaf terminal is refused loudly instead of spawning a dead ssh', () => {
+test('a deaf terminal is refused loudly instead of spawning a dead ssh', async () => {
   const lines = []
   let code = null
-  const result = child.main([], {
+  const result = await child.main([], {
     cwd: fsRoot(),
     stdin: {}, // no isTTY, exactly what an Electron-as-node stdio looks like
     fstat: () => ({ isCharacterDevice: () => false }),
