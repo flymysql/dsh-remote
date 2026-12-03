@@ -256,6 +256,16 @@ test('with a host Switch the toggles ride it: ids on wrappers, bare-boolean onCh
   assert.equal(findAll(tree, (el) => el.type === 'input' && el.props && el.props['data-testid']).length, 0,
     'the native checkbox is gone when the host Switch renders')
 
+  // The IDE-button row is the same KIND of preference and must ride the same
+  // control: a lone checkbox next to a switch reads as a different setting.
+  const ideWrap = findAll(tree, (el) => el.props && el.props['data-testid'] === 'ide-toggle-visible')
+  assert.equal(ideWrap.length, 1, 'exactly one ide-toggle-visible element')
+  const ideSwitch = findAll(ideWrap[0], (el) => el.type === SwitchStub)
+  assert.equal(ideSwitch.length, 1, 'the IDE row rides the host Switch, not a bare checkbox')
+  assert.equal(ideSwitch[0].props.checked, true, 'the IDE button is offered by default')
+  ideSwitch[0].props.onChange(false)
+  assert.equal(store.get('dsh-remote.ide-toggle-visible'), '0', 'flipping the IDE row persists immediately')
+
   hosted[0].props.onChange(false) // bare boolean, per the bundle contract
   assert.equal(store.get('dsh-remote:explorerAutoOpen'), '0', 'flipping off persists immediately')
   tree = render()

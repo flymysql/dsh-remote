@@ -295,6 +295,10 @@ test('settings toggles adopt the host Switch; each test id exists on BOTH paths'
   // removed per the owner's call — the heartbeat is simply always on.)
   const ids = src.match(/'data-testid': 'explorer-auto-open'/g) || []
   assert.equal(ids.length, 2, `want 2 id sites (fallback + adopted), got ${ids.length}`)
+  // The IDE-button row is the same kind of preference and carries the same two
+  // sites: the wrapper that holds the adopted Switch, and the fallback checkbox.
+  const ideIds = src.match(/'data-testid': 'ide-toggle-visible'/g) || []
+  assert.equal(ideIds.length, 2, `want 2 id sites on the IDE row, got ${ideIds.length}`)
 })
 
 test('the dir picker adopts host SegmentedTabs for its 本机/远程 switch', () => {
