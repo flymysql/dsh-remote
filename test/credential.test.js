@@ -15,7 +15,7 @@ import assert from 'node:assert/strict'
 import { dpapiProtectScript, dpapiUnprotectScript, platformBackend } from '../lib/credential.js'
 
 test('the protect script loads System.Security BEFORE touching ProtectedData', () => {
-  const s = dpapiProtectScript('hunter2')
+  const s = dpapiProtectScript()
   const addType = s.indexOf('Add-Type -AssemblyName System.Security')
   const protect = s.indexOf('ProtectedData]::Protect')
   assert.ok(addType >= 0, 'the Add-Type preamble is mandatory on Windows PowerShell 5.1')
@@ -34,11 +34,13 @@ test('the unprotect script loads System.Security BEFORE touching ProtectedData',
   assert.match(s, /DataProtectionScope\]::CurrentUser/)
 })
 
-test('a password containing a single quote stays inside the PowerShell string', () => {
+test('a password is never interpolated into the PowerShell command text (#372)', () => {
   const s = dpapiProtectScript("it's a 'secret'")
-  // PowerShell escapes ' inside a single-quoted string by doubling it.
-  assert.match(s, /\$p='it''s a ''secret''';/)
-  assert.ok(!/\$p='it's/.test(s), 'an unescaped quote would break the command')
+  // Issue #372: the secret must not appear as an argv element at all, so there
+  // is nothing to escape in the -Command text — the password arrives on stdin.
+  assert.match(s, /\$p=\[Console\]::In\.ReadToEnd\(\)/)
+  assert.ok(!s.includes("it's"), 'the plaintext must not be embedded in the script')
+  assert.match(s, /\[Console\]::InputEncoding=\[Text\.Encoding\]::UTF8/, 'the console input encoding is pinned to UTF-8 so non-ASCII secrets round-trip')
 })
 
 test('a base64 blob containing a single quote stays inside the PowerShell string', () => {
