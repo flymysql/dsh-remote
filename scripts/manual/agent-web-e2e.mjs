@@ -99,7 +99,18 @@ try {
  if(process.env.DEEPSEEK_API_KEY)assert.ok(!eventJson.includes(process.env.DEEPSEEK_API_KEY),'credentials must not enter the session log')
  fs.writeFileSync(path.join(artifactDir,'agent-events.json'),eventJson)
  if(live)assert.ok(status.step>=2&&status.status==='idle',JSON.stringify(status.events?.slice(-3)))
- else assert.equal(status.step,reviewFailure?7:6,JSON.stringify(status.events?.slice(-3)))
+ else{
+  // #366: a stalled agent must fail with the FULL story, not the last three
+  // events — the first tool call/result pair and the host child's log tail are
+  // what actually localize a hang (a tool with no result is a wedged SSH
+  // channel; a result with an error is a plugin failure).
+  const firstCall=status.events?.find(event=>event.type==='tool/call')
+  const firstResult=firstCall&&status.events?.find(event=>event.type==='tool/result'&&event.data?.message?.toolCallId===firstCall.data?.callId)
+  const diagnostic={step:status.step,status:status.status,error:status.error??null,
+   firstToolCall:firstCall?.data??null,firstToolResult:firstResult?.data??null,
+   lastEvents:(status.events?.slice(-3))??[]}
+  assert.equal(status.step,reviewFailure?7:6,JSON.stringify(diagnostic)+`\n[dsh web log tail]\n${log.slice(-3000)}`)
+ }
  assert.equal(fs.readFileSync(project+'/src/main.c','utf8'),fixed)
  assert.ok(fs.existsSync(project+'/dist/app'),'the task must produce the actual remote binary')
  await page.waitForTimeout(1000)
