@@ -190,10 +190,10 @@ export async function createHost({ machines = [], currentId = null, config = {},
  *
  * @param {Map<string, object>} routes
  * @param {string} routePath
- * @param {object} [opts] - `method`, `body` (object or string), `raw`, `url`, `headers`.
+ * @param {object} [opts] - `method`, `body` (object or string), `raw`, `url`, `headers`, `socket`.
  * @returns {Promise<{status:number, headers:object, raw:string, json:object|null, rejected:Error|null}>}
  */
-export async function callRoute(routes, routePath, { method = 'POST', body = {}, raw = false, url, headers = {} } = {}) {
+export async function callRoute(routes, routePath, { method = 'POST', body = {}, raw = false, url, headers = {}, socket } = {}) {
   // The real webserver dispatches on the PATHNAME; a query string is data for the
   // handler (`?id=…`, `?sessionId=…`), never part of the lookup key.
   const pathname = String(routePath).split('?')[0]
@@ -204,6 +204,9 @@ export async function callRoute(routes, routePath, { method = 'POST', body = {},
   req.method = method
   req.url = url || routePath
   req.headers = { host: '127.0.0.1:3080', ...headers }
+  // The real webserver hands handlers an IncomingMessage; routes that care about
+  // the client's origin (`/local-pick`) read the peer address from here.
+  if (socket) req.socket = socket
   const res = {
     statusCode: 0,
     headers: {},
