@@ -2,6 +2,15 @@
 
 All notable changes to **dsh-remote**.
 
+## Unreleased
+### 修复：远程浏览器不再把系统对话框弹在宿主屏幕上（#384 / PR #385）
+
+- 经隧道/反向代理/局域网访问 web UI 时，「本机 → 打开」不再在宿主屏幕弹出一个远程用户看不到也点不到的文件夹对话框（浏览器会卡在「打开中…」直到 120 秒超时）。代理头（`cf-connecting-ip` / `true-client-ip` / `x-real-ip` / `x-forwarded-for`）或非 loopback 的 socket 对端任一证实浏览器不在本机时：宿主带 browse 能力则直接返回应用内目录浏览器，否则立刻 409 并提示手动填路径；宿主自己的 native picker（DSH Desktop 的 koffi 对话框）同样受此门控。`DSH_REMOTE_ALLOW_REMOTE_DIALOG=1` 为 X11/VNC/远程桌面等能看到宿主屏幕的场景保留旧行为。
+
+### 修复：~/.ssh/config 里的 ProxyCommand 现在走系统 OpenSSH 后端（PR #370）
+
+- 一个只能经 `~/.ssh/config` 的 `ProxyCommand` 到达的主机原先被交给 native（ssh2）后端：解析器保留了 `proxyCommand`，但 ssh2 无法执行本地命令，于是直接拨号解析后的地址——在只有跟跳机才能到达的环境里必然握手超时（#351 修了显式 `proxy` 配置路径，这是配置文件路径）。现在这样的目标标记 `requiresSystemSsh` 并钉在 openssh 后端，以别名拨号（不带 `-l/-p/-i`，让 ssh 自己展开 Host 块）；ProxyCommand 优先于 ProxyJump，与 ssh 一致，且不再携带任何跳板 proxy。后端选择与连接目标决策抽为纯模块（`lib/backend-choice.js` / `lib/connect-target.js`），带 13 个单测；「测试连接」探测与真实连接使用同一后端决策。
+
 ## 1.6.7 — 2026-12-03
 ### 安全：凭据红线与文件权限收紧（#375 / #376）
 
