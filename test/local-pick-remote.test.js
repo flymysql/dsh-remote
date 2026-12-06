@@ -117,3 +117,42 @@ test('a local browser keeps the existing behaviour: no browse answer while the O
     else process.env.DSH_REMOTE_NO_NATIVE_DIALOG = saved
   }
 })
+
+test('a remote browser never waits for the host\'s own NATIVE picker either (DSH Desktop koffi dialog)', async () => {
+  // The native capability paints its panel on the HOST\'s display exactly like
+  // our own OS dialog, so a remote browser must skip it too and fail fast
+  // instead of hanging until PICK_TIMEOUT_MS (follow-up to #384).
+  let pickCalls = 0
+  const nativeService = {
+    capability: () => ({
+      kind: 'native',
+      // Must never be reached: if it were, the request would hang on a dialog
+      // nobody can see (the test would time out, not just fail).
+      pick: async () => { pickCalls += 1; return '/host/choice' },
+    }),
+  }
+  const host = await createHost({ services: { directoryPicker: nativeService } })
+  try {
+    const r = await host.call('/dsh-remote/local-pick', { headers: { 'x-forwarded-for': '203.0.113.7' } })
+    assert.equal(r.rejected, null, `route rejected: ${r.rejected && r.rejected.message}`)
+    assert.equal(r.status, 409, `expected the fast remote failure, got ${r.status}: ${r.raw}`)
+    assert.equal(r.json.code, 'remote-client-needs-path', r.raw)
+    assert.equal(pickCalls, 0, 'the native picker must not be spawned for a remote browser')
+  } finally {
+    await host.dispose()
+  }
+  // The escape hatch keeps the native picker for display-forwarding setups.
+  const saved = process.env.DSH_REMOTE_ALLOW_REMOTE_DIALOG
+  process.env.DSH_REMOTE_ALLOW_REMOTE_DIALOG = '1'
+  const host2 = await createHost({ services: { directoryPicker: nativeService } })
+  try {
+    const r = await host2.call('/dsh-remote/local-pick', { headers: { 'x-forwarded-for': '203.0.113.7' } })
+    assert.equal(r.status, 200, r.raw)
+    assert.equal(r.json.path, '/host/choice', r.raw)
+    assert.equal(pickCalls, 1, 'the escape hatch restores the native picker')
+  } finally {
+    await host2.dispose()
+    if (saved === undefined) delete process.env.DSH_REMOTE_ALLOW_REMOTE_DIALOG
+    else process.env.DSH_REMOTE_ALLOW_REMOTE_DIALOG = saved
+  }
+})
