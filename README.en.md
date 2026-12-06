@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.5 release notes](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.5.md): shared memory hub, ProxyCommand multi-target fix, HOME skills, checkout graph, persistent PowerShell and CI reliability.
+[1.6.7 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md): credential red-line coverage across shell spellings, private plugin data tree, terminal credential-bridge fallback; since [1.6.6](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) saved passwords never appear on a child process command line.
 
 ## Install
 
@@ -100,9 +100,11 @@ Thanks to everyone who makes this project better (avatars link to profiles; bots
 
 <p align="left">
   <a href="https://github.com/flymysql"><img src="https://avatars.githubusercontent.com/u/37113068?s=80&v=4" width="40" height="40" alt="@flymysql" title="@flymysql" /></a>
+  <a href="https://github.com/Luca4Don3"><img src="https://avatars.githubusercontent.com/u/105400920?s=80&v=4" width="40" height="40" alt="@Luca4Don3" title="@Luca4Don3" /></a>
   <a href="https://github.com/baiseraku"><img src="https://avatars.githubusercontent.com/u/139727690?s=80&v=4" width="40" height="40" alt="@baiseraku" title="@baiseraku" /></a>
   <a href="https://github.com/glzhangzhi"><img src="https://avatars.githubusercontent.com/u/36995275?s=80&v=4" width="40" height="40" alt="@glzhangzhi" title="@glzhangzhi" /></a>
   <a href="https://github.com/hjwsm1989"><img src="https://avatars.githubusercontent.com/u/1067541?s=80&v=4" width="40" height="40" alt="@hjwsm1989" title="@hjwsm1989" /></a>
+  <a href="https://github.com/airforce81192"><img src="https://avatars.githubusercontent.com/u/129962763?s=80&v=4" width="40" height="40" alt="@airforce81192" title="@airforce81192" /></a>
   <a href="https://github.com/j10ha0"><img src="https://avatars.githubusercontent.com/u/72346906?s=80&v=4" width="40" height="40" alt="@j10ha0" title="@j10ha0" /></a>
   <a href="https://github.com/FoolishWiser"><img src="https://avatars.githubusercontent.com/u/104308087?s=80&v=4" width="40" height="40" alt="@FoolishWiser" title="@FoolishWiser" /></a>
   <a href="https://github.com/kakaa-nju"><img src="https://avatars.githubusercontent.com/u/79886619?s=80&v=4" width="40" height="40" alt="@kakaa-nju" title="@kakaa-nju" /></a>
@@ -115,6 +117,8 @@ Thanks to everyone who makes this project better (avatars link to profiles; bots
   <a href="https://github.com/Minggle"><img src="https://avatars.githubusercontent.com/u/35053182?s=80&v=4" width="40" height="40" alt="@Minggle" title="@Minggle" /></a>
   <a href="https://github.com/nekomona"><img src="https://avatars.githubusercontent.com/u/25474483?s=80&v=4" width="40" height="40" alt="@nekomona" title="@nekomona" /></a>
   <a href="https://github.com/shis23"><img src="https://avatars.githubusercontent.com/u/189869650?s=80&v=4" width="40" height="40" alt="@shis23" title="@shis23" /></a>
+  <a href="https://github.com/xgdgsc"><img src="https://avatars.githubusercontent.com/u/1189869?s=80&v=4" width="40" height="40" alt="@xgdgsc" title="@xgdgsc" /></a>
+  <a href="https://github.com/vantis-zh"><img src="https://avatars.githubusercontent.com/u/6478721?s=80&v=4" width="40" height="40" alt="@vantis-zh" title="@vantis-zh" /></a>
 </p>
 
 <details>
@@ -124,10 +128,14 @@ Recent highlight contributions (there is always room on this list):
 
 | Contributor | What they did |
 | --- | --- |
+| [@Luca4Don3](https://github.com/Luca4Don3) | three batches of 30+ robustness fixes: mirror identity, sync cancellation and caps, path safety, download lifecycle, search/update/web-attach/registry/ssh-config/exec ([#280](https://github.com/flymysql/dsh-remote/pull/280), [#281](https://github.com/flymysql/dsh-remote/pull/281), [#316](https://github.com/flymysql/dsh-remote/pull/316)) |
 | [@baiseraku](https://github.com/baiseraku) | the whole dsh-tui adaptation layer ([#92](https://github.com/flymysql/dsh-remote/pull/92)) + the status-bar fix ([#98](https://github.com/flymysql/dsh-remote/pull/98)) |
 | [@hjwsm1989](https://github.com/hjwsm1989) | both remote-.md renderer fixes: the memo guard ([#102](https://github.com/flymysql/dsh-remote/pull/102)) and the labels contract ([#107](https://github.com/flymysql/dsh-remote/pull/107)) |
 | [@shis23](https://github.com/shis23) | rw_sync path-mapping fix + SFTP timeout resilience ([#105](https://github.com/flymysql/dsh-remote/pull/105)) |
 | [@davidlin2k](https://github.com/davidlin2k) | dialing credential-less machines through the user's own ssh ([#100](https://github.com/flymysql/dsh-remote/pull/100)) |
+| [@xgdgsc](https://github.com/xgdgsc) | hosts reachable only via a ~/.ssh/config ProxyCommand now dial through the system OpenSSH backend ([#370](https://github.com/flymysql/dsh-remote/pull/370)) |
+| [@airforce81192](https://github.com/airforce81192) | the terminal falls back to interactive password input instead of hanging when the credential bridge fails ([#381](https://github.com/flymysql/dsh-remote/pull/381)) |
+| [@vantis-zh](https://github.com/vantis-zh) | a remote browser gets the in-app directory browser instead of an OS dialog on the host's screen ([#385](https://github.com/flymysql/dsh-remote/pull/385), issue #384) |
 | [@GDWhisper](https://github.com/GDWhisper) | the per-keystroke completion reconnect fix ([#42](https://github.com/flymysql/dsh-remote/pull/42), issue #41) |
 | [@glzhangzhi](https://github.com/glzhangzhi) | the per-session SSH pool isolation behind issue #25 |
 

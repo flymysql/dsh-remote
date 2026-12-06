@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.5 更新说明](https://github.com/flymysql/dsh-remote/blob/main/docs/release/1.6.5.md)：共享记忆 hub、跳板机多目标修复、HOME 用户级技能、checkout 提交图、持久 PowerShell 与 CI 可靠性。
+[1.6.7 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md)：凭据红线覆盖各 shell 拼写、插件数据树私有权限、终端凭据桥回退交互式输入；[1.6.6](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) 起保存密码不再出现在子进程命令行。
 
 ## 3 步开始
 
@@ -100,9 +100,11 @@ dsh plugin --profile web add dsh-remote
 
 <p align="left">
   <a href="https://github.com/flymysql"><img src="https://avatars.githubusercontent.com/u/37113068?s=80&v=4" width="40" height="40" alt="@flymysql" title="@flymysql" /></a>
+  <a href="https://github.com/Luca4Don3"><img src="https://avatars.githubusercontent.com/u/105400920?s=80&v=4" width="40" height="40" alt="@Luca4Don3" title="@Luca4Don3" /></a>
   <a href="https://github.com/baiseraku"><img src="https://avatars.githubusercontent.com/u/139727690?s=80&v=4" width="40" height="40" alt="@baiseraku" title="@baiseraku" /></a>
   <a href="https://github.com/glzhangzhi"><img src="https://avatars.githubusercontent.com/u/36995275?s=80&v=4" width="40" height="40" alt="@glzhangzhi" title="@glzhangzhi" /></a>
   <a href="https://github.com/hjwsm1989"><img src="https://avatars.githubusercontent.com/u/1067541?s=80&v=4" width="40" height="40" alt="@hjwsm1989" title="@hjwsm1989" /></a>
+  <a href="https://github.com/airforce81192"><img src="https://avatars.githubusercontent.com/u/129962763?s=80&v=4" width="40" height="40" alt="@airforce81192" title="@airforce81192" /></a>
   <a href="https://github.com/j10ha0"><img src="https://avatars.githubusercontent.com/u/72346906?s=80&v=4" width="40" height="40" alt="@j10ha0" title="@j10ha0" /></a>
   <a href="https://github.com/FoolishWiser"><img src="https://avatars.githubusercontent.com/u/104308087?s=80&v=4" width="40" height="40" alt="@FoolishWiser" title="@FoolishWiser" /></a>
   <a href="https://github.com/kakaa-nju"><img src="https://avatars.githubusercontent.com/u/79886619?s=80&v=4" width="40" height="40" alt="@kakaa-nju" title="@kakaa-nju" /></a>
@@ -115,6 +117,8 @@ dsh plugin --profile web add dsh-remote
   <a href="https://github.com/Minggle"><img src="https://avatars.githubusercontent.com/u/35053182?s=80&v=4" width="40" height="40" alt="@Minggle" title="@Minggle" /></a>
   <a href="https://github.com/nekomona"><img src="https://avatars.githubusercontent.com/u/25474483?s=80&v=4" width="40" height="40" alt="@nekomona" title="@nekomona" /></a>
   <a href="https://github.com/shis23"><img src="https://avatars.githubusercontent.com/u/189869650?s=80&v=4" width="40" height="40" alt="@shis23" title="@shis23" /></a>
+  <a href="https://github.com/xgdgsc"><img src="https://avatars.githubusercontent.com/u/1189869?s=80&v=4" width="40" height="40" alt="@xgdgsc" title="@xgdgsc" /></a>
+  <a href="https://github.com/vantis-zh"><img src="https://avatars.githubusercontent.com/u/6478721?s=80&v=4" width="40" height="40" alt="@vantis-zh" title="@vantis-zh" /></a>
 </p>
 
 <details>
@@ -124,10 +128,14 @@ dsh plugin --profile web add dsh-remote
 
 | 贡献者 | 做了什么 |
 | --- | --- |
+| [@Luca4Don3](https://github.com/Luca4Don3) | 三批共 30+ 项稳健性修复：镜像身份、同步取消与上限、路径安全、下载生命周期、搜索/更新/web-attach/registry/ssh-config/exec（[#280](https://github.com/flymysql/dsh-remote/pull/280)、[#281](https://github.com/flymysql/dsh-remote/pull/281)、[#316](https://github.com/flymysql/dsh-remote/pull/316)） |
 | [@baiseraku](https://github.com/baiseraku) | 整个 dsh-tui 适配层（[#92](https://github.com/flymysql/dsh-remote/pull/92)）+ 底栏机器名修正（[#98](https://github.com/flymysql/dsh-remote/pull/98)） |
 | [@hjwsm1989](https://github.com/hjwsm1989) | 远程 .md 渲染连环两道：memo 守卫（[#102](https://github.com/flymysql/dsh-remote/pull/102)）+ labels 契约（[#107](https://github.com/flymysql/dsh-remote/pull/107)） |
 | [@shis23](https://github.com/shis23) | rw_sync 路径映射纠偏 + SFTP 超时韧性（[#105](https://github.com/flymysql/dsh-remote/pull/105)） |
 | [@davidlin2k](https://github.com/davidlin2k) | 无凭据机器走用户自有 ssh（[#100](https://github.com/flymysql/dsh-remote/pull/100)） |
+| [@xgdgsc](https://github.com/xgdgsc) | ~/.ssh/config 里的 ProxyCommand 主机改走系统 OpenSSH 后端（[#370](https://github.com/flymysql/dsh-remote/pull/370)） |
+| [@airforce81192](https://github.com/airforce81192) | 终端凭据桥失效时回退交互式密码输入，不再卡死（[#381](https://github.com/flymysql/dsh-remote/pull/381)） |
+| [@vantis-zh](https://github.com/vantis-zh) | 远程浏览器改用应用内目录浏览，不再把对话框弹在宿主屏幕上（[#385](https://github.com/flymysql/dsh-remote/pull/385)，issue #384） |
 | [@GDWhisper](https://github.com/GDWhisper) | 目录补全逐字符重连修复（[#42](https://github.com/flymysql/dsh-remote/pull/42)，issue #41） |
 | [@glzhangzhi](https://github.com/glzhangzhi) | 多远端会话的连接池隔离（issue #25 的主体修复） |
 
