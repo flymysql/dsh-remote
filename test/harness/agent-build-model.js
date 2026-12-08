@@ -18,6 +18,92 @@ export async function* reply(text, tool, ToolCallId, step, ptc = false) {
   yield { type: 'finish', reason: { kind: tool ? 'tool-calls' : 'stop' } }
 }
 
+// The same real build through alpha.4's environment-aware built-in tools.
+// No rw_* call is made here: disk effects can only come from the official
+// selected environment (or, negatively, from an incorrect host fallback).
+export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project, ptc = false, expectSwitch = false }) {
+  return new class extends LlmAdapter {
+    async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted official environment test' }] }
+    step = 0
+    results = []
+    toolsSeen = []
+    async *stream(options) {
+      if (options.purpose) { yield* reply('官方环境验收', null, ToolCallId, -1); return }
+      if (!this.toolsSeen.length) this.toolsSeen = (options.tools || []).map(tool => tool.name)
+      const last = options.messages.filter((m) => m.role === 'tool').at(-1)
+      if (last) this.results.push(last)
+      const output = last?.content.map((b) => b.text || '').join('\n') || ''
+      const step = this.step++
+      const file = project + '/src/main.c'
+      const build = { name: 'bash', args: { command: 'mkdir -p dist && gcc -Wall -Werror src/main.c -o dist/app', description: 'Compile source with GCC', workdir: project } }
+      if (step === 0) {
+        assert.match(JSON.stringify(options.messages), /Tool calls run on host/)
+        if (ptc) {
+          assert.ok(this.toolsSeen.includes('run_code'), JSON.stringify(this.toolsSeen))
+          if (expectSwitch) assert.match(JSON.stringify(options.messages), /rw_environment/, 'PTC SDK must retain the independent backend switch')
+        } else assert.ok(this.toolsSeen.includes('read') && this.toolsSeen.includes('bash') && this.toolsSeen.includes('edit'), JSON.stringify(this.toolsSeen))
+        yield* reply('读取官方环境中的源码。', { name: 'read', args: { file_path: file } }, ToolCallId, step, ptc)
+      } else if (step === 1) {
+        assert.match(output, /REMOTE_BUILD_OK/)
+        yield* reply('在官方环境实际编译。', build, ToolCallId, step, ptc)
+      } else if (step === 2) {
+        assert.match(output, /main\.c:3:/)
+        assert.match(output, /\[exit code: 1\]|"exitCode":1/)
+        yield* reply('用官方 edit 修复第 3 行。', { name: 'edit', args: { file_path: file, old_string: 'puts("REMOTE_BUILD_OK")', new_string: 'puts("REMOTE_BUILD_OK");' } }, ToolCallId, step, ptc)
+      } else if (step === 3) {
+        assert.ok(!last.isError, output)
+        yield* reply('重新编译官方环境中的源码。', build, ToolCallId, step, ptc)
+      } else if (step === 4) {
+        assert.ok(!last.isError, output)
+        yield* reply('运行官方环境生成的程序。', { name: 'bash', args: { command: './dist/app', description: 'Run compiled application', workdir: project } }, ToolCallId, step, ptc)
+      } else if (step === 5) {
+        assert.match(output, /REMOTE_BUILD_OK/)
+        assert.ok(!last.isError, output)
+        yield* reply('OFFICIAL_ENVIRONMENT_BUILD_OK', null, ToolCallId, step)
+      } else throw new Error('unexpected extra official model call')
+    }
+  }()
+}
+
+export function createOfficialFailureAdapter({ LlmAdapter, ToolCallId }, { project, ptc = false }) {
+  return new class extends LlmAdapter {
+    async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted official failure test' }] }
+    step = 0
+    toolsSeen = []
+    async *stream(options) {
+      if (options.purpose) { yield* reply('官方错误验收', null, ToolCallId, -1); return }
+      if (!this.toolsSeen.length) this.toolsSeen = (options.tools || []).map(tool => tool.name)
+      const step = this.step++
+      if (step === 0) yield* reply('读取官方环境中不存在的文件。', { name: 'read', args: { file_path: project + '/MISSING_OFFICIAL_ONLY' } }, ToolCallId, step, ptc)
+      else if (step === 1) {
+        const last = options.messages.filter((m) => m.role === 'tool').at(-1)
+        assert.ok(last?.isError, JSON.stringify(last))
+        assert.match(JSON.stringify(last), /FS_NOT_FOUND|cannot read/)
+        yield* reply('OFFICIAL_FAILURE_PRESERVED', null, ToolCallId, step)
+      } else throw new Error('unexpected official failure model call')
+    }
+  }()
+}
+
+export function createMismatchAdapter({ LlmAdapter, ToolCallId }, { ptc = false }) {
+  return new class extends LlmAdapter {
+    async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted coexistence mismatch test' }] }
+    step = 0
+    toolsSeen = []
+    async *stream(options) {
+      if (options.purpose) { yield* reply('双后端现状验收', null, ToolCallId, -1); return }
+      if (!this.toolsSeen.length) this.toolsSeen = (options.tools || []).map(tool => tool.name)
+      const step = this.step++
+      if (step === 0) yield* reply('现有 rw 路径写到插件目标。', { name: 'rw_exec', args: { command: 'printf PLUGIN_TARGET > plugin-target' } }, ToolCallId, step, ptc)
+      else if (step === 1) yield* reply('官方 bash 写到官方目标。', { name: 'bash', args: { command: 'printf OFFICIAL_TARGET > official-target', description: 'Write official target marker' } }, ToolCallId, step, ptc)
+      else if (step === 2) yield* reply('MISMATCH_RECORDED', null, ToolCallId, step)
+      else if (step === 3) yield* reply('切回后 rw_exec 应恢复。', { name: 'rw_exec', args: { command: 'printf PLUGIN_RESTORED > plugin-target' } }, ToolCallId, step, ptc)
+      else if (step === 4) yield* reply('MISMATCH_RESTORED', null, ToolCallId, step)
+      else throw new Error('unexpected mismatch model call')
+    }
+  }()
+}
+
 export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, reviewFailure = false }) {
   return new class extends LlmAdapter {
     async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted integration test' }] }

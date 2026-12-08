@@ -119,9 +119,9 @@ try {
  assert.ok((await page.locator('body').innerText()).includes(live?'REMOTE_BUILD_OK':'远端 GCC 编译通过'),'actual agent completion must appear in the session conversation')
 
  await page.getByText(/已完成，用时|^用时 \d/).first().click()
- const groups=page.locator('button[data-process-activity][aria-expanded=false]')
+ const groups=page.locator('[data-process-activity][aria-expanded=false]')
  for(let i=0;i<30&&await groups.count();i++)await groups.first().click()
- const calls=page.locator('[data-chat-call-id] button[aria-expanded=false]')
+ const calls=page.locator('[data-chat-call-id] [aria-expanded=false]')
  for(let i=0;i<80&&await calls.count();i++)await calls.first().click()
  const compileRow=page.locator('[data-rw-agent-tool=rw_exec]').filter({has:page.getByRole('button',{name:'打开 src/main.c 第 3 行',exact:true})}).first()
  await compileRow.waitFor()
@@ -206,7 +206,7 @@ try {
    :'PASS: real Agent rejected edit has no applied marker; successful edit shows the shared native DiffBlock, actual context and counts; ordinary model-facing edit text is unchanged.')
  }
  await compileRow.getByRole('button',{name:'打开 src/main.c 第 3 行',exact:true}).click()
- const file=page.locator('[data-rw-file]')
+ const file=page.locator('[data-rw-file]:visible').last()
  await file.locator('[data-line=\"3\"]').waitFor()
  assert.ok(await file.locator('[data-line=\"3\"]').evaluate(el=>el.classList.contains('dsh-rw-line-flash')),'diagnostic must select the correct line')
  assert.match(await file.innerText(),/puts\(\"REMOTE_BUILD_OK\"\);/,'the sidebar must show the file the agent actually changed')

@@ -20,6 +20,7 @@ import { createHost } from './harness/plugin-host.js'
 
 /** Every route the plugin is expected to register, with the methods it serves. */
 const ROUTES = [
+  { path: '/dsh-remote/environment', allow: ['GET', 'POST'], body: true },
   { path: '/dsh-remote/status', allow: ['GET'] },
   { path: '/dsh-remote/workspace-context', allow: ['GET'] },
   { path: '/dsh-remote/resolve-mirror', allow: ['GET'] },

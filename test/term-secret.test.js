@@ -60,6 +60,37 @@ test('term-secret serves the saved password to the bearer, and only to it', asyn
   }
 })
 
+test('alpha WebServer admits only the authenticated loopback credential helper without a browser session', async (t) => {
+  const host = await createHost()
+  t.after(() => host.dispose())
+  const { token } = await readPayload(host.home)
+  const { auth, handler } = host.routes.get('/dsh-remote/term-secret')
+  const request = {
+    method: 'POST',
+    transport: 'http',
+    headers: { authorization: 'Bearer ' + token },
+    socket: { remoteAddress: '127.0.0.1' },
+  }
+  assert.equal(auth(request), 'anonymous')
+  assert.equal(auth({ ...request, headers: new Headers(request.headers), socket: { remoteAddress: '::ffff:127.0.0.1' } }), 'anonymous')
+  assert.equal(auth({ ...request, headers: {} }), 'required')
+  assert.equal(auth({ ...request, headers: { authorization: 'Bearer fixture-invalid' } }), 'required')
+  assert.equal(auth({ ...request, headers: { authorization: token } }), 'required')
+  assert.equal(auth({ ...request, socket: undefined }), 'required')
+  assert.equal(auth({ ...request, socket: { remoteAddress: '192.0.2.1' } }), 'required')
+  assert.equal(auth({ ...request, method: 'GET' }), 'required')
+  assert.equal(auth({ ...request, transport: 'upgrade' }), 'required')
+  let status
+  await handler({
+    method: 'POST',
+    headers: { ...request.headers, host: '127.0.0.1:3080', 'sec-fetch-site': 'cross-site' },
+  }, {
+    writeHead: (value) => { status = value },
+    end() {},
+  })
+  assert.equal(status, 403, 'the existing browser-origin fence still applies')
+})
+
 // Note on scope: the boot-time wipe of a stale payload is two lines of
 // defensive code (rmSync force before any publish); the full bridge path is
 // proven by the test above. Seeding "a crashed previous boot's file" would need
