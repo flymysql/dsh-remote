@@ -128,6 +128,19 @@ test('execution chip shows the backend and performs an explicit switch', async (
   } finally { ui.dispose() }
 })
 
+test('workspaces without an available official backend do not add a header control', async (t) => {
+  const ui = mountClient({
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ bound: true, mode: 'plugin', canUseOfficial: false }),
+    }),
+  })
+  t.after(() => ui.dispose())
+  const tree = await ui.settleComponent(ui.body('conversation.session.header.utilities'), { sessionId: 'remote' })
+  assert.equal(tree, null)
+})
+
 test('literal SSH bindings are not offered official execution', async (t) => {
   const h = await setup(t, { alias: '' })
   const result = await h.host.call('/dsh-remote/environment', { body: { sessionId: 'remote', action: 'official' } })

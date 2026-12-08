@@ -46,6 +46,37 @@ test('session-scoped diagnostics bypass the host local preview and open the remo
   assert.deepEqual(localOpened, [], 'the host local-file callback must not receive an SSH path')
 })
 
+test('legacy PTC diagnostics without a cwd resolve against the bound remote workspace', async () => {
+  const opened = [], requests = []
+  const ui = mountClient({
+    services: { sidebarRight: {
+      mounted: { getSnapshot: () => 'remote-session' },
+      openResourceIn: (...args) => opened.push(args),
+    } },
+    fetch: async (url) => {
+      if (url.startsWith('/dsh-remote/workspace-context?')) {
+        requests.push(url)
+        return { ok: true, json: async () => ({ kind: 'remote', root: '/remote/project' }) }
+      }
+      return { ok: true, json: async () => ({}) }
+    },
+  })
+  const data = props('src/main.c:3:26: error: expected semicolon\n[exit code: 1]', undefined, {
+    sessionId: 'remote-session',
+    openFile: () => assert.fail('legacy PTC paths must not open in the host preview'),
+  })
+  data.block.call.argsRaw = JSON.stringify({ command: 'gcc src/main.c' })
+  const tree = await ui.settleComponent(ui.body('rw_exec'), data)
+  const diagnostic = ui.buttons(tree).find((b) => b.el.props['aria-label'] === '打开 src/main.c 第 3 行')
+  await diagnostic.el.props.onClick()
+  assert.deepEqual(requests, ['/dsh-remote/workspace-context?sessionId=remote-session'])
+  assert.deepEqual(opened, [[
+    'remote-session',
+    'dsh-resource://dsh-remote/remote-session/' + encodeURIComponent('/remote/project/src/main.c'),
+    { params: { line: 3 } },
+  ]])
+})
+
 test('durable execution facts outrank output text and historical silence is not labelled successful', async () => {
   const ui = mountClient()
   const view = ui.body('rw_exec')
