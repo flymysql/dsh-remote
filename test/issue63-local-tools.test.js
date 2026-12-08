@@ -234,7 +234,7 @@ test('LOCAL_BOOTSTRAP_TOOLS only names tools the plugin really registers', async
   }
   // The bootstrap set must be usable in a local session: rw_pick_workspace is
   // the one tool deliberately allowed to fall back to the active machine.
-  assert.equal(tools.size, 27, 'the plugin still registers all 27 rw_* tools globally')
+  assert.equal(tools.size, 28, 'the plugin still registers all 28 rw_* tools globally')
 })
 
 test('normalizeLocalTools maps anything unrecognized to bootstrap', async () => {

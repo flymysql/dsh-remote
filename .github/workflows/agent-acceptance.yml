@@ -86,7 +86,7 @@ jobs:
           if [ "$TOOL_MODE" = ptc ]; then export IT_AGENT_PTC=1; fi
           node scripts/manual/agent-web-e2e.mjs
           if [ "${{ matrix.dsh }}" = 0.2.3-alpha.4 ]; then
-            IT_ENV_ARTIFACTS="$IT_AGENT_ARTIFACTS/environment-coexistence" node scripts/manual/environment-coexistence-e2e.mjs
+            IT_ENV_INTEGRATED=1 IT_ENV_ARTIFACTS="$IT_AGENT_ARTIFACTS/environment-coexistence" node scripts/manual/environment-coexistence-e2e.mjs
           fi
           if [ "${{ matrix.dsh }}" != 0.2.0-rc.2 ]; then
             IT_AGENT_ARTIFACTS="$IT_AGENT_ARTIFACTS/local-write" IT_AGENT_PORT=50605 node scripts/manual/agent-local-write-web-e2e.mjs

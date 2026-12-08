@@ -21,7 +21,7 @@ export async function* reply(text, tool, ToolCallId, step, ptc = false) {
 // The same real build through alpha.4's environment-aware built-in tools.
 // No rw_* call is made here: disk effects can only come from the official
 // selected environment (or, negatively, from an incorrect host fallback).
-export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project, ptc = false }) {
+export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project, ptc = false, expectSwitch = false }) {
   return new class extends LlmAdapter {
     async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted official environment test' }] }
     step = 0
@@ -38,8 +38,10 @@ export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project
       const build = { name: 'bash', args: { command: 'mkdir -p dist && gcc -Wall -Werror src/main.c -o dist/app', description: 'Compile source with GCC', workdir: project } }
       if (step === 0) {
         assert.match(JSON.stringify(options.messages), /Tool calls run on host/)
-        if (ptc) assert.ok(this.toolsSeen.includes('run_code'), JSON.stringify(this.toolsSeen))
-        else assert.ok(this.toolsSeen.includes('read') && this.toolsSeen.includes('bash') && this.toolsSeen.includes('edit'), JSON.stringify(this.toolsSeen))
+        if (ptc) {
+          assert.ok(this.toolsSeen.includes('run_code'), JSON.stringify(this.toolsSeen))
+          if (expectSwitch) assert.match(JSON.stringify(options.messages), /rw_environment/, 'PTC SDK must retain the independent backend switch')
+        } else assert.ok(this.toolsSeen.includes('read') && this.toolsSeen.includes('bash') && this.toolsSeen.includes('edit'), JSON.stringify(this.toolsSeen))
         yield* reply('读取官方环境中的源码。', { name: 'read', args: { file_path: file } }, ToolCallId, step, ptc)
       } else if (step === 1) {
         assert.match(output, /REMOTE_BUILD_OK/)
@@ -95,6 +97,8 @@ export function createMismatchAdapter({ LlmAdapter, ToolCallId }, { ptc = false 
       if (step === 0) yield* reply('现有 rw 路径写到插件目标。', { name: 'rw_exec', args: { command: 'printf PLUGIN_TARGET > plugin-target' } }, ToolCallId, step, ptc)
       else if (step === 1) yield* reply('官方 bash 写到官方目标。', { name: 'bash', args: { command: 'printf OFFICIAL_TARGET > official-target', description: 'Write official target marker' } }, ToolCallId, step, ptc)
       else if (step === 2) yield* reply('MISMATCH_RECORDED', null, ToolCallId, step)
+      else if (step === 3) yield* reply('切回后 rw_exec 应恢复。', { name: 'rw_exec', args: { command: 'printf PLUGIN_RESTORED > plugin-target' } }, ToolCallId, step, ptc)
+      else if (step === 4) yield* reply('MISMATCH_RESTORED', null, ToolCallId, step)
       else throw new Error('unexpected mismatch model call')
     }
   }()

@@ -23,7 +23,7 @@ export function apply(ctx) {
   const handle = process.env.DSH_E2E_OFFICIAL_HANDLE
   const adapters = {
     plugin: pluginProject ? createBuildAdapter(llm, { project: pluginProject }) : null,
-    official: officialProject ? createOfficialBuildAdapter(llm, { project: officialProject, ptc }) : null,
+    official: officialProject ? createOfficialBuildAdapter(llm, { project: officialProject, ptc, expectSwitch: process.env.IT_ENV_INTEGRATED === '1' && process.env.DSH_E2E_PROFILE === 'both' }) : null,
     failure: officialProject ? createOfficialFailureAdapter(llm, { project: officialProject, ptc }) : null,
     mismatch: createMismatchAdapter(llm, { ptc }),
   }
@@ -44,30 +44,32 @@ export function apply(ctx) {
     await ctx.sessionController.create({ sessionId, cwd, ...(ptc ? { agentPreset: 'ptc' } : {}) })
     await ctx.sessionController.selectModel({ sessionId, provider: 'scripted-env-' + kind, model: 'deterministic' })
     const agent = ctx.agents.get(sessionId)
-    // The success path needs commands on macOS too, where alpha.4 has no
-    // confined runner. This is an explicit fixture-only permission choice;
-    // the separate failure path below verifies errors are not hidden by it.
-    ctx.get('permissionPresets')?.set(agent.session, 'danger-full-access')
+    // macOS has no confined runner, so local acceptance explicitly uses
+    // full access. Linux CI installs bubblewrap and keeps workspace-write,
+    // exercising the official remote sandbox instead of bypassing it.
+    if (process.platform === 'darwin') ctx.get('permissionPresets')?.set(agent.session, 'danger-full-access')
     return agent
   }
+  let promptSequence = 0
   const prompt = async (agent, text) => {
-    await ctx.sessionController.prompt({ sessionId: agent.id, requestId: agent.id + '-prompt', mode: 'queue', content: [{ type: 'text', text }] }, new AbortController().signal)
+    await ctx.sessionController.prompt({ sessionId: agent.id, requestId: agent.id + '-prompt-' + (++promptSequence), mode: 'queue', content: [{ type: 'text', text }] }, new AbortController().signal)
   }
+  const promptFor = (kind, agent) => prompt(agent, kind === 'plugin'
+    ? '用 rw_* 读取、编译、修复并运行插件远程项目。'
+    : kind === 'official'
+      ? '用内置 read/bash/edit 在已选择的官方环境中完成真实编译、修复和运行。'
+      : kind === 'failure'
+        ? '读取不存在的文件并原样报告官方错误。'
+        : '在同一会话依次使用 rw_exec 与 bash，记录当前双后端行为。')
   const start = async (kind, input) => {
     const agent = await create(kind, input.cwd)
     let selection = null
-    if (kind !== 'plugin') {
+    if (kind !== 'plugin' && !input.defer) {
       selection = await toolEnvironments().set(agent.session, { host: handle, cwd: officialProject })
     }
     const run = { agent, adapter: adapters[kind], selection }
     runs.set(kind, run)
-    await prompt(agent, kind === 'plugin'
-      ? '用 rw_* 读取、编译、修复并运行插件远程项目。'
-      : kind === 'official'
-        ? '用内置 read/bash/edit 在已选择的官方环境中完成真实编译、修复和运行。'
-        : kind === 'failure'
-          ? '读取不存在的文件并原样报告官方错误。'
-          : '在同一会话依次使用 rw_exec 与 bash，记录当前双后端行为。')
+    if (!input.defer) await promptFor(kind, agent)
     return { sessionId: agent.id, selection }
   }
   const status = (kind) => {
@@ -88,6 +90,16 @@ export function apply(ctx) {
       if (!['plugin', 'official', 'failure', 'mismatch'].includes(kind)) throw Error('unknown fixture kind')
       if (kind !== 'plugin' && !toolEnvironments()) throw Error('official Environment is not mounted')
       json(res, await start(kind, input))
+    } catch (error) { json(res, { error: error.message, stack: error.stack }, 500) }
+  } })
+  ctx.webServer.register({ kind: 'exact', path: '/env-e2e/prompt', handler: async (req, res) => {
+    if (!guard(req, res)) return
+    try {
+      const input = await body(req)
+      const run = runs.get(String(input.kind || ''))
+      if (!run) throw Error('fixture session has not been created')
+      await promptFor(String(input.kind), run.agent)
+      json(res, { sessionId: run.agent.id })
     } catch (error) { json(res, { error: error.message, stack: error.stack }, 500) }
   } })
   ctx.webServer.register({ kind: 'exact', path: '/env-e2e/status', handler: (req, res) => {

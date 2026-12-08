@@ -23,6 +23,7 @@ assert.equal(require('@deepseek-ai/dsh/package.json').version, '0.2.3-alpha.4')
 const browserRequire = createRequire(path.join(browserModules, '__environment_browser__.cjs'))
 const { chromium } = browserRequire('playwright-core')
 const repo = fileURLToPath(new URL('../../', import.meta.url))
+const integrated = process.env.IT_ENV_INTEGRATED === '1'
 const selectedPlugin = path.join(modules, 'dsh-remote')
 const fixture = path.join(repo, 'scripts/manual/fixtures/environment-build-plugin.mjs')
 const artifacts = process.env.IT_ENV_ARTIFACTS || fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-environment-artifacts-'))
@@ -41,12 +42,15 @@ const hostKeyPublic = fs.readFileSync(hostKey + '.pub', 'utf8').trim()
 const fingerprint = (await exec('ssh-keygen', ['-lf', hostKey + '.pub'])).stdout.trim().split(/\s+/)[1]
 assert.match(fingerprint, /^SHA256:/)
 const sshdConfig = path.join(ssh, 'sshd_config')
-fs.writeFileSync(sshdConfig, `Port ${sshPort}\nListenAddress 127.0.0.1\nHostKey ${hostKey}\nPidFile ${ssh}/sshd.pid\nAuthorizedKeysFile ${userKey}.pub\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nUsePAM no\nStrictModes no\nAllowUsers ${username}\nLogLevel VERBOSE\n`, { mode: 0o600 })
+const sftpServer = fs.existsSync('/usr/libexec/sftp-server') ? '/usr/libexec/sftp-server' : '/usr/lib/openssh/sftp-server'
+fs.writeFileSync(sshdConfig, `Port ${sshPort}\nListenAddress 127.0.0.1\nHostKey ${hostKey}\nPidFile ${ssh}/sshd.pid\nAuthorizedKeysFile ${userKey}.pub\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nUsePAM no\nStrictModes no\nAllowUsers ${username}\nSubsystem sftp ${sftpServer}\nLogLevel VERBOSE\n`, { mode: 0o600 })
 const sshConfig = path.join(ssh, 'config')
 for (const alias of ['fixture-a', 'fixture-b']) {
   fs.appendFileSync(sshConfig, `Host ${alias}\n  HostName 127.0.0.1\n  Port ${sshPort}\n  User ${username}\n  IdentityFile ${userKey}\n  IdentitiesOnly yes\n  UserKnownHostsFile ${ssh}/known_hosts\n  StrictHostKeyChecking yes\n`)
 }
 fs.writeFileSync(path.join(ssh, 'known_hosts'), `[127.0.0.1]:${sshPort} ${hostKeyPublic}\n`)
+const sshWithConfig = path.join(ssh, 'ssh-with-config')
+fs.writeFileSync(sshWithConfig, `#!/bin/sh\nexec /usr/bin/ssh -F ${sshConfig} "$@"\n`, { mode: 0o700 })
 const sshdLog = path.join(artifacts, 'sshd.log')
 const sshd = spawn(process.env.SSHD_PATH || '/usr/sbin/sshd', ['-f', sshdConfig, '-D', '-E', sshdLog], { stdio: ['ignore', 'ignore', 'ignore'] })
 let sshdLogText = ''
@@ -61,7 +65,7 @@ try {
   const officialProject = path.join(root, 'official-a')
   const otherProject = path.join(root, 'official-b')
   const localProject = path.join(root, 'local-sentinel')
-  const pluginProject = path.join(root, 'plugin-remote')
+  const pluginProject = integrated ? otherProject : path.join(root, 'plugin-remote')
   for (const project of [officialProject, localProject, pluginProject]) {
     fs.mkdirSync(path.join(project, 'src'), { recursive: true })
     fs.writeFileSync(path.join(project, 'src/main.c'), broken)
@@ -74,7 +78,7 @@ try {
   const daemonPath = path.join(root, 'daemon', 'daemon-1.js')
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] })
   const children = new Set()
-  const report = { dsh: '0.2.3-alpha.4', mode: process.env.IT_AGENT_PTC === '1' ? 'ptc' : 'native', profiles: {}, evidence: {} }
+  const report = { dsh: '0.2.3-alpha.4', mode: process.env.IT_AGENT_PTC === '1' ? 'ptc' : 'native', integrated, profiles: {}, evidence: {} }
   const stopChild = async (child) => {
     child.kill('SIGTERM')
     await new Promise(resolve => child.exitCode !== null ? resolve() : child.once('exit', resolve))
@@ -90,6 +94,9 @@ try {
     fs.writeFileSync(path.join(profile, 'cordis.patch.yml'), '[]\n')
     fs.writeFileSync(path.join(profile, 'package.json'), JSON.stringify({ name: 'dsh-environment-' + mode, private: true, dependencies: {}, dsh: { profile: { bundles } } }))
     fs.symlinkSync(modules, path.join(profile, 'node_modules'))
+    const isolatedHome = path.join(home, 'home-dir')
+    fs.mkdirSync(path.join(isolatedHome, '.ssh'), { recursive: true, mode: 0o700 })
+    fs.copyFileSync(sshConfig, path.join(isolatedHome, '.ssh/config'))
     const nonce = randomUUID()
     const port = String(await e2ePort('IT_ENV_WEB_PORT'))
     const base = 'http://127.0.0.1:' + port
@@ -103,7 +110,7 @@ try {
     let log = ''
     const child = spawn(process.execPath, [path.join(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')), 'lib/bin.js'), 'web', '--patch', patch, '--host', '127.0.0.1', '--port', port, '--no-open'], {
       cwd: profile,
-      env: { ...process.env, DSH_HOME: home, DSH_REMOTE_SSH_CONFIG: sshConfig, DSH_AGENT_E2E: '1', DSH_AGENT_E2E_NONCE: nonce, DSH_E2E_PLUGIN_PROJECT: pluginProject, DSH_E2E_OFFICIAL_PROJECT: officialProject, DSH_E2E_OFFICIAL_HANDLE: 'ssh-fixture-a', IT_DSH_MODULES: modules },
+      env: { ...process.env, HOME: isolatedHome, DSH_HOME: home, DSH_REMOTE_SSH_CONFIG: sshConfig, DSH_AGENT_E2E: '1', DSH_AGENT_E2E_NONCE: nonce, DSH_E2E_PLUGIN_PROJECT: pluginProject, DSH_E2E_OFFICIAL_PROJECT: officialProject, DSH_E2E_OFFICIAL_HANDLE: 'ssh-fixture-a', DSH_E2E_PROFILE: mode, IT_DSH_MODULES: modules },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     children.add(child)
@@ -150,6 +157,11 @@ try {
     assert.equal(fs.realpathSync(status.selection.cwd), fs.realpathSync(officialProject))
     assert.equal(fs.readFileSync(path.join(officialProject, 'src/main.c'), 'utf8'), fixed)
     assert.ok(fs.existsSync(path.join(officialProject, 'dist/app')))
+    const editCall = status.events.find(event => (event.type === 'tool/call' || event.type === 'tool/ptc-dispatch-start') && event.data.name === 'edit')
+    const editId = editCall?.data.callId || editCall?.data.rootCallId
+    const edit = status.events.find(event => (event.type === 'tool/ptc-dispatch' && event.data.name === 'edit') || (event.type === 'tool/result' && event.data.message?.toolCallId === editId))
+    assert.ok(edit, 'official edit result must be recorded')
+    assert.match(JSON.stringify(edit.data.meta || edit.data), /diffs|newText/, 'official applied diff metadata must be recorded')
     const calls = status.events.filter(event => event.type === 'tool/call' || event.type === 'tool/ptc-dispatch-start')
     assert.equal(calls.some(event => String(event.data.name).startsWith('rw_')), false, 'official build must not use plugin SSH tools')
     if (report.mode === 'ptc') assert.ok(status.toolsSeen.includes('run_code'))
@@ -180,26 +192,61 @@ try {
     const both = await launch('both')
     assert.equal((await both.get('/dsh-remote/status')).status, 200)
     assert.deepEqual((await both.get('/env-e2e/hosts')).value.hosts.filter(host => !host.local).map(host => host.handle), ['ssh-fixture-a', 'ssh-fixture-b'])
-    const server = await startDiskWorkspace(pluginProject)
+    const server = integrated ? null : await startDiskWorkspace(pluginProject)
     try {
-      const machine = (await both.post('/dsh-remote/machines', { host: '127.0.0.1', port: server.port, name: 'Plugin fixture', username: 'root', password: 'test-only', backend: 'native', hostKeyMode: 'off' })).value
+      const machineInput = integrated
+        ? { host: 'fixture-b', useSshConfig: true, name: 'Plugin alias fixture', backend: 'native', privateKeyPath: userKey, hostKeyMode: 'accept-new' }
+        : { host: '127.0.0.1', port: server.port, name: 'Plugin fixture', username: 'root', password: 'test-only', backend: 'native', hostKeyMode: 'off' }
+      const officialMachine = integrated
+        ? (await both.post('/dsh-remote/machines', { ...machineInput, host: 'fixture-a', name: 'Official alias fixture' })).value
+        : null
+      const officialMirror = integrated
+        ? (await both.post('/dsh-remote/mirror', { path: officialProject, machineId: officialMachine.machine.id })).value
+        : null
+      const machine = (await both.post('/dsh-remote/machines', machineInput)).value
+      assert.ok(machine.machine?.id, JSON.stringify(machine))
       const mirror = (await both.post('/dsh-remote/mirror', { path: pluginProject, machineId: machine.machine.id })).value
+      assert.ok(mirror.localMirror, JSON.stringify(mirror))
       const mirrorSentinel = '#error PLUGIN_MIRROR_MUST_NOT_COMPILE\n'
       fs.mkdirSync(path.join(mirror.localMirror, 'src'), { recursive: true })
       fs.writeFileSync(path.join(mirror.localMirror, 'src/main.c'), mirrorSentinel)
+      const officialMirrorSentinel = '#error OFFICIAL_MIRROR_MUST_NOT_COMPILE\n'
+      if (officialMirror) {
+        fs.mkdirSync(path.join(officialMirror.localMirror, 'src'), { recursive: true })
+        fs.writeFileSync(path.join(officialMirror.localMirror, 'src/main.c'), officialMirrorSentinel)
+      }
       await Promise.all([
         both.post('/env-e2e/start', { kind: 'plugin', cwd: mirror.localMirror }),
-        both.post('/env-e2e/start', { kind: 'official', cwd: localProject }),
+        both.post('/env-e2e/start', { kind: 'official', cwd: officialMirror?.localMirror || localProject, defer: integrated }),
       ])
+      if (integrated) {
+        const selected = await both.post('/dsh-remote/environment', { sessionId: 'environment-official-e2e', action: 'official' })
+        assert.equal(selected.status, 200, JSON.stringify(selected.value))
+        assert.equal(selected.value.supported, true)
+        assert.equal(selected.value.host, 'ssh-fixture-a')
+        report.evidence.explicitSelection = selected.value
+        await both.post('/env-e2e/prompt', { kind: 'official' })
+      }
       const [pluginStatus, bothOfficialStatus] = await Promise.all([waitIdle(both, 'plugin', 6), waitIdle(both, 'official', 6)])
       officialProof(bothOfficialStatus)
+      if (integrated && report.mode === 'native') {
+        assert.ok(bothOfficialStatus.toolsSeen.includes('rw_environment'))
+        assert.equal(bothOfficialStatus.toolsSeen.some(name => name.startsWith('rw_') && name !== 'rw_environment'), false, JSON.stringify(bothOfficialStatus.toolsSeen))
+      }
       assert.equal(fs.readFileSync(path.join(pluginProject, 'src/main.c'), 'utf8'), fixed)
       assert.ok(fs.existsSync(path.join(pluginProject, 'dist/app')))
       assert.equal(fs.readFileSync(path.join(mirror.localMirror, 'src/main.c'), 'utf8'), mirrorSentinel)
       assert.equal(fs.existsSync(path.join(mirror.localMirror, 'dist/app')), false)
       assert.equal(fs.readFileSync(path.join(localProject, 'src/main.c'), 'utf8'), localSentinel)
+      if (officialMirror) assert.equal(fs.readFileSync(path.join(officialMirror.localMirror, 'src/main.c'), 'utf8'), officialMirrorSentinel)
       assert.equal(fs.readFileSync(path.join(otherProject, 'UNTOUCHED'), 'utf8'), otherSentinel)
       report.profiles.both = { boot: true, pluginStatus: 200, concurrent: { pluginStep: pluginStatus.step, officialStep: bothOfficialStatus.step }, selection: bothOfficialStatus.selection, toolsSeen: bothOfficialStatus.toolsSeen }
+      if (integrated) {
+        await both.page.evaluate(() => localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: 'environment-official-e2e' })))
+        await both.page.reload()
+        await both.page.locator('[data-rw-execution=official]').waitFor()
+        report.evidence.backendChip = 'official'
+      }
 
       // Current alpha.4 behavior before integration: one Session can select an
       // official target while rw_* still uses the plugin's different binding.
@@ -207,8 +254,23 @@ try {
       const mismatch = await waitIdle(both, 'mismatch', 3)
       assert.equal(fs.existsSync(path.join(pluginProject, 'plugin-target')), false)
       assert.equal(fs.readFileSync(path.join(officialProject, 'official-target'), 'utf8'), 'OFFICIAL_TARGET')
-      assert.match(JSON.stringify(mismatch.events), /ENVIRONMENT_UNSUPPORTED/)
-      report.evidence.mismatchBeforeIntegration = { selection: mismatch.selection, toolsSeen: mismatch.toolsSeen, rwExec: 'ENVIRONMENT_UNSUPPORTED', pluginTarget: 'unchanged', officialTarget: 'OFFICIAL_TARGET', overlap: true }
+      const mismatchError = report.mode === 'ptc' ? /tools\.rw_exec is not a function/ : /unknown tool \\"rw_exec\\"/
+      assert.match(JSON.stringify(mismatch.events), integrated ? mismatchError : /ENVIRONMENT_UNSUPPORTED/)
+      report.evidence.mismatchBeforeIntegration = { selection: mismatch.selection, toolsSeen: mismatch.toolsSeen, rwExec: integrated ? (report.mode === 'ptc' ? 'SDK binding absent' : 'unknown tool') : 'ENVIRONMENT_UNSUPPORTED', pluginTarget: 'unchanged', officialTarget: 'OFFICIAL_TARGET', overlap: !integrated }
+      if (integrated) {
+        const invalid = await both.get('/dsh-remote/environment?sessionId=environment-mismatch-e2e')
+        assert.equal(invalid.value.supported, false)
+        assert.equal(invalid.value.code, 'OFFICIAL_HOST_MISMATCH')
+        assert.equal(invalid.value.toolsSeen, undefined)
+        assert.equal(mismatch.toolsSeen.some(name => name.startsWith('rw_') && name !== 'rw_environment'), false, JSON.stringify(mismatch.toolsSeen))
+        const restored = await both.post('/dsh-remote/environment', { sessionId: 'environment-mismatch-e2e', action: 'plugin' })
+        assert.equal(restored.status, 200, JSON.stringify(restored.value))
+        await both.post('/env-e2e/prompt', { kind: 'mismatch' })
+        const restoredStatus = await waitIdle(both, 'mismatch', 5)
+        assert.equal(fs.readFileSync(path.join(pluginProject, 'plugin-target'), 'utf8'), 'PLUGIN_RESTORED')
+        assert.equal(restoredStatus.events.some(event => (event.type === 'tool/call' || event.type === 'tool/ptc-dispatch-start') && event.data.name === 'rw_exec'), true)
+        report.evidence.explicitReturn = { mode: restored.value.mode, rwExec: 'restored', marker: 'PLUGIN_RESTORED' }
+      }
 
       // Official failure must remain official even with plugin SSH loaded.
       await both.post('/env-e2e/start', { kind: 'failure', cwd: localProject })
@@ -218,7 +280,7 @@ try {
       assert.equal(fs.existsSync(path.join(pluginProject, 'MISSING_OFFICIAL_ONLY')), false)
       assert.equal(fs.existsSync(path.join(mirror.localMirror, 'MISSING_OFFICIAL_ONLY')), false)
       report.evidence.officialFailure = { preserved: true, pluginFallback: false }
-    } finally { await server.close() }
+    } finally { if (server) await server.close() }
     await both.close()
     fs.writeFileSync(path.join(artifacts, 'environment-evidence.json'), JSON.stringify(report, null, 2))
     console.log(JSON.stringify(report, null, 2))
