@@ -25,6 +25,27 @@ test('compiler errors are failed cards and diagnostics navigate to the remote cw
   assert.deepEqual(opened, [['/remote/project/subdir/src/main.c', { line: 3 }]])
 })
 
+test('session-scoped diagnostics bypass the host local preview and open the remote resource', async () => {
+  const opened = [], localOpened = []
+  const sidebarRight = {
+    mounted: { getSnapshot: () => 'remote-session' },
+    openResourceIn: (...args) => opened.push(args),
+  }
+  const ui = mountClient({ services: { sidebarRight } })
+  const data = props('src/main.c:3:26: error: expected semicolon\n[exit code: 1]', facts('failed', 1), {
+    sessionId: 'remote-session', openFile: (...args) => localOpened.push(args),
+  })
+  const tree = await ui.settleComponent(ui.body('rw_exec'), data)
+  const diagnostic = ui.buttons(tree).find((b) => b.el.props['aria-label'] === '打开 src/main.c 第 3 行')
+  diagnostic.el.props.onClick()
+  assert.deepEqual(opened, [[
+    'remote-session',
+    'dsh-resource://dsh-remote/remote-session/' + encodeURIComponent('/remote/project/subdir/src/main.c'),
+    { params: { line: 3 } },
+  ]])
+  assert.deepEqual(localOpened, [], 'the host local-file callback must not receive an SSH path')
+})
+
 test('durable execution facts outrank output text and historical silence is not labelled successful', async () => {
   const ui = mountClient()
   const view = ui.body('rw_exec')

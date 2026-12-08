@@ -35,9 +35,17 @@ async function setup(t, AdapterFactory) {
   const require = createRequire(path.join(path.resolve(modules), '__agent_test__.cjs'))
   const load = (name) => import(pathToFileURL(require.resolve('@deepseek-ai/' + name)).href)
   let nativeExecutor
-  try { nativeExecutor = await load('dsh-tool-executor-native') } catch (error) {
-    if (error.code !== 'MODULE_NOT_FOUND') throw error
+  for (const name of ['dsh-tool-executor-native', 'dsh-tool-registry-native']) {
+    try { nativeExecutor = await load(name); break } catch (error) {
+      if (error.code !== 'MODULE_NOT_FOUND') throw error
+    }
   }
+  const sessionDefinitions = await load('dsh-session')
+  // alpha.4 split the Session definitions (a library with no default plugin)
+  // from the live store and its data service. Older hosts keep the combined
+  // default export. Select the actual host entry points instead of mounting an
+  // undefined legacy default.
+  const splitSession = typeof sessionDefinitions.default !== 'function' && !sessionDefinitions.default?.apply
   const { Context } = await load('cordis')
   const root = new Context()
   root.provide('loader', {})
@@ -48,7 +56,10 @@ async function setup(t, AdapterFactory) {
     else process.env.DSH_HOME = previousHome
     fs.rmSync(home, { recursive: true, force: true })
   })
-  for (const name of ['dsh-system-prompt', 'dsh-tools', 'dsh-session', 'dsh-session-projection', 'dsh-agent', 'dsh-llm', 'dsh-agent-loop']) {
+  const core = splitSession
+    ? ['dsh-system-prompt', 'dsh-tools', 'dsh-session-data-persisted', 'dsh-session-store', 'dsh-session-projection', 'dsh-agent', 'dsh-llm', 'dsh-agent-loop']
+    : ['dsh-system-prompt', 'dsh-tools', 'dsh-session', 'dsh-session-projection', 'dsh-agent', 'dsh-llm', 'dsh-agent-loop']
+  for (const name of core) {
     const mod = await load(name)
     await root.plugin(mod.default, name === 'dsh-tools' && !nativeExecutor ? { mode: 'native' } : name === 'dsh-agent-loop' ? { agents: [] } : undefined)
   }

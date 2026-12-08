@@ -34,6 +34,12 @@ jobs:
           - dsh: 0.2.2-rc.1
             node: 24
             mode: ptc
+          - dsh: 0.2.3-alpha.4
+            node: 24
+            mode: native
+          - dsh: 0.2.3-alpha.4
+            node: 24
+            mode: ptc
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -59,6 +65,11 @@ jobs:
           "$RUNNER_TEMP/agent-browser/node_modules/.bin/playwright" install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y bubblewrap
+      - name: Verify the real alpha.4 compatibility gate
+        if: matrix.dsh == '0.2.3-alpha.4'
+        env:
+          IT_DSH_MODULES: ${{ runner.temp }}/agent-host/node_modules
+        run: node --import ./test/setup-telemetry-off.mjs --test --test-timeout=40000 test/compat.test.js
       - name: Test real agent, SSH and compiler
         env:
           IT_DSH_MODULES: ${{ runner.temp }}/agent-host/node_modules

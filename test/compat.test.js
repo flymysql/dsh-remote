@@ -1,34 +1,19 @@
 // DSH 插件兼容性闸门。
 //
-// 背景（这一条是真实故障，不是理论风险）：DSH 在 profile 导入插件前，会把
-// `peerDependencies` 里所有名字为 `@deepseek-ai/dsh` 或 `@deepseek-ai/dsh-*`
-// 的声明，与运行时版本**逐一**比对：
+// alpha.4 的 evaluatePluginCompatibility() 优先读取 engines.dsh；缺失时才逐
+// 一检查 @deepseek-ai/dsh* peers，并始终使用 includePrerelease:true。普通 npm
+// peer 解析则使用默认 semver 规则，所以范围必须同时通过这两种真实规则。
+// 精确列出 0.2.3-alpha.4，不向尚未验证的后续 alpha 作兼容承诺。
 //
-//     semver.satisfies(runtimeVersion, range, { includePrerelease: true })
-//
-// 实现见 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility()`：
-//   · 运行时版本取自 **app-boot 包自己的 version**（`getDshRuntimeVersion()`）；
-//   · 只看 peer 声明，**不看** `engines.dsh`（官方 README 原文：
-//     "These checks use peer declarations, not `engines.dsh`"）；
-//   · `workspace:^` / `workspace:~` / `workspace:*` 视为当前运行时；
-//   · 空串或非法范围一律判为不兼容；
-//   · 有任何一条不匹配 ⇒ **整个 bundle 在 boot 时被丢弃**（没有设置页、
-//     没有 `rw_*` 工具、没有任何提示之外的降级）。
-//
-// ★ 为什么范围必须是"跨线"的开区间而不是 caret：
-//   `^0.1.x` 锁死在 `<0.2.0`，`^0.2.x` 锁死在 `<0.3.0`——0.x 的 caret 语义就是
-//   这样。所以任何一条单线 caret 都**必然**在另一条线上被判不兼容：
-//     原实现 `^0.1.0-rc.6`  → 0.2 线全灭（这正是 issue 报告的现象）
-//     PR #43 `^0.2.0-rc.1` → 0.1 线全灭（把故障从 0.2 挪到 0.1，并没有修好）
-//   因此 peer 范围写成 `>=0.1.0-rc.6 <0.3.0`，**同时兼容两条线**。
-//   注意 `@deepseek-ai/cordis` 不是 `@deepseek-ai/dsh-*`，不参与该校验，
-//   保持普通 caret 即可。
+// 跨线开区间用于保留既有 0.1/0.2 用户：0.x caret 会锁住一个 minor 线。
+// Cordis 不参与 DSH gate，但仍参与 npm peer 解析；其 alpha 范围与稳定 caret
+// 取并集，避免 npm 为插件和 alpha.4 宿主选出互相冲突的 Cordis 版本。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(here, '..', 'package.json'), 'utf8'))
@@ -77,7 +62,7 @@ test('the declared ranges admit every DSH line we claim to support', () => {
   // 下界按**声明本身**的最小值取，而不是拿一个统一数字去套所有 peer：
   // client 侧的三个 peer 历史下界是 0.1.2-rc.1（不是 0.1.0-rc.6），
   // 用同一个下界断言会把这条本来就正确的差异误判为失败。
-  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2']
+  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.3-alpha.4']
   const broken = []
   for (const rt of lines) {
     for (const [name, range] of dshPeers()) {
@@ -115,13 +100,42 @@ test('the ranges stop before the next unknown line', () => {
   assert.deepEqual(beyond, [], `ranges must not promise the unknown 0.3 line:\n  ${beyond.join('\n  ')}`)
 })
 
-test('the compatibility gate documents the peer-declaration mechanism', () => {
-  // engines.dsh 只是给人看的注解，gate 不读它——别把它当成保护措施。
-  assert.equal(pkg.dsh?.engines?.dsh, pkg.peerDependencies['@deepseek-ai/dsh-tools'],
-    'dsh.engines.dsh should mirror the peer range so humans read the same boundary')
+test('default npm semver admits the verified alpha without promising later alphas', () => {
+  if (!semver) return
+  for (const [name, range] of dshPeers()) {
+    assert.ok(semver.satisfies('0.2.3-alpha.4', range), `${name} blocks strict npm installation on alpha.4`)
+    assert.equal(semver.satisfies('0.2.3-alpha.5', range), false, `${name} promises an unverified alpha to npm`)
+    assert.equal(semver.satisfies('0.2.3-alpha.5', range, { includePrerelease: true }), false, `${name} promises an unverified alpha to the DSH loader`)
+  }
 })
 
-test('cordis is not part of the compatibility check, so it keeps a caret', () => {
-  assert.match(String(pkg.peerDependencies['@deepseek-ai/cordis']), /^\^/,
-    'cordis is not a @deepseek-ai/dsh-* peer; the gate ignores it')
+test('the authoritative engines range mirrors the DSH peer boundary', () => {
+  assert.equal(pkg.engines?.dsh, pkg.peerDependencies['@deepseek-ai/dsh-tools'])
+  assert.equal(pkg.dsh?.engines?.dsh, pkg.engines?.dsh, 'the legacy annotation must not drift')
+})
+
+test('cordis admits both existing hosts and the alpha.4 host under npm rules', () => {
+  const range = pkg.peerDependencies['@deepseek-ai/cordis']
+  assert.match(range, /^\^4\.0\.4 \|\| ~4\.2\.0-alpha\.3$/)
+  if (!semver) return
+  assert.ok(semver.satisfies('4.1.0', range))
+  assert.ok(semver.satisfies('4.2.0-alpha.3', range))
+})
+
+test('lockfile root manifest has the same compatibility declarations', () => {
+  const lock = JSON.parse(readFileSync(path.join(here, '..', 'package-lock.json'), 'utf8'))
+  assert.deepEqual(lock.packages?.['']?.peerDependencies, pkg.peerDependencies)
+  assert.deepEqual(lock.packages?.['']?.engines, pkg.engines)
+})
+
+test('the real alpha.4 app-boot gate accepts this manifest', { skip: !process.env.IT_DSH_MODULES }, async () => {
+  const require = createRequire(path.join(path.resolve(process.env.IT_DSH_MODULES), '__compat__.cjs'))
+  const boot = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-app-boot')).href)
+  assert.equal(boot.getDshRuntimeVersion(), '0.2.3-alpha.4')
+  assert.equal(boot.evaluatePluginCompatibility(pkg), undefined)
+  // engines.dsh is authoritative on alpha.4, even if a peer is deliberately
+  // made incompatible for this focused probe of the real host implementation.
+  const engineOnly = { ...pkg, peerDependencies: { '@deepseek-ai/dsh-tools': '0.1.0' } }
+  assert.equal(boot.evaluatePluginCompatibility(engineOnly), undefined)
+  assert.ok(boot.evaluatePluginCompatibility(pkg, {}, '0.2.3-alpha.5'), 'the real loader must reject an unverified later alpha')
 })
