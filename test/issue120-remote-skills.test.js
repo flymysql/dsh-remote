@@ -150,6 +150,7 @@ test('LOCAL and missing cwd never touch SSH or the active machine', async (t) =>
     poolForMachine: () => { called++; throw new Error('must not connect') },
   })
   t.after(() => handle.dispose())
+  await handle.ready
   assert.deepEqual(await handle.provider.list({}), [])
   assert.deepEqual(await handle.provider.list({ cwd: 'plain-local' }), [])
   assert.equal(called, 0)
@@ -275,5 +276,35 @@ test('registration disposal removes remote candidates and permits clean re-regis
   assert.equal((await registry.snapshot({ cwd: 'remote-A' })).skills.length, 0)
   const second = registerRemoteSkills(ctx, dependencies(pool))
   t.after(() => second.dispose())
+  await second.ready
   assert.equal((await registry.snapshot({ cwd: 'remote-A' })).skills.length, 1)
+})
+
+test('#386: a late or restarted REAL Skills service gets a fresh remote provider', async (t) => {
+  const ctx = new Context()
+  const pool = fakePool({ '/srv/app/.dsh/skills/alpha/SKILL.md': SKILL_A }, {
+    '/srv/app/.dsh/skills': [dir('alpha')],
+  })
+  const handle = registerRemoteSkills(ctx, dependencies(pool))
+  t.after(async () => { handle.dispose(); await ctx.fiber.dispose() })
+  assert.equal(handle.provider, undefined, 'an absent optional service must not fail registration')
+
+  const mount = async () => {
+    let registry
+    const fiber = ctx.plugin((inner) => { registry = new SkillRegistry(inner) })
+    await fiber
+    return { fiber, registry }
+  }
+
+  const first = await mount()
+  assert.equal(handle.provider.name, REMOTE_SKILL_PROVIDER, 'late arrival activates the pending child fiber')
+  assert.deepEqual((await first.registry.snapshot({ cwd: 'remote-A' })).skills.map((s) => s.name), ['alpha'])
+
+  await first.fiber.dispose()
+  assert.equal(handle.provider, undefined, 'service teardown clears the stale provider handle')
+
+  const second = await mount()
+  assert.notEqual(second.registry, first.registry)
+  assert.equal(handle.provider.name, REMOTE_SKILL_PROVIDER, 'the replacement service owns a new provider')
+  assert.deepEqual((await second.registry.snapshot({ cwd: 'remote-A' })).skills.map((s) => s.name), ['alpha'])
 })

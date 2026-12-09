@@ -103,6 +103,7 @@ export async function createHost({ machines = [], currentId = null, config = {},
         }
       }
       if (name === 'commands') {
+        if (services.commands) return services.commands
         return {
           register(cmd) {
             commands.set(cmd.name, cmd)
