@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { connectionRoute, registerHttpTransports } from '../lib/http-transport.js'
 import { inject as required } from '../lib/index.js'
 import { readFileSync } from 'node:fs'
+import { Readable } from 'node:stream'
 
 const route = {
   kind: 'exact', path: '/dsh-remote/example',
@@ -110,6 +111,50 @@ test('both transports can arrive late; each removes only its own routes', async 
   assert.equal(routes.size, 0)
   // A pre-Fetch Connection must not suppress the independent Web transport.
   pending.get('connection')({ get: () => ({}), effect() { assert.fail('no routes') } })
+})
+
+test('alpha admit uses a Connection proxy scoped with its authentication service', async () => {
+  const pending = new Map()
+  const parentConnection = {
+    admit() { assert.fail('the parent-scoped admit proxy must not be called') },
+    fetch: { register() { return () => {} } },
+  }
+  registerHttpTransports({
+    inject(names, fn) { pending.set(names[0], fn) },
+    get(name) { assert.equal(name, 'connection'); return parentConnection },
+  }, [route])
+
+  let authenticationInjected = false
+  let admissions = 0
+  const scopedConnection = {
+    admit() { assert.equal(authenticationInjected, true); admissions++; return { peer: {} } },
+  }
+  pending.get('connection')({
+    get() { return parentConnection },
+    effect(fn) { fn() },
+    inject(names, fn) {
+      assert.deepEqual(names, ['connection.authentication'])
+      authenticationInjected = true
+      fn({ get: () => scopedConnection, effect(fn) { fn() } })
+    },
+  })
+  let web
+  pending.get('webServer')({
+    get() { return { register(r) { web = r; return () => {} } } },
+    effect(fn) { fn() },
+  })
+
+  const req = Readable.from([])
+  req.headers = { host: '127.0.0.1:3080' }
+  const res = {
+    statusCode: 0,
+    writeHead(status) { this.statusCode = status },
+    setHeader() {},
+    end() {},
+  }
+  await web.handler(req, res)
+  assert.equal(res.statusCode, 200)
+  assert.equal(admissions, 1)
 })
 
 test('bundle mounts only dsh-remote and never hard-mounts better-sidebar', () => {
