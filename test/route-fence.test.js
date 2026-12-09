@@ -128,6 +128,57 @@ test('an in-process caller with no HTTP headers is not treated as a browser', as
 
 // ── the authoritative fence wins when Connection is present ─────────────────
 
+test('Connection.admit accepts a browser on the configured LAN authority (#387)', async () => {
+  let admitted
+  const peer = { principal: { kind: 'owner' } }
+  const connection = {
+    admit(request) { admitted = request; return { peer } },
+  }
+  const { guarded, calls } = route(connection)
+  const res = makeRes()
+  const headers = {
+    host: '10.20.30.40:8305',
+    origin: 'http://10.20.30.40:8305',
+    'sec-fetch-site': 'same-origin',
+  }
+  await guarded.handler(makeReq({
+    method: 'POST',
+    url: '/dsh-remote/local-pick',
+    headers,
+    body: { path: '/srv/project' },
+  }), res)
+  assert.equal(res.statusCode, 200, 'the loopback-only fallback must not override Connection')
+  assert.equal(calls(), 1)
+  assert.equal(admitted.method, 'POST')
+  assert.equal(admitted.headers, headers)
+  assert.equal(admitted.url, 'http://10.20.30.40:8305/dsh-remote/local-pick')
+})
+
+test('Connection.admit rejection is honoured and preferred over the legacy API', async () => {
+  let legacyCalls = 0
+  const connection = {
+    admit() { return { rejection: 401 } },
+    requestRejection() { legacyCalls++; return undefined },
+  }
+  const { guarded, calls } = route(connection)
+  const res = makeRes()
+  await guarded.handler(makeReq({ headers: { ...LOOPBACK } }), res)
+  assert.equal(res.statusCode, 401)
+  assert.equal(res.payload, 'unauthorized')
+  assert.equal(legacyCalls, 0)
+  assert.equal(calls(), 0)
+})
+
+test('Connection.admit fails closed when the answer has neither a peer nor a rejection', async () => {
+  for (const answer of [undefined, null, {}]) {
+    const { guarded, calls } = route({ admit() { return answer } })
+    const res = makeRes()
+    await guarded.handler(makeReq({ headers: { ...LOOPBACK } }), res)
+    assert.equal(res.statusCode, 403)
+    assert.equal(calls(), 0)
+  }
+})
+
 test('Connection.requestRejection is preferred over the fallback', async () => {
   // DSH owns browser authentication (signed cookie); our fallback cannot know
   // about it, so when the service exists its verdict must be the one applied.
@@ -153,7 +204,7 @@ test('Connection allowing the request lets it through', async () => {
   assert.equal(calls(), 1)
 })
 
-test('a Connection without requestRejection falls back rather than opening up', async () => {
+test('a Connection without a supported admission API falls back rather than opening up', async () => {
   // Desktop-style carriers authenticate on the IPC path and may expose only
   // part of the service; absence must never mean "no fence".
   const connection = {}
