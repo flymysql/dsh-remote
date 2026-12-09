@@ -75,7 +75,7 @@ try {
  page.on('response',response=>{if(response.request().resourceType()==='script')clientReads.push(response.text().then(body=>{if(body.includes("id: 'dsh-remote'"))servedClients.push(body)}).catch(()=>{}))})
  await page.goto(url)
  for(const name of ['继续','稍后配置'])await page.getByRole('button',{name,exact:true}).click({timeout:1000}).catch(()=>{})
- const post=async(path,data)=>{const r=await page.request.post(base+path,{data,headers:{'x-dsh-agent-e2e':nonce}});if(!r.ok())throw Error((await r.text()).slice(0,1000));return r.json()}
+ const post=async(path,data)=>{const r=await page.request.post(base+path,{data,headers:{'x-dsh-agent-e2e':nonce}});if(!r.ok()){const body=(await r.text()).slice(0,1000);throw Error(`HTTP ${r.status()} ${path} body=${JSON.stringify(body)}`)}return r.json()}
  const machine=await post('/dsh-remote/machines',{host:'127.0.0.1',port:server.port,name:'Agent build fixture',username:'root',password:'test-only',backend:'native',hostKeyMode:'off'})
  const mirror=await post('/dsh-remote/mirror',{path:project,machineId:machine.machine.id})
  await post('/agent-e2e/start',{mirror:mirror.localMirror})
