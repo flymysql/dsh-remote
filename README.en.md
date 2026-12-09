@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.7 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md): credential red-line coverage across shell spellings, private plugin data tree, terminal credential-bridge fallback; since [1.6.6](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) saved passwords never appear on a child process command line.
+[1.6.8 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md): forwards saved for another host can switch to it and start in one action, host menus now offer Set as current, remote-browser folder selection stays in the browser, and ~/.ssh/config ProxyCommand uses the system OpenSSH backend.
 
 ## Install
 

@@ -45,6 +45,7 @@ const SSH_HOST = { alias: '172.16.11.143', host: '172.16.11.143', user: 'kali', 
 function mountClient(opts = {}) {
   const list = [{ ...CURRENT }, { ...OTHER }]
   const forwards = (opts.forwards || []).map((f) => ({ ...f }))
+  let currentId = opts.currentId || 'm-current'
   const calls = []
   const fetchStub = async (url, init) => {
     const method = (init && init.method) || 'GET'
@@ -52,6 +53,11 @@ function mountClient(opts = {}) {
     calls.push({ method, url: String(url), body })
     const reply = (obj) => ({ ok: true, status: 200, json: async () => obj })
     const u = String(url)
+    if (u.includes('/dsh-remote/current')) {
+      if (opts.failCurrent) return reply({ ok: false, error: 'switch refused' })
+      if (!opts.ignoreCurrent) currentId = body.id
+      return reply({ ok: true, currentId })
+    }
     if (u.includes('/dsh-remote/machines')) {
       if (method === 'POST') {
         const id = body.id || 'm-adopted'
@@ -63,9 +69,9 @@ function mountClient(opts = {}) {
         delete rec.password
         const at = list.findIndex((m) => m.id === id)
         if (at >= 0) list[at] = rec; else list.push(rec)
-        return reply({ ok: true, machine: rec, machines: list.map((m) => ({ ...m })), currentId: 'm-current' })
+        return reply({ ok: true, machine: rec, machines: list.map((m) => ({ ...m })), currentId })
       }
-      return reply({ machines: list.map((m) => ({ ...m })), currentId: 'm-current' })
+      return reply({ machines: list.map((m) => ({ ...m })), currentId })
     }
     if (u.includes('/dsh-remote/ssh-config')) {
       return reply({ entries: [{ ...SSH_HOST }], file: '/home/u/.ssh/config' })
@@ -489,6 +495,85 @@ test('a host half that cannot edit forwards does not report a silent success', a
     assert.equal(buttonByText(tree, /^保存修改$/).length, 1)
     // And the old definition is still the one in the list (never a second one).
     assert.equal(calls.some((c) => c.body && c.body.action === 'define'), false)
+  } finally { dispose() }
+})
+
+test('#392: a non-current forward names its owner and switches host before starting', async () => {
+  const existing = {
+    id: 'f-other', direction: 'local', listenPort: 3090, targetHost: '127.0.0.1',
+    targetPort: 3090, machineId: 'm-other', autoStart: false, active: false,
+  }
+  const { Page, calls } = mountClient({ forwards: [existing] })
+  const { settle, dispose } = makeDriver(Page)
+  try {
+    let tree = await settle()
+    buttonByText(tree, /端口转发/)[0].props.onClick()
+    tree = await settle()
+    const row = elements(tree).find((el) => el.props?.className === 'dsh-rw-row' && /3090/.test(textOf(el)))
+    assert.ok(row, 'the saved forward row must render')
+    assert.match(textOf(row), /other/, 'the row must name its owning host')
+    assert.doesNotMatch(textOf(row), /other · 当前/, 'a non-current owner must not be marked current')
+    const start = buttonByText(tree, /^切换到该主机并启动$/)
+    assert.equal(start.length, 1, 'the row itself must provide the operation its error used to demand')
+    assert.match(start[0].props.title, /other/)
+    assert.match(start[0].props.title, /box/)
+    start[0].props.onClick()
+    await flush()
+    tree = await settle()
+
+    const current = calls.findIndex((c) => c.method === 'POST' && c.url.includes('/dsh-remote/current'))
+    const started = calls.findIndex((c) => c.method === 'POST' && c.body?.action === 'start')
+    assert.ok(current >= 0, 'the action must switch the current machine')
+    assert.ok(started > current, 'the forward may start only AFTER the switch succeeds')
+    assert.equal(calls[current].body.id, 'm-other')
+    assert.equal(calls[started].body.id, 'f-other')
+    assert.equal(buttonByText(tree, /^停止$/).length, 1, 'the successful start must update the row')
+  } finally { dispose() }
+})
+
+test('#392: a failed or unconfirmed host switch never starts the forward', async () => {
+  for (const failureMode of ['failCurrent', 'ignoreCurrent']) {
+    const existing = {
+      id: 'f-other', direction: 'local', listenPort: 3090, targetHost: '127.0.0.1',
+      targetPort: 3090, machineId: 'm-other', autoStart: false, active: false,
+    }
+    const { Page, calls } = mountClient({ forwards: [existing], [failureMode]: true })
+    const { settle, dispose } = makeDriver(Page)
+    try {
+      let tree = await settle()
+      buttonByText(tree, /端口转发/)[0].props.onClick()
+      tree = await settle()
+      buttonByText(tree, /^切换到该主机并启动$/)[0].props.onClick()
+      await flush()
+      tree = await settle()
+      assert.equal(calls.some((c) => c.method === 'POST' && c.body?.action === 'start'), false,
+        `${failureMode}: starting without the requested host identity would be unsafe`)
+      assert.ok(elements(tree).some((el) => /switch refused|未切换到/.test(textOf(el))),
+        `${failureMode}: the failed switch must be visible`)
+    } finally { dispose() }
+  }
+})
+
+test('#392: a saved host menu offers 设为当前 and performs the switch', async () => {
+  const Menu = ({ items, onSelect }) => React.createElement('div', { 'data-fake-menu': true },
+    items.map((it) => React.createElement('button', { key: it.id, 'data-menu-item': it.id, onClick: () => onSelect(it.id) }, it.label)))
+  const { Page, calls } = mountClient({ primitives: { Menu } })
+  const { settle, dispose } = makeDriver(Page)
+  try {
+    let tree = await settle()
+    const trigger = elements(tree).find((el) => el.type === 'button' && el.props['aria-label'] === 'other 的更多操作')
+    assert.ok(trigger, 'the non-current saved host must have a menu')
+    trigger.props.onClick({ currentTarget: { focus() {}, getBoundingClientRect: () => ({}) } })
+    tree = await settle()
+    const menu = elements(tree).find((el) => el.type === Menu)
+    assert.deepEqual(menu.props.items.map((it) => it.id), ['set-current', 'edit', 'delete'])
+    menu.props.onSelect('set-current')
+    await flush()
+    tree = await settle()
+    const current = calls.find((c) => c.method === 'POST' && c.url.includes('/dsh-remote/current'))
+    assert.ok(current, 'the menu action must call the current-machine route')
+    assert.equal(current.body.id, 'm-other')
+    assert.ok(elements(tree).some((el) => /已切换当前机器：other/.test(textOf(el))))
   } finally { dispose() }
 })
 

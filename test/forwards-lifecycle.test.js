@@ -324,6 +324,8 @@ test('a forward can be defined for a host that is not the connected one', async 
   const second = machine({ host: '10.0.0.10', name: 'other' })
   const host = await createHost({ machines: [first, second], currentId: first.id })
   try {
+    const current = await host.call('/dsh-remote/current', { body: { id: first.id } })
+    assert.equal(current.json.ok, true, current.raw)
     // The settings form names the host explicitly. Defining is allowed before
     // that host is ever dialed: the tunnel becomes startable once it is.
     const defined = await post(host, {
@@ -340,6 +342,8 @@ test('a forward can be defined for a host that is not the connected one', async 
     const started = await post(host, { action: 'start', id: defined.json.forward.id })
     assert.equal(started.json.ok, false)
     assert.match(String(started.json.error), /另一台机器/)
+    assert.match(String(started.json.error), /other/, 'the mismatch must name the forward owner (#392)')
+    assert.match(String(started.json.error), new RegExp(first.name), 'and the current machine (#392)')
 
     // A typo must never persist a definition that no machine can start.
     const unknown = await post(host, {
