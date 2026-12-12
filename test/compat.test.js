@@ -3,7 +3,7 @@
 // alpha.4 的 evaluatePluginCompatibility() 优先读取 engines.dsh；缺失时才逐
 // 一检查 @deepseek-ai/dsh* peers，并始终使用 includePrerelease:true。普通 npm
 // peer 解析则使用默认 semver 规则，所以范围必须同时通过这两种真实规则。
-// 精确列出 0.2.3-alpha.4，不向尚未验证的后续 alpha 作兼容承诺。
+// 精确列出已验证的 0.2.3-alpha.4 与 0.3.0-rc.1，不向尚未验证的后续 alpha/rc/正式版作兼容承诺。
 //
 // 跨线开区间用于保留既有 0.1/0.2 用户：0.x caret 会锁住一个 minor 线。
 // Cordis 不参与 DSH gate，但仍参与 npm peer 解析；其 alpha 范围与稳定 caret
@@ -62,7 +62,7 @@ test('the declared ranges admit every DSH line we claim to support', () => {
   // 下界按**声明本身**的最小值取，而不是拿一个统一数字去套所有 peer：
   // client 侧的三个 peer 历史下界是 0.1.2-rc.1（不是 0.1.0-rc.6），
   // 用同一个下界断言会把这条本来就正确的差异误判为失败。
-  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.3-alpha.4']
+  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.3-alpha.4', '0.3.0-rc.1']
   const broken = []
   for (const rt of lines) {
     for (const [name, range] of dshPeers()) {
@@ -90,7 +90,8 @@ test('each peer lower bound still admits the exact version it originally targete
 
 test('the ranges stop before the next unknown line', () => {
   if (!semver) return
-  // 0.3 是未知的 API 断点，不该盲目承诺。用 0.3.0 的正式版验证上界有效。
+  // 0.3.0 正式版仍是未知 API 断点，不该盲目承诺；当前仅精确容纳已验证的
+  // 0.3.0-rc.1。用 0.3.0 正式版验证上界有效。
   const beyond = []
   for (const [name, range] of dshPeers()) {
     if (semver.satisfies('0.3.0', range, { includePrerelease: true })) {
@@ -106,6 +107,9 @@ test('default npm semver admits the verified alpha without promising later alpha
     assert.ok(semver.satisfies('0.2.3-alpha.4', range), `${name} blocks strict npm installation on alpha.4`)
     assert.equal(semver.satisfies('0.2.3-alpha.5', range), false, `${name} promises an unverified alpha to npm`)
     assert.equal(semver.satisfies('0.2.3-alpha.5', range, { includePrerelease: true }), false, `${name} promises an unverified alpha to the DSH loader`)
+    assert.ok(semver.satisfies('0.3.0-rc.1', range), `${name} blocks strict npm installation on 0.3.0-rc.1`)
+    assert.equal(semver.satisfies('0.3.0-rc.2', range), false, `${name} promises an unverified 0.3.0-rc.2 to npm`)
+    assert.equal(semver.satisfies('0.3.0-rc.2', range, { includePrerelease: true }), false, `${name} promises an unverified 0.3.0-rc.2 to the DSH loader`)
   }
 })
 
@@ -120,6 +124,7 @@ test('cordis admits both existing hosts and the alpha.4 host under npm rules', (
   if (!semver) return
   assert.ok(semver.satisfies('4.1.0', range))
   assert.ok(semver.satisfies('4.2.0-alpha.3', range))
+  assert.ok(semver.satisfies('4.2.0', range)) // 0.3.0-rc.1 hosts run cordis 4.2.0
 })
 
 test('lockfile root manifest has the same compatibility declarations', () => {
