@@ -12,7 +12,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import { ToolRuntime, defineTool } from '@deepseek-ai/dsh-tools'
+import { ToolsService, defineTool } from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistryPlugin from '@deepseek-ai/dsh-tool-registry-native'
+import * as PtcToolRegistryPlugin from '@deepseek-ai/dsh-tool-registry-ptc'
 import { createScope } from '@deepseek-ai/dsh-scope'
 
 const BOOTSTRAP = ['rw_connect', 'rw_machines', 'rw_pick_workspace']
@@ -85,8 +87,17 @@ async function setup(t, { mode = 'ptc', localTools = 'bootstrap', existingAgents
   const root = new Context()
   root.provide('loader', {})
   root.provide('ptcRuntime', { language: 'typescript', programFormat: 'function-body' })
+  // DSH 0.3 SystemPrompt injects sessionProjections (admission registry).
+  // This test exercises tool filtering, not admission persistence, so a
+  // stub whose state reads as empty is enough to activate the service.
+  root.provide('sessionProjections', {
+    register: async () => ({ stateOf: () => ({ sections: [], needsRebuild: true }), dispose() {} }),
+  })
   await root.plugin(SystemPrompt)
-  await root.plugin(ToolRuntime, { mode })
+  // DSH 0.3: ToolsService no longer accepts a `mode` config; mount it bare
+  // and select the root registry for the requested mode instead.
+  await root.plugin(ToolsService)
+  await root.plugin(mode === 'ptc' ? PtcToolRegistryPlugin : NativeToolRegistryPlugin)
   root.tools.register(defineTool({
     name: 'read', description: 'non-rw sentinel', parameters: {}, output: textOut,
     async execute() { return { text: 'sentinel' } },
@@ -112,7 +123,13 @@ async function setup(t, { mode = 'ptc', localTools = 'bootstrap', existingAgents
 
   return {
     root, local: local.agent, remote: remote.agent, localScope: local.scope, loaded,
-    assemble: (agent) => root.systemPrompt.assemble({ agent, scope: agent }),
+    // DSH 0.3 PTC registry renders tools:sdk only for a toolStep that
+    // declares its run_code entry; build that step from the root's own
+    // offered entries for this agent (exactly what a model step carries).
+    assemble: (agent) => root.systemPrompt.assemble({
+      agent, scope: agent,
+      toolStep: { agent, declarations: root.tools.getAll(agent) },
+    }),
   }
 }
 
@@ -133,11 +150,13 @@ for (const [localTools, expected] of [
     assertPtcSurface(await h.assemble(h.local), expected)
     assertPtcSurface(await h.assemble(h.remote), ALL_RW)
     assert.deepEqual(
-      rwNames(h.root.tools.schemas(h.local).map((tool) => tool.name)),
+      // DSH 0.3 removed tools.schemas(); registrations.getAll(scope) is
+      // the visible registration set a scope's bindings resolve from.
+      rwNames(h.root.tools.registrations.getAll(h.local).map((tool) => tool.name)),
       sorted(expected),
       'run_code bindings use the same visible set as the SDK',
     )
-    assert.deepEqual(rwNames(h.root.tools.schemas(h.remote).map((tool) => tool.name)), sorted(ALL_RW))
+    assert.deepEqual(rwNames(h.root.tools.registrations.getAll(h.remote).map((tool) => tool.name)), sorted(ALL_RW))
   })
 }
 

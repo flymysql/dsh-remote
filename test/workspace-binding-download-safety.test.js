@@ -99,8 +99,13 @@ function downloadFixture(t) {
 test('downloads reject existing local file and directory symlinks without touching their targets', async t => {
   const f = downloadFixture(t), outside = path.join(f.root, 'outside')
   mkdirSync(outside); writeFileSync(path.join(outside, 'victim'), 'original')
-  symlinkSync(outside, path.join(f.mirror, 'link'), 'dir')
-  symlinkSync(path.join(outside, 'victim'), path.join(f.mirror, 'file-link'))
+  try {
+    symlinkSync(outside, path.join(f.mirror, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(path.join(outside, 'victim'), path.join(f.mirror, 'file-link'))
+  } catch (error) {
+    if (error?.code === 'EPERM') { t.skip('Windows symlink privilege unavailable'); return }
+    throw error
+  }
   assert.equal((await f.call('/project/link/victim')).status, 403)
   assert.equal((await f.call('/project/file-link')).status, 403)
   assert.equal(f.downloads(), 0)
