@@ -3,7 +3,8 @@
 // alpha.4 的 evaluatePluginCompatibility() 优先读取 engines.dsh；缺失时才逐
 // 一检查 @deepseek-ai/dsh* peers，并始终使用 includePrerelease:true。普通 npm
 // peer 解析则使用默认 semver 规则，所以范围必须同时通过这两种真实规则。
-// 精确列出 0.2.3-alpha.4，不向尚未验证的后续 alpha 作兼容承诺。
+// 精确列出已验证的 alpha（0.2.3-alpha.4、0.3.0-alpha.1），不向尚未验证的
+// 后续 alpha 作兼容承诺。
 //
 // 跨线开区间用于保留既有 0.1/0.2 用户：0.x caret 会锁住一个 minor 线。
 // Cordis 不参与 DSH gate，但仍参与 npm peer 解析；其 alpha 范围与稳定 caret
@@ -62,7 +63,7 @@ test('the declared ranges admit every DSH line we claim to support', () => {
   // 下界按**声明本身**的最小值取，而不是拿一个统一数字去套所有 peer：
   // client 侧的三个 peer 历史下界是 0.1.2-rc.1（不是 0.1.0-rc.6），
   // 用同一个下界断言会把这条本来就正确的差异误判为失败。
-  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.3-alpha.4']
+  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.3-alpha.4', '0.3.0-alpha.1']
   const broken = []
   for (const rt of lines) {
     for (const [name, range] of dshPeers()) {
@@ -106,6 +107,11 @@ test('default npm semver admits the verified alpha without promising later alpha
     assert.ok(semver.satisfies('0.2.3-alpha.4', range), `${name} blocks strict npm installation on alpha.4`)
     assert.equal(semver.satisfies('0.2.3-alpha.5', range), false, `${name} promises an unverified alpha to npm`)
     assert.equal(semver.satisfies('0.2.3-alpha.5', range, { includePrerelease: true }), false, `${name} promises an unverified alpha to the DSH loader`)
+    // 0.3.0-alpha.1 是本轮验证过的精确 pin；同线后续 alpha 与正式版都不承诺。
+    assert.ok(semver.satisfies('0.3.0-alpha.1', range), `${name} blocks strict npm installation on 0.3.0-alpha.1`)
+    assert.ok(semver.satisfies('0.3.0-alpha.1', range, { includePrerelease: true }), `${name} blocks the DSH loader on 0.3.0-alpha.1`)
+    assert.equal(semver.satisfies('0.3.0-alpha.2', range, { includePrerelease: true }), false, `${name} promises an unverified 0.3 alpha to the DSH loader`)
+    assert.equal(semver.satisfies('0.3.0', range, { includePrerelease: true }), false, `${name} promises the unverified 0.3 line`)
   }
 })
 
@@ -128,14 +134,18 @@ test('lockfile root manifest has the same compatibility declarations', () => {
   assert.deepEqual(lock.packages?.['']?.engines, pkg.engines)
 })
 
-test('the real alpha.4 app-boot gate accepts this manifest', { skip: !process.env.IT_DSH_MODULES }, async () => {
+test('the real app-boot gate of the installed runtime accepts this manifest', { skip: !process.env.IT_DSH_MODULES }, async () => {
   const require = createRequire(path.join(path.resolve(process.env.IT_DSH_MODULES), '__compat__.cjs'))
   const boot = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-app-boot')).href)
-  assert.equal(boot.getDshRuntimeVersion(), '0.2.3-alpha.4')
+  // 兼容闸门必须对**任意**已验证的宿主版本成立：这里取实际安装的运行时，
+  // 而不是写死某一个 alpha。未验证的后续版本仍必须被拒绝。
+  const runtime = boot.getDshRuntimeVersion()
+  assert.match(runtime, /^(?:0\.2\.3-alpha\.4|0\.3\.0-alpha\.1)$/, `unexpected runtime under test: ${runtime}`)
   assert.equal(boot.evaluatePluginCompatibility(pkg), undefined)
   // engines.dsh is authoritative on alpha.4, even if a peer is deliberately
   // made incompatible for this focused probe of the real host implementation.
   const engineOnly = { ...pkg, peerDependencies: { '@deepseek-ai/dsh-tools': '0.1.0' } }
   assert.equal(boot.evaluatePluginCompatibility(engineOnly), undefined)
   assert.ok(boot.evaluatePluginCompatibility(pkg, {}, '0.2.3-alpha.5'), 'the real loader must reject an unverified later alpha')
+  assert.ok(boot.evaluatePluginCompatibility(pkg, {}, '0.3.0-alpha.2'), 'the real loader must reject an unverified 0.3 alpha')
 })

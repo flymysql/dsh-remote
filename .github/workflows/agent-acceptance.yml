@@ -40,6 +40,12 @@ jobs:
           - dsh: 0.2.3-alpha.4
             node: 24
             mode: ptc
+          - dsh: 0.3.0-alpha.1
+            node: 24
+            mode: native
+          - dsh: 0.3.0-alpha.1
+            node: 24
+            mode: ptc
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
