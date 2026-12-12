@@ -129,7 +129,7 @@ Runs on **both** the `0.1.x` and `0.2.x` DSH lines. DSH validates every `@deepse
 dsh: skipping profile bundle "dsh-remote": Error: Plugin dsh-remote@… is incompatible …
 ```
 
-A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with an exact exception for `0.2.3-alpha.4`; later unverified alphas are not promised. The alpha.4 loader prefers top-level `engines.dsh`, while normal npm peer resolution uses default semver rules; both are covered. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
+A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with exact exceptions for `0.2.3-alpha.4` and `0.3.0-alpha.1`; later unverified alphas (`0.3.0-alpha.2` onward, and the final `0.3.0`) are not promised. The alpha.4 loader prefers top-level `engines.dsh`, while normal npm peer resolution uses default semver rules; both are covered. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
 
 ### Official SSH Environment coexistence (0.2.3-alpha.4 only)
 
