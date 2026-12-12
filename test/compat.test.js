@@ -62,7 +62,7 @@ test('the declared ranges admit every DSH line we claim to support', () => {
   // 下界按**声明本身**的最小值取，而不是拿一个统一数字去套所有 peer：
   // client 侧的三个 peer 历史下界是 0.1.2-rc.1（不是 0.1.0-rc.6），
   // 用同一个下界断言会把这条本来就正确的差异误判为失败。
-  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.3-alpha.4']
+  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0']
   const broken = []
   for (const rt of lines) {
     for (const [name, range] of dshPeers()) {
@@ -88,16 +88,15 @@ test('each peer lower bound still admits the exact version it originally targete
   }
 })
 
-test('the ranges stop before the next unknown line', () => {
+test('the ranges admit the verified 0.3 line and stop before 0.4', () => {
   if (!semver) return
-  // 0.3 是未知的 API 断点，不该盲目承诺。用 0.3.0 的正式版验证上界有效。
-  const beyond = []
+  // 0.3.0-rc.1 已按升级指南适配（exec-host 服务改名、ToolDefinition.host、
+  // 根工具注册表装配），故 0.3 线放行；0.4 仍是未知断点，必须挡在门外。
   for (const [name, range] of dshPeers()) {
-    if (semver.satisfies('0.3.0', range, { includePrerelease: true })) {
-      beyond.push(`${name}: ${range} admits 0.3.0`)
-    }
+    assert.ok(semver.satisfies('0.3.0-rc.1', range, { includePrerelease: true }), `${name}: ${range} must admit 0.3.0-rc.1`)
+    assert.ok(semver.satisfies('0.3.0', range, { includePrerelease: true }), `${name}: ${range} must admit 0.3.0`)
+    assert.equal(semver.satisfies('0.4.0', range, { includePrerelease: true }), false, `${name}: ${range} must not promise the unknown 0.4 line`)
   }
-  assert.deepEqual(beyond, [], `ranges must not promise the unknown 0.3 line:\n  ${beyond.join('\n  ')}`)
 })
 
 test('default npm semver admits the verified alpha without promising later alphas', () => {

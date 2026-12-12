@@ -45,7 +45,14 @@ test('local preview is explicit, read-only, complete UTF-8 text with a raw-byte 
 test('local recovery rejects links, boundaries, metadata, unsafe filenames and non-session requests', async t => {
   const f = fixture(t)
   writeFileSync(path.join(f.root, 'outside'), 'SECRET')
-  symlinkSync(path.join(f.root, 'outside'), path.join(f.mirror, 'link'))
+  try {
+    symlinkSync(path.join(f.root, 'outside'), path.join(f.mirror, 'link'))
+  } catch (error) {
+    // Windows without symlink privilege cannot build the fixture at all;
+    // skip there instead of failing on setup (Linux CI still covers it).
+    if (error?.code === 'EPERM') { t.skip('Windows symlink privilege unavailable'); return }
+    throw error
+  }
   for (const target of ['/project/link', '/project-other/outside', '/project/../outside', '/project/.dsh-remote-meta.json']) {
     assert.equal(await localCopyInfo(f.binding, target), null)
     await assert.rejects(readLocalCopy(f.binding, target))
