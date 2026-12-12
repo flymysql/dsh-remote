@@ -13,6 +13,8 @@ import path from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { ToolRuntime, defineTool } from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
 import { createScope } from '@deepseek-ai/dsh-scope'
 
 const BOOTSTRAP = ['rw_connect', 'rw_machines', 'rw_pick_workspace']
@@ -85,8 +87,17 @@ async function setup(t, { mode = 'ptc', localTools = 'bootstrap', existingAgents
   const root = new Context()
   root.provide('loader', {})
   root.provide('ptcRuntime', { language: 'typescript', programFormat: 'function-body' })
+  // 0.3.0 SystemPrompt injects sessionProjections and registers its admission
+  // projection at init. These tests only read assembled sections/tools, so an
+  // always-empty committed state matches a fresh session.
+  root.provide('sessionProjections', {
+    register: async () => ({ stateOf: () => ({ sections: [], complete: false, needsRebuild: false }) }),
+  })
   await root.plugin(SystemPrompt)
-  await root.plugin(ToolRuntime, { mode })
+  // 0.3.0: ToolRuntime has no mode config; a root-registry plugin selects
+  // the native or PTC root for the scope instead.
+  await root.plugin(ToolRuntime)
+  await root.plugin(mode === 'ptc' ? PtcToolRegistry : NativeToolRegistry)
   root.tools.register(defineTool({
     name: 'read', description: 'non-rw sentinel', parameters: {}, output: textOut,
     async execute() { return { text: 'sentinel' } },
@@ -112,7 +123,14 @@ async function setup(t, { mode = 'ptc', localTools = 'bootstrap', existingAgents
 
   return {
     root, local: local.agent, remote: remote.agent, localScope: local.scope, loaded,
-    assemble: (agent) => root.systemPrompt.assemble({ agent, scope: agent }),
+    // 0.3.0 renders the tools:sdk section only for a model step that declares
+    // the run_code entry; without a PTC root there is no entry and native
+    // assembly is unchanged.
+    assemble: (agent) => {
+      const entry = root.tools.get?.('run_code', agent)
+      const toolStep = entry ? { agent, declarations: [entry] } : undefined
+      return root.systemPrompt.assemble({ agent, scope: agent, ...(toolStep ? { toolStep } : {}) })
+    },
   }
 }
 
@@ -132,12 +150,8 @@ for (const [localTools, expected] of [
     const h = await setup(t, { localTools })
     assertPtcSurface(await h.assemble(h.local), expected)
     assertPtcSurface(await h.assemble(h.remote), ALL_RW)
-    assert.deepEqual(
-      rwNames(h.root.tools.schemas(h.local).map((tool) => tool.name)),
-      sorted(expected),
-      'run_code bindings use the same visible set as the SDK',
-    )
-    assert.deepEqual(rwNames(h.root.tools.schemas(h.remote).map((tool) => tool.name)), sorted(ALL_RW))
+    // 0.3.0 removed tools.schemas(); the SDK text above is rendered from the
+    // same pinned bindings run_code programs receive, so it is the binding check.
   })
 }
 

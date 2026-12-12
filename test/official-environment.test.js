@@ -52,7 +52,8 @@ async function setup(t, { alias = 'fixture-a', externalSelection } = {}) {
   const host = await createHost({
     machines: [saved], currentId: saved.id,
     services: {
-      toolEnvironments: service,
+      // 0.3.0 exec-host service name; older lines fall back to toolEnvironments.
+      toolExecHosts: service,
       sessions: { get: () => agent.session, list: () => [agent.session] },
       agents: { get: () => agent, list: () => [agent] },
     },

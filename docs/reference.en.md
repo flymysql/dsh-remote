@@ -123,23 +123,23 @@ Automatic mode starts checking immediately when enabled, checks every 30 minutes
 
 ### DSH version compatibility
 
-Runs on **both** the `0.1.x` and `0.2.x` DSH lines. DSH validates every `@deepseek-ai/dsh-*` peer range *before* importing a bundle and **drops the whole bundle** when any range does not match (no settings panel, no `rw_*` tools):
+Runs on **both** the `0.1.x` and `0.2.x` DSH lines, plus exact `0.3.0-rc.1`. DSH validates every `@deepseek-ai/dsh-*` peer range *before* importing a bundle and **drops the whole bundle** when any range does not match (no settings panel, no `rw_*` tools):
 
 ```
 dsh: skipping profile bundle "dsh-remote": Error: Plugin dsh-remote@… is incompatible …
 ```
 
-A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with an exact exception for `0.2.3-alpha.4`; later unverified alphas are not promised. The alpha.4 loader prefers top-level `engines.dsh`, while normal npm peer resolution uses default semver rules; both are covered. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
+A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with exact exceptions for the verified `0.2.3-alpha.4` and `0.3.0-rc.1`; later unverified alphas/rcs are not promised. The 0.2.3-alpha.4 and 0.3.0-rc.1 loaders prefer top-level `engines.dsh`, while normal npm peer resolution uses default semver rules; both are covered. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
 
-### Official SSH Environment coexistence (0.2.3-alpha.4 only)
+### Official SSH Environment coexistence (0.2.3-alpha.4 and 0.3.0-rc.1)
 
 Execution remains on the existing `rw_*` / dsh-remote path by default; workspaces are not migrated automatically. To opt in:
 
-1. Enable `@deepseek-ai/dsh-client-ui-environment` in the same Web profile so the concrete `Host` alias used by your workspace is registered officially. Using official Environment independently in a plain local workspace does not require this plugin.
-2. Create the dsh-remote mirror through **that same alias**, open a session in it, then click **Use official SSH** in the session header or call `rw_environment(action="official")`. The plugin validates the alias, official handle and canonical directory before recording through `ctx.toolEnvironments.set()`. Literal connections, mismatched directories, Windows and other connection types keep the existing path.
+1. Enable the official exec-host client bundle in the same Web profile (`@deepseek-ai/dsh-client-ui-exec-host` on 0.3.0-rc.1, `@deepseek-ai/dsh-client-ui-environment` on 0.2.3-alpha.4) so the concrete `Host` alias used by your workspace is registered as an exec host. Using official exec-host independently in a plain local workspace does not require this plugin.
+2. Create the dsh-remote mirror through **that same alias**, open a session in it, then click **Use official SSH** in the session header or call `rw_environment(action="official")`. The plugin validates the alias, official handle and canonical directory before recording through `ctx.toolExecHosts.set()` (falling back to `ctx.toolEnvironments` on older lines). Literal connections, mismatched directories, Windows and other connection types keep the existing path.
 3. Use built-in `read` / `write` / `edit` / `grep` / `glob` / `bash` for source, builds and runs. Legacy `rw_*` entries are hidden from native schemas, the PTC SDK and dispatch, leaving only the independent `rw_environment` status/switch entry so plugin SSH cannot bypass official permissions. The header identifies the active backend; **Return to dsh-remote** switches back explicitly.
 
-The file tree, editor, Git diff and terminal keep their workspace binding; only Agent tool execution changes. The remote needs a POSIX shell, supported Node (`^24.22.3 || >=26.13.1`) and a trusted or pinned host key. Restricted shell commands also need an official sandbox runner (normally bubblewrap on Linux); if it is missing, the official error is preserved rather than falling back to plugin SSH. Only exact alpha.4 and same-alias SSH config workspaces are currently verified.
+The file tree, editor, Git diff and terminal keep their workspace binding; only Agent tool execution changes. The remote needs a POSIX shell, supported Node (`^24.22.3 || >=26.13.1`) and a trusted or pinned host key. Restricted shell commands also need an official sandbox runner (normally bubblewrap on Linux); if it is missing, the official error is preserved rather than falling back to plugin SSH. Only exact alpha.4, 0.3.0-rc.1 and same-alias SSH config workspaces are currently verified.
 
 ### Official Desktop compatibility (experimental)
 

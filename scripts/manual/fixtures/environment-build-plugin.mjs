@@ -17,7 +17,8 @@ export function apply(ctx) {
     return true
   }
   const ptc = process.env.IT_AGENT_PTC === '1'
-  const toolEnvironments = () => ctx.get('toolEnvironments')
+  // 0.3.0: ctx.toolExecHosts; older lines: ctx.get('toolEnvironments').
+  const toolEnvironments = () => ctx.toolExecHosts ?? ctx.get?.('toolExecHosts') ?? ctx.get?.('toolEnvironments')
   const pluginProject = process.env.DSH_E2E_PLUGIN_PROJECT
   const officialProject = process.env.DSH_E2E_OFFICIAL_PROJECT
   const handle = process.env.DSH_E2E_OFFICIAL_HANDLE

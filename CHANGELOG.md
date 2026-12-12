@@ -2,6 +2,12 @@
 
 All notable changes to **dsh-remote**.
 
+## Unreleased
+### 适配：DSH 0.3.0-rc.1
+
+- 官方执行环境改名为 execution host 后，`rw_environment` 的官方后端选择改走新服务 `ctx.toolExecHosts`（旧线回退 `ctx.toolEnvironments`，`hosts/selectionOf/set` 同签名）；工具定义同时声明新 `host` 与旧 `environment` 字段，跨 0.1/0.2 线与 0.3.0-rc.1 共存。
+- 兼容范围精确纳入 `0.3.0-rc.1`（`engines.dsh` 与全部 `@deepseek-ai/dsh-*` peer 同步），不向未验证的 `0.3.0-rc.2` 与 `0.3.0` 正式版作承诺。开发依赖更新到 `^0.3.0-rc.1`。
+
 ## 1.6.8 — 2026-12-09
 ### 修复：非当前主机的端口转发可以直接切换并启动（#392）
 
