@@ -59,9 +59,21 @@ async function setup(t, AdapterFactory) {
   const core = splitSession
     ? ['dsh-system-prompt', 'dsh-tools', 'dsh-session-data-persisted', 'dsh-session-store', 'dsh-session-projection', 'dsh-agent', 'dsh-llm', 'dsh-agent-loop']
     : ['dsh-system-prompt', 'dsh-tools', 'dsh-session', 'dsh-session-projection', 'dsh-agent', 'dsh-llm', 'dsh-agent-loop']
+  // DSH 0.3.0-alpha.1 turned the declarative `agents` config into
+  // `z.never()` ("Create and resume Agents through ctx.agents"), so mounting
+  // agent-loop with `{ agents: [] }` now fails schema validation before any
+  // test runs. The option only exists to switch that path off on older hosts,
+  // which keep their own combined plugin — detect the installed package rather
+  // than the test's own version so both lines stay runnable.
+  const agentLoopVersion = (() => {
+    try {
+      return JSON.parse(fs.readFileSync(require.resolve('@deepseek-ai/dsh-agent-loop/package.json'), 'utf8')).version
+    } catch { return '' }
+  })()
+  const legacyAgentsConfig = !/^0\.3\./.test(agentLoopVersion)
   for (const name of core) {
     const mod = await load(name)
-    await root.plugin(mod.default, name === 'dsh-tools' && !nativeExecutor ? { mode: 'native' } : name === 'dsh-agent-loop' ? { agents: [] } : undefined)
+    await root.plugin(mod.default, name === 'dsh-tools' && !nativeExecutor ? { mode: 'native' } : name === 'dsh-agent-loop' && legacyAgentsConfig ? { agents: [] } : undefined)
   }
   if (nativeExecutor) await root.plugin(nativeExecutor)
   const remote = await import('../lib/index.js?agentBuild=' + Math.random())
