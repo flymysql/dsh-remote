@@ -81,3 +81,17 @@ test('a configured bash path is resolved through the same default-shell probe', 
   assert.equal(r.defaultShell, 'powershell')
   assert.equal(bashStdinCommand(r.gitBashPath, r.defaultShell), '& "' + custom + '" -s')
 })
+
+test('a PowerShell profile banner does not hide the version line', async () => {
+  const bash = 'C:' + String.fromCharCode(92) + 'gitbash' + String.fromCharCode(92) + 'bin' + String.fromCharCode(92) + 'bash.exe'
+  const run = async (cmd) => {
+    if (cmd === 'uname -s') return { code: 1, stdout: '', stderr: '' }
+    if (cmd === 'cmd /c "ver"') return { code: 0, stdout: 'Microsoft Windows [Version 10.0.22631.4602]', stderr: '' }
+    if (cmd === 'echo $PSVersionTable.PSVersion.Major') return { code: 0, stdout: 'Windows PowerShell\r\n7\r\n', stderr: '' }
+    if (cmd.startsWith('cmd /c where bash')) return { code: 0, stdout: bash + '\r\n', stderr: '' }
+    return { code: 1, stdout: '', stderr: 'unexpected probe: ' + cmd }
+  }
+  const r = await detectPlatform(run, { commandTimeoutMs: 1000 })
+  assert.equal(r.gitBashPath, bash)
+  assert.equal(r.defaultShell, 'powershell', 'the profile banner must not downgrade detection to cmd')
+})
