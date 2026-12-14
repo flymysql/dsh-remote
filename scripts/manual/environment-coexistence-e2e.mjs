@@ -20,8 +20,8 @@ const browserModules = path.resolve(process.env.IT_BROWSER_MODULES || modules)
 if (!process.env.IT_DSH_MODULES) throw Error('Set IT_DSH_MODULES to a supported host node_modules directory')
 const require = createRequire(path.join(modules, '__environment_e2e__.cjs'))
 const dsh = require('@deepseek-ai/dsh/package.json').version
-assert.ok(['0.2.3-alpha.4', '0.3.0-rc.1'].includes(dsh))
-const service = dsh === '0.3.0-rc.1' ? 'exec-host' : 'environment'
+assert.ok(['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2'].includes(dsh))
+const service = dsh === '0.2.3-alpha.4' ? 'environment' : 'exec-host'
 const browserRequire = createRequire(path.join(browserModules, '__environment_browser__.cjs'))
 const { chromium } = browserRequire('playwright-core')
 const repo = fileURLToPath(new URL('../../', import.meta.url))
