@@ -13,8 +13,10 @@
 // stated honestly: containment, not a security boundary.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { normalizeRemotePath } from '../lib/paths.js'
 import {
   isInsideRemote, checkRemoteSandbox, remoteSandboxDenial, REMOTE_SANDBOX_MODES,
+  isPosixAbsolute,
 } from '../lib/remote-sandbox.js'
 
 // ── containment predicate ──────────────────────────────────────────────────
@@ -26,6 +28,32 @@ test('isInsideRemote is separator-aware (no /tmp/foo vs /tmp/foobar trap)', () =
   assert.equal(isInsideRemote('/tmp/foo/../etc/passwd', '/tmp/foo'), false, 'normalization kills .. escapes')
   assert.equal(isInsideRemote('/tmp/foo/sub/../../etc', '/tmp/foo'), false)
   assert.equal(isInsideRemote('/tmp/foo/', '/tmp/foo'), true, 'trailing separators are irrelevant')
+})
+
+test('a Windows workspace root fences both separator spellings (issue #399)', () => {
+  const BS = String.fromCharCode(92)
+  const posixRoot = '/D:/Workspace/my-project'
+  const nativeRoot = 'D:' + BS + 'Workspace' + BS + 'my-project'
+  // The mirror stores the root POSIX-style while tool arguments keep the native
+  // shape; comparing the two strings literally denied every native path.
+  assert.equal(isInsideRemote('D:' + BS + 'Workspace' + BS + 'my-project' + BS + '.tmp' + BS + 'a.txt', posixRoot), true)
+  assert.equal(isInsideRemote('/D:/Workspace/my-project/.tmp/a.txt', posixRoot), true)
+  assert.equal(isInsideRemote('D:' + BS + 'Workspace' + BS + 'my-project' + BS + 'x', nativeRoot), true)
+  // A Windows-native spelling lets the drive letter lose its case; a purely
+  // POSIX spelling must keep it, because `/c:/work` is a legal directory name on
+  // a case-sensitive host.
+  assert.equal(isInsideRemote('d:' + BS + 'Workspace' + BS + 'my-project' + BS + 'a.txt', posixRoot), true, 'a native spelling folds the drive letter')
+  assert.equal(isInsideRemote('/c:/work/x', '/C:/work'), false, 'a POSIX path keeps its case')
+  assert.equal(isInsideRemote('D:' + BS + 'Workspace' + BS + 'my-project', posixRoot), true, 'the root itself is inside')
+  assert.equal(isInsideRemote('D:/Workspace/my-project/file', posixRoot), true)
+  assert.equal(isInsideRemote('/D:\\Workspace\\my-project\\file', posixRoot), true)
+  assert.equal(isInsideRemote('/D:/Workspace/my-project/..\\other', posixRoot), false)
+  assert.equal(isInsideRemote('E:/Workspace/my-project/file', posixRoot), false)
+  assert.equal(isInsideRemote('/d/Workspace/my-project/file', posixRoot), false)
+  assert.equal(isInsideRemote('/c:/work/x\\y', '/C:/work'), false)
+  // …without loosening the fence itself.
+  assert.equal(isInsideRemote('D:' + BS + 'Workspace' + BS + 'my-project2' + BS + 'x', posixRoot), false, 'a sibling drive dir must NOT count')
+  assert.equal(isInsideRemote('D:' + BS + 'Workspace' + BS + 'my-project' + BS + '..' + BS + 'escape' + BS + 'x', posixRoot), false, 'normalization kills .. escapes')
 })
 
 test('a filesystem-root workspace contains everything (issue #60 setup stays usable)', () => {
@@ -110,4 +138,53 @@ test('the denial carries the official markers so escalation affordances still wo
 test('a command denial names the command subject', () => {
   const err = remoteSandboxDenial({ mode: 'read-only', subject: 'command', reason: 'no commands' })
   assert.match(err.message, /\[escalation: .*command.*\]/)
+})
+
+test('workspace-write admits a native Windows path through the public fence (issue #399)', () => {
+  const BS = String.fromCharCode(92)
+  const root = '/D:/Workspace/my-project'
+  const inside = 'D:' + BS + 'Workspace' + BS + 'my-project' + BS + '.tmp' + BS + 'path-test' + BS + 'f.txt'
+  const verdict = checkRemoteSandbox({ mode: 'workspace-write', operation: 'write', path: inside, workspaceRoot: root })
+  assert.equal(verdict.allowed, true, 'the exact path from the report must pass')
+  assert.equal(verdict.mode, 'workspace-write')
+  const sibling = 'D:' + BS + 'Workspace' + BS + 'my-project-2' + BS + 'f.txt'
+  const denied = checkRemoteSandbox({ mode: 'workspace-write', operation: 'write', path: sibling, workspaceRoot: root })
+  assert.equal(denied.allowed, false, 'the fence still denies a sibling directory')
+  assert.match(denied.reason, /only permits changes inside \/D:\/Workspace\/my-project/)
+})
+
+// The fence previously compared normalized strings literally; the fix only
+// changes how Windows spellings are unified. On POSIX inputs the two must
+// agree for every pair, or the fix silently widened (or narrowed) the fence.
+test('POSIX containment is identical to the pre-fix predicate', () => {
+  const legacy = (target, root) => {
+    if (typeof target !== 'string' || typeof root !== 'string') return false
+    if (!isPosixAbsolute(root)) return false
+    const t = normalizeRemotePath(target)
+    let r = normalizeRemotePath(root)
+    if (r === '/' || r === '') return true
+    r = r.replace(/\/+$/, '')
+    if (t === r) return true
+    return t.startsWith(r + '/')
+  }
+  const corpus = [
+    '/', '/a', '/a/', '/a/b', '/a/b/', '/a/b/c', '/a/bb', '/ab', '/tmp/foo',
+    '/tmp/foo/', '/tmp/foobar', '/tmp/foo/a.txt', '/tmp/foo/../bar', '../x',
+    'tmp/rel', '/a/b/c/../../..', '/a//b', '/a/./b', '/x', '/x/y', '/中文/文件',
+  ]
+  const mismatches = []
+  for (const root of corpus) {
+    for (const target of corpus) {
+      if (isInsideRemote(target, root) !== legacy(target, root)) mismatches.push(`${target} in ${root}`)
+    }
+  }
+  assert.deepEqual(mismatches, [], 'POSIX containment must not change')
+})
+
+test('UNC roots keep segment-aware containment', () => {
+  const BS = String.fromCharCode(92)
+  const root = BS + BS + 'server' + BS + 'share' + BS + 'work'
+  assert.equal(isInsideRemote(root + BS + 'a.txt', root), true)
+  assert.equal(isInsideRemote(root, root), true)
+  assert.equal(isInsideRemote(BS + BS + 'server' + BS + 'share' + BS + 'work2' + BS + 'a', root), false, 'a sibling share path must NOT count')
 })

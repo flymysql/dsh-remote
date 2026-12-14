@@ -40,6 +40,12 @@ jobs:
           - dsh: 0.2.3-alpha.4
             node: 24
             mode: ptc
+          - dsh: 0.3.0-rc.1
+            node: 24
+            mode: native
+          - dsh: 0.3.0-rc.1
+            node: 24
+            mode: ptc
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -65,8 +71,8 @@ jobs:
           "$RUNNER_TEMP/agent-browser/node_modules/.bin/playwright" install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y bubblewrap
-      - name: Verify the real alpha.4 compatibility gate
-        if: matrix.dsh == '0.2.3-alpha.4'
+      - name: Verify the real DSH compatibility gate
+        if: matrix.dsh == '0.2.3-alpha.4' || matrix.dsh == '0.3.0-rc.1'
         env:
           IT_DSH_MODULES: ${{ runner.temp }}/agent-host/node_modules
         run: node --import ./test/setup-telemetry-off.mjs --test --test-timeout=40000 test/compat.test.js
@@ -85,7 +91,7 @@ jobs:
           export CHROMIUM_PATH="$(node -e 'console.log(require(process.env.IT_BROWSER_MODULES + "/playwright").chromium.executablePath())')"
           if [ "$TOOL_MODE" = ptc ]; then export IT_AGENT_PTC=1; fi
           node scripts/manual/agent-web-e2e.mjs
-          if [ "${{ matrix.dsh }}" = 0.2.3-alpha.4 ]; then
+          if [ "${{ matrix.dsh }}" = 0.2.3-alpha.4 ] || [ "${{ matrix.dsh }}" = 0.3.0-rc.1 ]; then
             IT_ENV_INTEGRATED=1 IT_ENV_ARTIFACTS="$IT_AGENT_ARTIFACTS/environment-coexistence" node scripts/manual/environment-coexistence-e2e.mjs
           fi
           if [ "${{ matrix.dsh }}" != 0.2.0-rc.2 ]; then

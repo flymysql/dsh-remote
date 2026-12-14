@@ -2,6 +2,17 @@
 
 All notable changes to **dsh-remote**.
 
+## 1.6.9 — 2026-12-14
+### 兼容 DSH 0.3.0-rc.1（#397、#393、#394）
+
+- 新增对 `0.3.0-rc.1` 的精确支持，保留原有 0.1 和 0.2 版本范围。后续 RC 和正式版仍需单独验证。
+- `rw_environment` 支持新版官方 SSH 执行主机和旧版 Environment，可在同一 SSH 别名绑定的工作区显式切换，默认沿用插件 SSH。
+
+### 修复 Windows 远端执行和写入（#395、#398、#399、#400）
+
+- 远端 OpenSSH 使用 PowerShell 时，`rw_exec` 通过调用运算符启动 Git Bash，避免解析 `-s` 失败。cmd.exe 和 POSIX 默认 shell 继续使用原调用方式。
+- `workspace-write` 现在能识别工作区内的 Windows 盘符路径，例如 `D:\work\file` 和 `/D:/work/file`。仍会拒绝跨盘、同级目录和越界写入。请给文件工具传带盘符冒号的路径，Git Bash 的 `/d/work` 不会自动映射。
+
 ## 1.6.8 — 2026-12-09
 ### 修复：非当前主机的端口转发可以直接切换并启动（#392）
 

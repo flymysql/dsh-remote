@@ -21,7 +21,7 @@ export async function* reply(text, tool, ToolCallId, step, ptc = false) {
 // The same real build through alpha.4's environment-aware built-in tools.
 // No rw_* call is made here: disk effects can only come from the official
 // selected environment (or, negatively, from an incorrect host fallback).
-export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project, ptc = false, expectSwitch = false }) {
+export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project, ptc = false, expectSwitch = false, hostPrompt = () => true }) {
   return new class extends LlmAdapter {
     async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted official environment test' }] }
     step = 0
@@ -37,7 +37,9 @@ export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project
       const file = project + '/src/main.c'
       const build = { name: 'bash', args: { command: 'mkdir -p dist && gcc -Wall -Werror src/main.c -o dist/app', description: 'Compile source with GCC', workdir: project } }
       if (step === 0) {
-        assert.match(JSON.stringify(options.messages), /Tool calls run on host/)
+        // rc.1 only adds host context when change_host is enabled.
+        if (hostPrompt()) assert.match(JSON.stringify(options.messages), /Tool calls run on host/)
+        else assert.ok(!this.toolsSeen.includes('change_host'))
         if (ptc) {
           assert.ok(this.toolsSeen.includes('run_code'), JSON.stringify(this.toolsSeen))
           if (expectSwitch) assert.match(JSON.stringify(options.messages), /rw_environment/, 'PTC SDK must retain the independent backend switch')

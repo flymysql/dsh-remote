@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.8 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md)：非当前主机的端口转发可一键切换并启动，主机菜单新增「设为当前」；同时修复远程浏览器目录对话框与 `~/.ssh/config` ProxyCommand 后端选择。
+[1.6.9 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · 支持 DSH 0.3.0-rc.1，修复 Windows 远端 PowerShell 启动 Git Bash 失败及工作区内反斜杠路径写入被拒的问题。
 
 ## 3 步开始
 
@@ -82,8 +82,8 @@ dsh plugin --profile web add dsh-remote
 
 ## 兼容与边界
 
-- 主要面向 **DSH Web 0.2.x**；0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
-- 在精确的 **0.2.3-alpha.4** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment；头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存仅限-023-alpha4)。
+- 主要面向 **DSH Web 0.2.x**，并精确支持 **0.3.0-rc.1**；0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
+- 在精确的 **0.2.3-alpha.4** 与 **0.3.0-rc.1** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机；头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存023-alpha4-与-030-rc1)。
 - 文件栏直接访问远端；镜像按需同步。草稿在当前页面内存，崩溃或强制退出仍可能丢失。
 - 不提供远端语言服务、扩展宿主或调试器。Agent 使用配置的 SSH 身份执行命令，请只配置可信主机。
 
