@@ -133,14 +133,15 @@ test('lockfile root manifest has the same compatibility declarations', () => {
   assert.deepEqual(lock.packages?.['']?.engines, pkg.engines)
 })
 
-test('the real alpha.4 app-boot gate accepts this manifest', { skip: !process.env.IT_DSH_MODULES }, async () => {
+test('the real DSH app-boot gate accepts this manifest', { skip: !process.env.IT_DSH_MODULES }, async () => {
   const require = createRequire(path.join(path.resolve(process.env.IT_DSH_MODULES), '__compat__.cjs'))
   const boot = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-app-boot')).href)
-  assert.equal(boot.getDshRuntimeVersion(), '0.2.3-alpha.4')
+  assert.equal(boot.getDshRuntimeVersion(), require('@deepseek-ai/dsh/package.json').version)
   assert.equal(boot.evaluatePluginCompatibility(pkg), undefined)
   // engines.dsh is authoritative on alpha.4, even if a peer is deliberately
   // made incompatible for this focused probe of the real host implementation.
   const engineOnly = { ...pkg, peerDependencies: { '@deepseek-ai/dsh-tools': '0.1.0' } }
   assert.equal(boot.evaluatePluginCompatibility(engineOnly), undefined)
+  assert.ok(boot.evaluatePluginCompatibility(pkg, {}, '0.3.0-rc.2'), 'reject unverified release candidates')
   assert.ok(boot.evaluatePluginCompatibility(pkg, {}, '0.2.3-alpha.5'), 'the real loader must reject an unverified later alpha')
 })

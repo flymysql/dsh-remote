@@ -13,8 +13,8 @@ import path from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { ToolRuntime, defineTool } from '@deepseek-ai/dsh-tools'
-import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
-import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
+import * as NativeToolRegistryPlugin from '@deepseek-ai/dsh-tool-registry-native'
+import * as PtcToolRegistryPlugin from '@deepseek-ai/dsh-tool-registry-ptc'
 import { createScope } from '@deepseek-ai/dsh-scope'
 
 const BOOTSTRAP = ['rw_connect', 'rw_machines', 'rw_pick_workspace']
@@ -87,17 +87,17 @@ async function setup(t, { mode = 'ptc', localTools = 'bootstrap', existingAgents
   const root = new Context()
   root.provide('loader', {})
   root.provide('ptcRuntime', { language: 'typescript', programFormat: 'function-body' })
-  // 0.3.0 SystemPrompt injects sessionProjections and registers its admission
-  // projection at init. These tests only read assembled sections/tools, so an
-  // always-empty committed state matches a fresh session.
+  // DSH 0.3 SystemPrompt injects sessionProjections (admission registry).
+  // This test exercises tool filtering, not admission persistence, so a
+  // stub whose state reads as empty is enough to activate the service.
   root.provide('sessionProjections', {
-    register: async () => ({ stateOf: () => ({ sections: [], complete: false, needsRebuild: false }) }),
+    register: async () => ({ stateOf: () => ({ sections: [], needsRebuild: true }), dispose() {} }),
   })
   await root.plugin(SystemPrompt)
-  // 0.3.0: ToolRuntime has no mode config; a root-registry plugin selects
-  // the native or PTC root for the scope instead.
+  // DSH 0.3: ToolRuntime no longer accepts a `mode` config; mount it bare
+  // and select the root registry for the requested mode instead.
   await root.plugin(ToolRuntime)
-  await root.plugin(mode === 'ptc' ? PtcToolRegistry : NativeToolRegistry)
+  await root.plugin(mode === 'ptc' ? PtcToolRegistryPlugin : NativeToolRegistryPlugin)
   root.tools.register(defineTool({
     name: 'read', description: 'non-rw sentinel', parameters: {}, output: textOut,
     async execute() { return { text: 'sentinel' } },
@@ -123,14 +123,13 @@ async function setup(t, { mode = 'ptc', localTools = 'bootstrap', existingAgents
 
   return {
     root, local: local.agent, remote: remote.agent, localScope: local.scope, loaded,
-    // 0.3.0 renders the tools:sdk section only for a model step that declares
-    // the run_code entry; without a PTC root there is no entry and native
-    // assembly is unchanged.
-    assemble: (agent) => {
-      const entry = root.tools.get?.('run_code', agent)
-      const toolStep = entry ? { agent, declarations: [entry] } : undefined
-      return root.systemPrompt.assemble({ agent, scope: agent, ...(toolStep ? { toolStep } : {}) })
-    },
+    // DSH 0.3 PTC registry renders tools:sdk only for a toolStep that
+    // declares its run_code entry; build that step from the root's own
+    // offered entries for this agent (exactly what a model step carries).
+    assemble: (agent) => root.systemPrompt.assemble({
+      agent, scope: agent,
+      toolStep: { agent, declarations: root.tools.getAll(agent) },
+    }),
   }
 }
 
@@ -150,8 +149,14 @@ for (const [localTools, expected] of [
     const h = await setup(t, { localTools })
     assertPtcSurface(await h.assemble(h.local), expected)
     assertPtcSurface(await h.assemble(h.remote), ALL_RW)
-    // 0.3.0 removed tools.schemas(); the SDK text above is rendered from the
-    // same pinned bindings run_code programs receive, so it is the binding check.
+    assert.deepEqual(
+      // DSH 0.3 removed tools.schemas(); registrations.getAll(scope) is
+      // the visible registration set a scope's bindings resolve from.
+      rwNames(h.root.tools.registrations.getAll(h.local).map((tool) => tool.name)),
+      sorted(expected),
+      'run_code bindings use the same visible set as the SDK',
+    )
+    assert.deepEqual(rwNames(h.root.tools.registrations.getAll(h.remote).map((tool) => tool.name)), sorted(ALL_RW))
   })
 }
 

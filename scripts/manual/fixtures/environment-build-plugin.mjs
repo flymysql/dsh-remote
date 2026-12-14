@@ -18,13 +18,13 @@ export function apply(ctx) {
   }
   const ptc = process.env.IT_AGENT_PTC === '1'
   // 0.3.0: ctx.toolExecHosts; older lines: ctx.get('toolEnvironments').
-  const toolEnvironments = () => ctx.toolExecHosts ?? ctx.get?.('toolExecHosts') ?? ctx.get?.('toolEnvironments')
+  const toolEnvironments = () => ctx.get('toolExecHosts') ?? ctx.get('toolEnvironments')
   const pluginProject = process.env.DSH_E2E_PLUGIN_PROJECT
   const officialProject = process.env.DSH_E2E_OFFICIAL_PROJECT
   const handle = process.env.DSH_E2E_OFFICIAL_HANDLE
   const adapters = {
     plugin: pluginProject ? createBuildAdapter(llm, { project: pluginProject }) : null,
-    official: officialProject ? createOfficialBuildAdapter(llm, { project: officialProject, ptc, expectSwitch: process.env.IT_ENV_INTEGRATED === '1' && process.env.DSH_E2E_PROFILE === 'both' }) : null,
+    official: officialProject ? createOfficialBuildAdapter(llm, { project: officialProject, ptc, hostPrompt: () => ctx.get('toolExecHosts')?.allowHostSwitch !== false, expectSwitch: process.env.IT_ENV_INTEGRATED === '1' && process.env.DSH_E2E_PROFILE === 'both' }) : null,
     failure: officialProject ? createOfficialFailureAdapter(llm, { project: officialProject, ptc }) : null,
     mismatch: createMismatchAdapter(llm, { ptc }),
   }

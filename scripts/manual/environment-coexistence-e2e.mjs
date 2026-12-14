@@ -1,4 +1,4 @@
-// Real alpha.4 Environment + dsh-remote coexistence acceptance.
+// Real Environment / execution host + dsh-remote coexistence acceptance.
 // Uses a disposable sshd, fixed test keys, two independent project roots and a
 // scripted model. No private host, normal DSH profile or model credential is used.
 import { createRequire } from 'node:module'
@@ -17,9 +17,11 @@ import { broken, fixed } from '../../test/harness/agent-build-model.js'
 const exec = promisify(execFile)
 const modules = path.resolve(process.env.IT_DSH_MODULES || '')
 const browserModules = path.resolve(process.env.IT_BROWSER_MODULES || modules)
-if (!process.env.IT_DSH_MODULES) throw Error('Set IT_DSH_MODULES to an alpha.4 host node_modules directory')
+if (!process.env.IT_DSH_MODULES) throw Error('Set IT_DSH_MODULES to a supported host node_modules directory')
 const require = createRequire(path.join(modules, '__environment_e2e__.cjs'))
-assert.equal(require('@deepseek-ai/dsh/package.json').version, '0.2.3-alpha.4')
+const dsh = require('@deepseek-ai/dsh/package.json').version
+assert.ok(['0.2.3-alpha.4', '0.3.0-rc.1'].includes(dsh))
+const service = dsh === '0.3.0-rc.1' ? 'exec-host' : 'environment'
 const browserRequire = createRequire(path.join(browserModules, '__environment_browser__.cjs'))
 const { chromium } = browserRequire('playwright-core')
 const repo = fileURLToPath(new URL('../../', import.meta.url))
@@ -78,7 +80,7 @@ try {
   const daemonPath = path.join(root, 'daemon', 'daemon-1.js')
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] })
   const children = new Set()
-  const report = { dsh: '0.2.3-alpha.4', mode: process.env.IT_AGENT_PTC === '1' ? 'ptc' : 'native', integrated, profiles: {}, evidence: {} }
+  const report = { dsh, mode: process.env.IT_AGENT_PTC === '1' ? 'ptc' : 'native', integrated, profiles: {}, evidence: {} }
   const stopChild = async (child) => {
     child.kill('SIGTERM')
     await new Promise(resolve => child.exitCode !== null ? resolve() : child.once('exit', resolve))
@@ -89,7 +91,7 @@ try {
     const profile = path.join(home, 'profiles/web')
     fs.mkdirSync(profile, { recursive: true })
     const bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
-    if (mode !== 'plugin') bundles.push('@deepseek-ai/dsh-client-ui-environment')
+    if (mode !== 'plugin') bundles.push('@deepseek-ai/dsh-client-ui-' + service)
     fs.writeFileSync(path.join(profile, 'cordis.yml'), '[]\n')
     fs.writeFileSync(path.join(profile, 'cordis.patch.yml'), '[]\n')
     fs.writeFileSync(path.join(profile, 'package.json'), JSON.stringify({ name: 'dsh-environment-' + mode, private: true, dependencies: {}, dsh: { profile: { bundles } } }))
@@ -105,7 +107,7 @@ try {
     const patch = path.join(home, 'patch.yml')
     fs.writeFileSync(patch, `- insert:\n${inserts.join('\n')}\n`)
     if (mode !== 'plugin') {
-      fs.appendFileSync(patch, `- id: environment-ssh-config\n  config:\n    file: ${JSON.stringify(sshConfig)}\n    hosts: [fixture-a, fixture-b]\n    ssh:\n      node: ${JSON.stringify(process.execPath)}\n      daemonPath: ${JSON.stringify(daemonPath)}\n      hostKeys: [${JSON.stringify(fingerprint)}]\n      knownHostsFile: ${JSON.stringify(path.join(ssh, 'official_known_hosts'))}\n`)
+      fs.appendFileSync(patch, `- id: ${service}-ssh-config\n  config:\n    file: ${JSON.stringify(sshConfig)}\n    hosts: [fixture-a, fixture-b]\n    ssh:\n      node: ${JSON.stringify(process.execPath)}\n      daemonPath: ${JSON.stringify(daemonPath)}\n      hostKeys: [${JSON.stringify(fingerprint)}]\n      knownHostsFile: ${JSON.stringify(path.join(ssh, 'official_known_hosts'))}\n`)
     }
     let log = ''
     const child = spawn(process.execPath, [path.join(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')), 'lib/bin.js'), 'web', '--patch', patch, '--host', '127.0.0.1', '--port', port, '--no-open'], {
