@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.8 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md)：非当前主机的端口转发可一键切换并启动，主机菜单新增「设为当前」；同时修复远程浏览器目录对话框与 `~/.ssh/config` ProxyCommand 后端选择。
+[1.6.9 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · 支持 DSH 0.3.0-rc.1，修复 Windows 远端 PowerShell 启动 Git Bash 失败及工作区内反斜杠路径写入被拒的问题。
 
 ## 3 步开始
 

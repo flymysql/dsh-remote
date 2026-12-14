@@ -123,7 +123,7 @@ DSH 0.2.0-rc.2 的 PTC 子调用不保存展示元数据，编辑卡仅显示请
 
 ### DSH 版本兼容性
 
-同时支持 `0.1.x` 与 `0.2.x` 两条 DSH 线，以及精确的 `0.3.0-rc.1`。DSH 会在导入 bundle **之前**校验所有 `@deepseek-ai/dsh-*` 的 peer 范围，**任一条不匹配就整包丢弃**（没有设置页、没有 `rw_*` 工具）：
+本插件支持下文列出的 0.1 和 0.2 版本，以及精确的 `0.3.0-rc.1`。DSH 在加载前检查版本要求。版本不匹配时会跳过整个插件，设置面板和 `rw_*` 工具都不会出现。日志中会出现类似提示。
 
 ```
 dsh: skipping profile bundle "dsh-remote": Error: Plugin dsh-remote@… is incompatible …

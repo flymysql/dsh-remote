@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.8 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md): forwards saved for another host can switch to it and start in one action, host menus now offer Set as current, remote-browser folder selection stays in the browser, and ~/.ssh/config ProxyCommand uses the system OpenSSH backend.
+[1.6.9 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Adds DSH 0.3.0-rc.1 support and fixes Git Bash startup from PowerShell and workspace writes using Windows backslash paths.
 
 ## Install
 
