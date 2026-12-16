@@ -89,6 +89,7 @@ test('checkout switching feeds status/graph and the SVG keeps parent edges', asy
   assert.equal(edges[1].props['data-rw-commit-edge'], 'c3>b2')
   assert.equal(nodes.find((node) => node.props['data-rw-commit'] === 'c3').props['data-rw-commit-lane'], 0, 'the merge reuses its first parent lane')
   assert.ok(requests.some((q) => q.get('action') === 'graph' && q.get('repoPath') === '/remote/wt'), 'graph uses the selected checkout')
+  assert.ok(requests.some((q) => q.get('action') === 'diff' && q.get('repoPath') === '/remote/wt'), 'diff uses the selected checkout')
 })
 
 test('a late Git status response cannot replace the next session or its file navigation', async t => {
