@@ -150,7 +150,7 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
  await back.click()
  assert.equal(probes.length,6,'saving host settings must not trigger automatic rechecks')
- assert.equal(await settings.getByRole('button',{name:'检测连接',exact:true}).count(),4,'saved host rows return to untested until clicked')
+ assert.equal(await settings.getByRole('button',{name:'检测连接',exact:true}).count(),3,'three rows remain after saving marks the host as using SSH config and hides its duplicate discovered alias')
  await aligned()
  await page.screenshot({path:path.join(artifactDir,'mobile-hosts.png')})
  await settings.getByRole('tab',{name:'连接工具',exact:true}).click()
