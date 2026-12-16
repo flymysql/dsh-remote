@@ -105,9 +105,10 @@ try{
  await settings.getByRole('button',{name:'取消编辑',exact:true}).click()
  assert.equal(await settings.getByRole('button',{name:'检测连接',exact:true}).count(),4,'refreshing SSH config clears old results to untested')
  assert.equal(probes.length,4,'saving/closing the local SSH config must not trigger SSH probes')
- // A refreshed row can still be checked deliberately, and only that row dials.
- await probeButtons.first().click()
- await settings.getByText(/可用 · \d+ ms/).first().waitFor()
+// A refreshed row can still be checked deliberately, and only that row dials.
+ const healthyProbe=settings.locator('.dsh-rw-settings-host-row').filter({hasText:'dev-remote'}).locator('.dsh-rw-settings-probe')
+ await healthyProbe.click()
+ await page.waitForFunction(()=>[...document.querySelectorAll('.dsh-rw-settings-host-row')].some(row=>row.textContent.includes('dev-remote')&&/可用 · \d+ ms/.test(row.querySelector('.dsh-rw-settings-probe')?.textContent||'')),{},{timeout:20000})
  assert.equal(probes.length,5,'the manual re-check after local config refresh sends one probe')
  await page.waitForTimeout(2600)
  await page.screenshot({path:path.join(artifactDir,'overview.png')})
