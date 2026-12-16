@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const src = readFileSync(path.join(here, 'lib', 'index.js'), 'utf8').replace(/\r\n/g, '\n')
-const file = path.relative(process.cwd(), path.join(here, 'lib', 'index.js'))
+const src = readFileSync(path.join(here, 'lib', 'main.js'), 'utf8').replace(/\r\n/g, '\n')
+const file = path.relative(process.cwd(), path.join(here, 'lib', 'main.js'))
 
 /** Every `.js` under lib/, subdirectories included (lib/tui/ since the TUI integration). */
 function walkLib(dir) {
@@ -88,7 +88,7 @@ const ROUTE_PREFIX = /^\/dsh-remote\//u
 const routeRe = /path:\s*'(\/[^']*)'/g
 let rTotal = 0
 for (const { file: rf, src: rs } of libSrc) {
-  if (!/index\.js$|routes-/.test(rf)) continue
+  if (!/(?:index|main)\.js$|routes-/.test(rf)) continue
   while ((m = routeRe.exec(rs))) {
     rTotal++
     if (!ROUTE_PREFIX.test(m[1])) {
