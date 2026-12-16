@@ -50,8 +50,8 @@ test('SSH config external edits and a second stale editor cannot overwrite newer
 test('SSH config save rejects missing revisions, invalid text and oversized input without changing the file',async t=>{
   const {file,edit,initial}=await fixture(t)
   const {revision}=(await edit({action:'read'})).json
-  for(const input of [{text:'Host no-revision\n'},{text:42,revision},{text:'x'.repeat(1024*1024+1),revision}]){
-    assert.equal((await edit({action:'save',...input})).status,400)
+  for(const [input,expected] of [[{text:'Host no-revision\n'},400],[{text:42,revision},400],[{text:'x'.repeat(1024*1024+1),revision},413]]){
+    assert.equal((await edit({action:'save',...input})).status,expected)
     assert.equal(readFileSync(file,'utf8'),initial)
   }
 })

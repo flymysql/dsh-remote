@@ -74,7 +74,7 @@ try {
       const [wrap,setWrap]=React.useState(false),[path,setPath]=React.useState('editor.js')
       const [jumpLine,setJumpLine]=React.useState(null),[revision,setRevision]=React.useState(0),[match,setMatch]=React.useState(null)
       const editorRef=React.useRef(null)
-      window.__hl={setValue,setWrap,setPath,setMatch,editorRef,jump:line=>{setJumpLine(line);setRevision(r=>r+1)}}
+      window.__hl={path,setValue,setWrap,setPath,setMatch,editorRef,jump:line=>{setJumpLine(line);setRevision(r=>r+1)}}
       return React.createElement(React.Fragment,{},
         React.createElement('header',{style:{padding:10}},'真实宿主 Shiki 可编辑代码 / 中文 / native undo ',React.createElement('button',{id:'wrap-toggle',onClick:()=>setWrap(w=>!w)},'自动换行')),
         React.createElement(Component,{value,path,wrap,editorRef,jumpLine,jumpRevision:revision,matchingLines:match?[match]:[],currentMatchLine:match,'aria-label':'远程代码编辑器',onChange:e=>setValue(e.target.value),onKeyDown:e=>{window.__keyReceived=e.key;if(e.key==='s'&&(e.ctrlKey||e.metaKey))e.preventDefault()}}))
@@ -115,9 +115,9 @@ try {
   const typed=await editor.inputValue()
   await editor.press('Tab')
   assert.equal(await editor.inputValue(),typed+'  ')
-  await editor.press('Control+z')
+  await editor.press('ControlOrMeta+z')
   assert.equal(await editor.inputValue(),typed,'Tab must preserve the browser undo stack after ordinary typing')
-  await editor.press('Control+Shift+z')
+  await editor.press('ControlOrMeta+Shift+z')
   assert.equal(await editor.inputValue(),typed+'  ')
   await editor.press('Shift+Tab')
   assert.equal(await editor.inputValue(),typed+'  ','outdent removes leading whitespace, not spaces at the caret')
@@ -148,6 +148,7 @@ try {
   await editor.pressSequentially('Z')
   assert.equal(await editor.evaluate(node=>node.selectionStart),offset+1,'typing after a diagnostic jump must not pull the caret back')
   await page.evaluate(()=>window.__hl.setPath('main.c'))
+  await page.waitForFunction(()=>window.__hl.path==='main.c')
   await editor.fill('#include <stdio.h>\nint main(void) {\n  puts("大肥鱼");\n  return 0;\n}\n')
   await page.waitForFunction(()=>new Set([...document.querySelectorAll('[data-rw-editor-token]')].map(n=>getComputedStyle(n).color)).size>2)
   let lightColors
@@ -160,6 +161,7 @@ try {
     await page.screenshot({path:path.join(artifacts,'editor-c-'+colorScheme+'.png')})
   }
   await page.evaluate(()=>window.__hl.setPath('notes.unknown-extension'))
+  await page.waitForFunction(()=>window.__hl.path==='notes.unknown-extension')
   await editor.fill('plain text\n第二行\nthird target\nlast line\n')
   // `jump()` maps a line number through the OVERLAY's own line table, which is
   // rebuilt from React state; `fill()` only QUEUES that update. Jumping straight
@@ -215,7 +217,7 @@ try {
   await page.waitForFunction(()=>window.__hl.editorRef.current.selectionStart===10999*4)
   assert.ok(await editor.evaluate(node=>node.scrollTop)>200000)
   await editor.pressSequentially('X')
-  await editor.press('Control+z')
+  await editor.press('ControlOrMeta+z')
   assert.equal((await editor.inputValue()).length,48000,'plain fallback must retain native undo')
   assert.deepEqual(errors,[])
   console.log('PASS: actual host Shiki C/JS/CJK colors + light/dark theme; exact scroll extents and gutter softwrap; transparent selection; typing/Tab/multiline/outdent/undo/redo; real Chromium IME including Tab/CtrlS; diagnostic caret stability; large fallback DOM/undo.')

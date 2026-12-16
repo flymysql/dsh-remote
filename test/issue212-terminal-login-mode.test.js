@@ -20,18 +20,18 @@ const child = await import('../lib/remote-shell-child.cjs')
 test('#212: terminalNoCommand drops the cd-and-exec command from the dial', () => {
   const target = { host: 'bastion-host', port: 22, username: 'ops', remotePath: '/srv/app' }
   const plain = child.buildSshArgs(target)
-  assert.deepEqual(plain, ['-tt', 'ops@bastion-host', child.remoteCommand('/srv/app')],
+  assert.deepEqual(plain, ['-tt', '--', 'ops@bastion-host', child.remoteCommand('/srv/app')],
     'default machines keep the cd-and-exec command')
 
   const loginOnly = child.buildSshArgs(target, { host: 'bastion-host', terminalNoCommand: true })
-  assert.deepEqual(loginOnly, ['-tt', 'ops@bastion-host'],
+  assert.deepEqual(loginOnly, ['-tt', '--', 'ops@bastion-host'],
     'a PTY-stingy gateway gets a plain login — no command, nothing for it to strip the PTY from')
 })
 
 test('#212: a Windows remote keeps its no-command shape either way', () => {
   const target = { host: 'win', port: 22, username: 'u', remotePath: 'D:\\work' }
-  assert.deepEqual(child.buildSshArgs(target, { terminalNoCommand: true }), ['-tt', 'u@win'])
-  assert.deepEqual(child.buildSshArgs(target), ['-tt', 'u@win'])
+  assert.deepEqual(child.buildSshArgs(target, { terminalNoCommand: true }), ['-tt', '--', 'u@win'])
+  assert.deepEqual(child.buildSshArgs(target), ['-tt', '--', 'u@win'])
 })
 
 test('#212: the flag persists, survives an omitted-field save, and clears on explicit false', async () => {

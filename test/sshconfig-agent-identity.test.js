@@ -75,9 +75,9 @@ test('expandSshTokens: %% is literal, unknown tokens are kept', () => {
 test('isPublicKeyPath / publicKeyBlob', () => {
   assert.equal(isPublicKeyPath('/k/id.pub'), true)
   assert.equal(isPublicKeyPath('/k/id'), false)
-  const pair = utils.generateKeyPairSync('ed25519')
-  const blob = publicKeyBlob(pair.public)
-  assert.ok(Buffer.from(utils.parseKey(pair.public).getPublicSSH()).equals(blob))
+  const publicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICv7yH0Oj7I57TW5FH8CkEWH2HweU71tMnLWzw84ELWt'
+  const blob = publicKeyBlob(publicKey)
+  assert.ok(Buffer.from(utils.parseKey(publicKey).getPublicSSH()).equals(blob))
   assert.equal(publicKeyBlob('garbage'), null)
 })
 

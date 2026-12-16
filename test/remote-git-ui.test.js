@@ -89,6 +89,33 @@ test('checkout switching feeds status/graph and the SVG keeps parent edges', asy
   assert.equal(edges[1].props['data-rw-commit-edge'], 'c3>b2')
   assert.equal(nodes.find((node) => node.props['data-rw-commit'] === 'c3').props['data-rw-commit-lane'], 0, 'the merge reuses its first parent lane')
   assert.ok(requests.some((q) => q.get('action') === 'graph' && q.get('repoPath') === '/remote/wt'), 'graph uses the selected checkout')
+  assert.ok(requests.some((q) => q.get('action') === 'diff' && q.get('repoPath') === '/remote/wt'), 'diff uses the selected checkout')
+})
+
+test('a checkout change supersedes an in-flight status refresh', async t => {
+  const pending = deferred()
+  let slow = false
+  const ui = mountClient({ effectDependencies: true, fetch: async url => {
+    const q = new URL(String(url), 'http://localhost').searchParams
+    if (q.get('action') === 'checkouts') return reply({ ok: true, entries: [{ path: '/a' }, { path: '/b' }] })
+    if (q.get('action') === 'status') {
+      if (q.get('repoPath') === '/b') return reply(status('b'))
+      return slow ? pending.promise : reply(status('a'))
+    }
+    return reply({ ok: true, available: true, patch: patch('change') })
+  } })
+  t.after(() => ui.dispose())
+  const body = ui.body('dsh-remote/changes'), p = props('a')
+  let tree = await ui.settleComponent(body, p)
+  slow = true
+  const old = action(ui, tree, '刷新').onClick()
+  ui.elements(tree).find(el => el.props['data-rw-checkout']).props.onChange({ target: { value: '/b' } })
+  tree = await ui.settleComponent(body, p)
+  assert.match(ui.textOf(tree), /branch-b/)
+  pending.resolve(reply(status('a')))
+  await old
+  tree = await ui.settleComponent(body, p)
+  assert.match(ui.textOf(tree), /branch-b/)
 })
 
 test('a late Git status response cannot replace the next session or its file navigation', async t => {

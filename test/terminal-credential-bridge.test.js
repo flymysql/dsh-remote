@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter, once } from 'node:events'
 import { createServer } from 'node:http'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import child from '../lib/remote-shell-child.cjs'
@@ -118,7 +118,9 @@ for (const platform of ['linux', 'win32']) {
   for (const status of [401, 200]) {
     test(`main on ${platform}: HTTP ${status} ${status === 401 ? 'uses plain login' : 'keeps automatic cd'}`, async (t) => {
       const dir = fixture(t)
-      writeFileSync(path.join(dir, '.dsh-remote-meta.json'), JSON.stringify({
+      const cwd = path.join(dir, 'machine', 'project')
+      mkdirSync(cwd, { recursive: true })
+      writeFileSync(path.join(cwd, '.dsh-remote-meta.json'), JSON.stringify({
         host: machine.host, port: machine.port, username: machine.username, remotePath: '/srv/project',
       }))
       const registry = path.join(dir, 'machines.json')
@@ -131,7 +133,7 @@ for (const platform of ['linux', 'win32']) {
       const calls = []
       const subprocess = new EventEmitter()
       const result = await child.main(['--machines', registry], {
-        cwd: dir, stdin: { isTTY: true }, platform,
+        cwd, stdin: { isTTY: true }, platform,
         env: { DSH_TERM_DIR: dir, DSH_REMOTE_TERMINAL_DEBUG: '1' },
         write: line => lines.push(line),
         spawn: (file, args, options) => { calls.push({ file, args, options }); return subprocess },
@@ -141,7 +143,7 @@ for (const platform of ['linux', 'win32']) {
       const { file, args, options } = calls[0]
       assert.match(file, /(?:^|[\\/])ssh(?:\.exe)?$/)
       assert.equal(options.stdio, 'inherit', 'the launcher must preserve the terminal handles')
-      const loginArgs = ['-tt', '-p', '2222', 'tester@example.invalid']
+      const loginArgs = ['-tt', '-p', '2222', '--', 'tester@example.invalid']
       const output = lines.join('')
       if (status === 401) {
         assert.deepEqual(args, loginArgs, 'keep the forced PTY, port and user, but omit the remote command')
