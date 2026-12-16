@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.11 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Fixes terminal visibility in narrow IDE windows, Git worktree switching and SSH reconnections. Also improves safeguards for mirror sync, HTTP requests and self-updates.
+[1.6.12 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Fixes a compatibility check that prevented DSH 0.3.0-rc.3 from loading the plugin.
 
 ## Install
 
@@ -82,8 +82,8 @@ Tool cards show applied changes, actual exit codes and build output, with compil
 
 ## Compatibility and limits
 
-- Primarily targets **DSH Web 0.2.x** and supports **0.3.0-rc.1** and **0.3.0-rc.2**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
-- On **0.2.3-alpha.4**, **0.3.0-rc.1** and **0.3.0-rc.2**, a workspace bound through a concrete SSH config alias can explicitly opt into official SSH Environment / exec-host. The header identifies the backend and offers an explicit switch back; dsh-remote remains the default and official sandbox failures never fall back to plugin SSH. See [coexistence requirements and limits](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#official-ssh-environment-coexistence).
+- Primarily targets **DSH Web 0.2.x** and supports **0.3.0-rc.1**, **0.3.0-rc.2** and **0.3.0-rc.3**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
+- On **0.2.3-alpha.4**, **0.3.0-rc.1**, **0.3.0-rc.2** and **0.3.0-rc.3**, a workspace bound through a concrete SSH config alias can explicitly opt into official SSH Environment / exec-host. The header identifies the backend and offers an explicit switch back; dsh-remote remains the default and official sandbox failures never fall back to plugin SSH. See [coexistence requirements and limits](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#official-ssh-environment-coexistence).
 - Files access the remote host directly; mirrors sync on demand. Drafts live in page memory and can be lost after a crash or forced exit.
 - No remote language server, extension host or debugger. The agent runs commands as your configured SSH user; configure trusted hosts only.
 
