@@ -141,7 +141,7 @@ for (const platform of ['linux', 'win32']) {
       const { file, args, options } = calls[0]
       assert.match(file, /(?:^|[\\/])ssh(?:\.exe)?$/)
       assert.equal(options.stdio, 'inherit', 'the launcher must preserve the terminal handles')
-      const loginArgs = ['-tt', '-p', '2222', 'tester@example.invalid']
+      const loginArgs = ['-tt', '-p', '2222', '--', 'tester@example.invalid']
       const output = lines.join('')
       if (status === 401) {
         assert.deepEqual(args, loginArgs, 'keep the forced PTY, port and user, but omit the remote command')

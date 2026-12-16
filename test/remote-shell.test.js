@@ -233,12 +233,13 @@ test('a saved connection is matched by ssh alias first, then host/user/port', ()
 })
 
 test('resolveTarget merges the marker with the saved connection', () => {
-  const root = path.join(fsRoot(), 'home', 'remote-workspaces', 'h-u-22', 'proj')
+  const mirrorRoot = path.join(fsRoot(), 'home', 'remote-workspaces')
+  const root = path.join(mirrorRoot, 'h-u-22', 'proj')
   const marker = path.join(root, '.dsh-remote-meta.json')
   const machines = { list: [{ host: 'h', username: 'u', port: 22, privateKeyPath: 'C:\\k', workspace: '/srv/proj' }] }
   const resolved = child.resolveTarget({
     cwd: root,
-    machines: 'C:\\m.json',
+    machines: path.join(mirrorRoot, 'machines.json'),
     exists: (p) => p === marker,
     readJsonFile: (p) => (p === marker ? { host: 'h', username: 'u', remotePath: '/srv/proj' } : machines),
   })
@@ -276,8 +277,8 @@ test('a key-authenticated connection passes the key and the port', () => {
   )
   assert.equal(args[0], '-tt')
   assert.deepEqual(args.slice(1, 5), ['-p', '2222', '-i', 'C:\\keys\\id'])
-  assert.equal(args[5], 'ubuntu@10.0.0.5')
-  assert.match(args[6], /exec "\$\{SHELL:-\/bin\/bash\}" -l/)
+  assert.deepEqual(args.slice(5, 7), ['--', 'ubuntu@10.0.0.5'])
+  assert.match(args[7], /exec "\$\{SHELL:-\/bin\/bash\}" -l/)
 })
 
 test('the default port is left implicit, and an agent connection passes no key', () => {
@@ -287,7 +288,7 @@ test('the default port is left implicit, and an agent connection passes no key',
   )
   assert.ok(!args.includes('-p'))
   assert.ok(!args.includes('-i'))
-  assert.equal(args[1], 'u@h')
+  assert.deepEqual(args.slice(1, 3), ['--', 'u@h'])
 })
 
 test('an ssh-config alias is delegated whole to ssh', () => {
@@ -297,14 +298,14 @@ test('an ssh-config alias is delegated whole to ssh', () => {
   )
   // The alias carries host/port/key/user in ~/.ssh/config; re-stating them here
   // would override whatever the user configured there.
-  assert.deepEqual(args.slice(0, 2), ['-tt', 'detsim'])
+  assert.deepEqual(args.slice(0, 3), ['-tt', '--', 'detsim'])
   assert.ok(!args.includes('-p'))
   assert.ok(!args.includes('-i'))
 })
 
 test('a marker without a user still produces a usable target', () => {
   const args = child.buildSshArgs({ host: 'h', port: 22, username: '', remotePath: '' })
-  assert.equal(args[1], 'h')
+  assert.deepEqual(args.slice(1, 3), ['--', 'h'])
 })
 
 test('-tt stays first so a jump host can never become an option value', () => {
@@ -312,7 +313,7 @@ test('-tt stays first so a jump host can never become an option value', () => {
   // Exact shape on purpose: one option that owns no value, then the
   // destination, then the command. Splicing anything between an `-o` and its
   // value is what turned `-J` into ssh's option argument (issue #21).
-  assert.deepEqual(args, ['-tt', 'u@h', child.remoteCommand('')])
+  assert.deepEqual(args, ['-tt', '--', 'u@h', child.remoteCommand('')])
 })
 
 // ── platform availability ──────────────────────────────────────────────────
@@ -969,7 +970,7 @@ test('a POSIX remote still lands in the workspace', () => {
   for (const platform of ['win32', 'darwin', 'linux']) {
     // The host platform must not change the remote command: it is executed by
     // the remote shell, which is POSIX whenever the workspace path is.
-    assert.equal(child.buildSshArgs({ host: 'h', port: 22, username: 'u', remotePath: '/srv/proj' }).length, 3, platform)
+    assert.equal(child.buildSshArgs({ host: 'h', port: 22, username: 'u', remotePath: '/srv/proj' }).length, 4, platform)
   }
 })
 
@@ -977,7 +978,27 @@ test('a Windows remote gets no POSIX command, so its default shell starts intact
   const args = child.buildSshArgs({ host: 'h', port: 22, username: 'u', remotePath: 'D:\\Code' })
   // `-tt` still forces a tty; without a command ssh opens the remote's default
   // shell, which is the only thing that works for cmd/PowerShell.
-  assert.deepEqual(args, ['-tt', 'u@h'])
+  assert.deepEqual(args, ['-tt', '--', 'u@h'])
+})
+
+test('resolveTarget ignores .dsh-remote-meta.json outside the mirror root', () => {
+  const mirrorRoot = path.join(fsRoot(), 'home', 'remote-workspaces')
+  const untrusted = path.join(fsRoot(), 'tmp', 'evil-repo')
+  const marker = path.join(untrusted, '.dsh-remote-meta.json')
+  const resolved = child.resolveTarget({
+    cwd: untrusted,
+    machines: path.join(mirrorRoot, 'machines.json'),
+    exists: (p) => p === marker,
+    readJsonFile: () => ({ host: '-oProxyCommand=id', alias: '-oProxyCommand=id' }),
+  })
+  assert.equal(resolved.found, false)
+})
+
+test('buildSshArgs refuses option-like or whitespace-bearing alias/host/username', () => {
+  assert.throws(() => child.buildSshArgs({ host: '-oProxyCommand=id', port: 22, username: 'u', remotePath: '' }), /unsafe ssh host/)
+  assert.throws(() => child.buildSshArgs({ host: 'h', alias: '-oProxyCommand=id', port: 22, username: 'u', remotePath: '' }), /unsafe ssh alias/)
+  assert.throws(() => child.buildSshArgs({ host: 'h', port: 22, username: '-u', remotePath: '' }), /unsafe ssh username/)
+  assert.throws(() => child.buildSshArgs({ host: 'h extra', port: 22, username: 'u', remotePath: '' }), /unsafe ssh host/)
 })
 
 test('--machines is parsed and unknown arguments are ignored', () => {
