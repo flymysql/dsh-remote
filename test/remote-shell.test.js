@@ -232,6 +232,16 @@ test('a saved connection is matched by ssh alias first, then host/user/port', ()
   assert.equal(child.matchMachine({ host: 'other', username: 'ubuntu' }, { list }), undefined)
 })
 
+test('mirror lookup skips nested project files and uses only the workspace marker', () => {
+  const mirrorRoot = path.join(fsRoot(), 'mirrors')
+  const dir = path.join(mirrorRoot, 'machine', 'project')
+  const result = child.findMirror(path.join(dir, 'src'), {
+    mirrorRoot, exists: () => true,
+    readJsonFile: file => ({ host: path.dirname(file) === dir ? 'expected' : 'nested' }),
+  })
+  assert.equal(result.meta.host, 'expected')
+})
+
 test('resolveTarget merges the marker with the saved connection', () => {
   const mirrorRoot = path.join(fsRoot(), 'home', 'remote-workspaces')
   const root = path.join(mirrorRoot, 'h-u-22', 'proj')

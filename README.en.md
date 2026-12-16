@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.10 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Fixes a compatibility check that prevented DSH 0.3.0-rc.2 from loading the plugin.
+[1.6.11 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Fixes terminal visibility in narrow IDE windows, Git worktree switching and SSH reconnections. Also improves safeguards for mirror sync, HTTP requests and self-updates.
 
 ## Install
 

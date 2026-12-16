@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import ssh2 from 'ssh2'
 import { SystemOpenSshPool } from '../lib/openssh.js'
-import { startFakeSsh } from './harness/fake-ssh.js'
+import { createValidHostKey, startFakeSsh } from './harness/fake-ssh.js'
 
 const { utils } = ssh2
 
@@ -17,11 +17,11 @@ test('system OpenSSH connects two targets through the same bastion', {
   skip: process.platform === 'win32' ? 'requires POSIX ssh and key-file permissions' : false,
 }, async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'dsh-openssh-two-targets-'))
-  const pair = utils.generateKeyPairSync('ed25519')
+  const privateKey = createValidHostKey()
   const privateKeyPath = path.join(dir, 'id_ed25519')
-  writeFileSync(privateKeyPath, pair.private)
+  writeFileSync(privateKeyPath, privateKey)
   chmodSync(privateKeyPath, 0o600)
-  const publicKey = pair.public.split(' ')[1]
+  const publicKey = utils.parseKey(privateKey).getPublicSSH().toString('base64')
   const users = { root: { publicKey } }
   const bastion = await startFakeSsh({ users })
   const target1 = await startFakeSsh({ users })
