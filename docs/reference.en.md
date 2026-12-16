@@ -165,7 +165,7 @@ Since **v0.8.18** it installs and mounts only itself; the Web sidebar ([dsh-bett
 
 ## Quick start
 
-1. **Configure hosts** — Settings → Remote workspaces lists SSH config entries and saved hosts. Opening the page automatically checks SSH connectivity and shows connection-test duration. Checks do not select a host, open a folder or change any workspace. Add Host blocks with **Edit SSH config**, then **Refresh**. Saved hosts provide credential and connection editing through their actions menu.
+1. **Configure hosts** — Settings → Remote workspaces lists SSH config entries and saved hosts. Opening the page, refreshing the list and registry polling only read local configuration and never log in over SSH. To check a host, click **Test connection** on its row: each click runs one connection test for that host and shows its duration. Checks do not select a host, open a folder or change any workspace. Add Host blocks with **Edit SSH config**, then **Refresh**. Saved hosts provide credential and connection editing through their actions menu.
 2. **Create a remote workspace** — use the sidebar Add workspace flow, choose a host and remote folder, or reopen a recent project. Confirmation creates or reuses the local mirror and opens it through the host. Each workspace binds its own host, so multiple remote hosts work in parallel; settings have no global active-host selector. Local projects use the system folder chooser or built-in browser.
 3. **Work with the agent** — treat it like any workspace: `rw_read_file` / `rw_write_file` / `rw_edit` / `rw_exec` / `rw_search` / `rw_sync` / `rw_push` / `rw_forward` (full list above).
 

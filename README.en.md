@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.12 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Fixes a compatibility check that prevented DSH 0.3.0-rc.3 from loading the plugin.
+[1.6.13 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Fixes settings automatically opening SSH logins to every host, which could trigger brute-force protection.
 
 ## Install
 
@@ -30,7 +30,7 @@ After installation or an upgrade, restart DSH Web and refresh the page. Check au
 
 ## Start in 3 steps
 
-1. **Configure a host**: open Settings → Remote workspaces to edit SSH configuration or save credentials. Hosts already in `~/.ssh/config` are listed there — open the row's `…` menu and choose **Edit** to save it as a machine and fill in its login password (the entry is the same `…` menu before and after saving). Connectivity checks run automatically; no manual connection step is required.
+1. **Configure a host**: open Settings → Remote workspaces to edit SSH configuration or save credentials. Hosts already in `~/.ssh/config` are listed there — open the row's `…` menu and choose **Edit** to save it as a machine and fill in its login password (the entry is the same `…` menu before and after saving). Opening settings only reads local configuration and never logs in to any host. To check a host, click **Test connection** on that row (or test from its edit form); each click probes only that host.
 2. **Create a workspace**: Add workspace → Remote, then choose a host and folder. Each workspace binds its own host; settings have no folder selection or global active host.
 3. **Develop remotely**: open workspace files or enter IDE mode to edit with syntax highlighting, search, run commands and collaborate with the agent. Files open ready to edit.
 

@@ -182,7 +182,7 @@ test('saved hosts expose configuration and current-machine actions without works
     assert.equal(labels.filter(label => /^设为当前$/.test(label)).length, 1,
       'only the non-current host needs 设为当前 (issue #392)')
     assert.equal(labels.some(label => /^(连接|打开项目|默认目录|选目录|清除默认目标)$/.test(label)), false)
-    assert.equal(ui.elements(tree).filter(element => element.props.className === 'dsh-rw-settings-probe').length, 2)
+    assert.equal(ui.elements(tree).filter(element => element.props.className?.includes('dsh-rw-settings-probe')).length, 2)
     // A disabled control must still explain itself.
     const mute = ui.buttons(tree).filter((b) => b.disabled && !b.title)
     assert.deepEqual(mute.map((b) => b.label), [],
@@ -224,7 +224,7 @@ test('SSH config hosts have a connectivity indicator and saved aliases are not d
     // second one for the same alias.
     const aliasSpans = ui.elements(tree).filter((el) => el.type === 'span' && ui.textOf(el).trim() === 'saved-box')
     assert.equal(aliasSpans.length, 1, `saved-box must be listed exactly once, got ${aliasSpans.length}`)
-    const probes = ui.elements(tree).filter(element => element.props.className === 'dsh-rw-settings-probe')
+    const probes = ui.elements(tree).filter(element => element.props.className?.includes('dsh-rw-settings-probe'))
     assert.equal(probes.length, 2, 'one independent connectivity result per host')
   } finally { ui.dispose() }
 })
