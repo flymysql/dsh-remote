@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.14 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · 对 DSH 0.3.0-rc.1 及之后版本启用前向兼容范围，DSH 后续 rc、正式版和更高版本无需逐版本更新插件白名单。
+[1.6.13 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · 修复打开远程工作区设置页时自动向所有主机发起 SSH 登录、可能被服务器判定为密码破解的问题。
 
 ## 3 步开始
 
@@ -82,8 +82,8 @@ dsh plugin --profile web add dsh-remote
 
 ## 兼容与边界
 
-- 主要面向 **DSH Web 0.2.x** 的已验证版本，并对 **0.3.0-rc.1 及之后版本开放前向兼容**（实际验证至 **0.3.0-rc.3**）。DSH 后续 rc、正式版及更高版本会自动通过版本闸门，无需每次更新都适配版本白名单；若官方移除或改变插件依赖的运行时 API，仍会做兼容修复。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
-- 在已验证的 **0.2.3-alpha.4** 与 **0.3.0-rc.1 至 rc.3** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机；更新版本只要官方仍提供相应服务即可按能力检测使用。头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
+- 主要面向 **DSH Web 0.2.x**，并精确支持 **0.3.0-rc.1**、**0.3.0-rc.2** 和 **0.3.0-rc.3**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
+- 在精确的 **0.2.3-alpha.4**、**0.3.0-rc.1**、**0.3.0-rc.2** 和 **0.3.0-rc.3** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机；头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
 - 文件栏直接访问远端；镜像按需同步。草稿在当前页面内存，崩溃或强制退出仍可能丢失。
 - 不提供远端语言服务、扩展宿主或调试器。Agent 使用配置的 SSH 身份执行命令，请只配置可信主机。
 
