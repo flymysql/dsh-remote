@@ -32,6 +32,9 @@ try{
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',headless:true,args:['--no-sandbox']})
  const page=await browser.newPage({viewport:{width:1440,height:1100},locale:'zh-CN'})
  page.setDefaultTimeout(7000)
+  // Every explicit row check is a real POST /test-connect. Track them from
+  // the first navigation: merely opening settings must produce none.
+  const probes=[];page.on('request',request=>{if(request.method()==='POST'&&request.url().includes('/dsh-remote/test-connect'))probes.push(request.url())})
  if(process.env.IT_SETTINGS_LEGACY_CSS==='1')await page.addInitScript(()=>{
    const seed=()=>{if(!document.head)return false;const style=document.createElement('style');style.id='dsh-remote-chrome';style.textContent='.dsh-rw-btn:hover{opacity:.8}';document.head.appendChild(style);return true}
    if(!seed()){const observer=new MutationObserver(()=>{if(seed())observer.disconnect()});observer.observe(document,{childList:true,subtree:true})}
@@ -52,7 +55,16 @@ try{
  const errors=[];page.on('pageerror',error=>errors.push(error.message))
  const writes=[];page.on('request',request=>{if(request.method()==='POST'&&request.url().includes('/dsh-remote/'))writes.push(new URL(request.url()).pathname)})
  const waitForChecks=(expected)=>page.waitForFunction((count)=>document.querySelector('[data-rw-settings]').querySelectorAll('.dsh-rw-settings-probe').length >= count && [...document.querySelector('[data-rw-settings]').querySelectorAll('.dsh-rw-settings-probe')].every(element=>!/连接中|检测中/.test(element.textContent)),expected,{timeout:20000})
+ const probeButtons=settings.locator('.dsh-rw-settings-probe')
+ await probeButtons.first().waitFor()
+ assert.equal(await probeButtons.count(),4,'four saved/discovered rows are listed')
+ assert.equal(await settings.getByRole('button',{name:'检测连接',exact:true}).count(),4,'each row offers an explicit check')
+ assert.equal(probes.length,0,'opening settings must not start any SSH login')
+ assert.doesNotMatch(await settings.innerText(),/可用 · \d+ ms|不可用|连接中…/,'no historical result is presented as a fresh automatic check')
+ // Only explicit clicks may dial SSH: one click per row, one request per click.
+ for(let i=0;i<4;i++)await probeButtons.nth(i).click()
  await waitForChecks(4)
+ assert.equal(probes.length,4,'each explicit row check sends exactly one probe')
  assert.match(await settings.innerText(),/可用 · \d+ ms/)
  assert.equal(await settings.getByRole('button',{name:/^(连接|打开项目|选目录|默认目录)$/}).count(),0)
  assert.doesNotMatch(await settings.innerText(),/当前远程机|默认目标|最近工作区/)
@@ -91,7 +103,13 @@ try{
  await page.getByRole('button',{name:'确认',exact:true}).last().click()
  await page.waitForFunction(()=>document.querySelector('[data-rw-ssh-editor] textarea')?.value.includes('External edit'))
  await settings.getByRole('button',{name:'取消编辑',exact:true}).click()
- await waitForChecks(4)
+ assert.equal(await settings.getByRole('button',{name:'检测连接',exact:true}).count(),4,'refreshing SSH config clears old results to untested')
+ assert.equal(probes.length,4,'saving/closing the local SSH config must not trigger SSH probes')
+// A refreshed row can still be checked deliberately, and only that row dials.
+ const healthyProbe=settings.locator('.dsh-rw-settings-host-row').filter({hasText:'开发环境'}).locator('.dsh-rw-settings-probe')
+ await healthyProbe.click()
+ await page.waitForFunction(()=>[...document.querySelectorAll('.dsh-rw-settings-host-row')].some(row=>row.textContent.includes('开发环境')&&/可用 · \d+ ms/.test(row.querySelector('.dsh-rw-settings-probe')?.textContent||'')),{},{timeout:20000})
+ assert.equal(probes.length,5,'the manual re-check after local config refresh sends one probe')
  await page.waitForTimeout(2600)
  await page.screenshot({path:path.join(artifactDir,'overview.png')})
  await settings.getByRole('tab',{name:'主机',exact:true}).focus();await page.keyboard.press('ArrowRight')
@@ -121,6 +139,7 @@ try{
  await name.fill('开发环境')
  await settings.getByRole('button',{name:'测试连接',exact:true}).click()
  await settings.getByText(/连接成功|连接可用|SSH.*通过/).first().waitFor()
+ assert.equal(probes.length,6,'the edit-form test remains an explicit single request')
  await settings.getByRole('button',{name:'保存',exact:true}).click()
  await settings.getByText('已保存更新',{exact:true}).waitFor()
  assert.equal(await host.inputValue(),'127.0.0.1')
@@ -130,7 +149,8 @@ try{
  await page.screenshot({path:path.join(artifactDir,'mobile.png')})
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
  await back.click()
- await waitForChecks(3)
+ assert.equal(probes.length,6,'saving host settings must not trigger automatic rechecks')
+ assert.equal(await settings.getByRole('button',{name:'检测连接',exact:true}).count(),3,'three rows remain after saving marks the host as using SSH config and hides its duplicate discovered alias')
  await aligned()
  await page.screenshot({path:path.join(artifactDir,'mobile-hosts.png')})
  await settings.getByRole('tab',{name:'连接工具',exact:true}).click()
@@ -150,5 +170,5 @@ try{
  await page.screenshot({path:path.join(artifactDir,'dark.png')})
  assert.equal(writes.some(url=>/\/(current|mirror|workspace)$/.test(url)),false)
  assert.deepEqual(errors,[])
- console.log('Settings browser acceptance passed: automatic SSH probes, independent hosts, remote icon, aligned rows/forms, keyboard tabs, draft, save, test, responsive layouts.')
+ console.log('Settings browser acceptance passed: no automatic SSH logins on open/refresh/polling, explicit single-shot row checks, independent hosts, remote icon, aligned rows/forms, keyboard tabs, draft, save, edit-form test, responsive layouts.')
 }catch(error){if(browser){const page=browser.contexts()[0].pages()[0];await page.screenshot({path:path.join(artifactDir,'failure.png')});console.log('Failure UI:',(await page.locator('body').innerText()).slice(-3000))}throw error}finally{if(browser)await browser.close();child.kill();await new Promise(r=>child.exitCode!==null?r():child.once('exit',r));await server.close();fs.rmSync(home,{recursive:true,force:true})}

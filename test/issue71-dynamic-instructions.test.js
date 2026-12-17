@@ -17,7 +17,7 @@
 //     core's `agent-instructions` reconcile never claims it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -46,13 +46,13 @@ test('descendantDirs returns the whole chain BELOW the root, root excluded', () 
   assert.deepEqual(descendantDirs('/root', '/etc/passwd'), [])
 })
 
-test('instructionCandidates covers both names at every chain level', () => {
+test('instructionCandidates covers base and local names at every chain level', () => {
   const c = instructionCandidates('/root', '/root/a/b/c.ts')
-  assert.deepEqual(c, ['a/AGENTS.md', 'a/CLAUDE.md', 'a/b/AGENTS.md', 'a/b/CLAUDE.md'])
+  assert.deepEqual(c, ['a/AGENTS.md', 'a/CLAUDE.md', 'a/AGENTS.local.md', 'a/CLAUDE.local.md', 'a/b/AGENTS.md', 'a/b/CLAUDE.md', 'a/b/AGENTS.local.md', 'a/b/CLAUDE.local.md'])
 })
 
 test('instructionCandidates can bound the chain depth', () => {
-  assert.deepEqual(instructionCandidates('/root', '/root/a/b/c.ts', 1), ['a/b/AGENTS.md', 'a/b/CLAUDE.md'])
+  assert.deepEqual(instructionCandidates('/root', '/root/a/b/c.ts', 1), ['a/b/AGENTS.md', 'a/b/CLAUDE.md', 'a/b/AGENTS.local.md', 'a/b/CLAUDE.local.md'])
   assert.deepEqual(instructionCandidates('/root', '/root/a/b/c.ts', 0), [])
 })
 
@@ -303,4 +303,25 @@ test('the bundled dsh-llm factory stamps an id when the package resolves', () =>
   assert.equal(msg.role, 'user')
   assert.equal(typeof msg.id, 'string')
   assert.ok(msg.id.length > 0)
+})
+
+test('#448: deliver subdirectory overlays in order, deduplicate and preserve unsynced mirror edits', async () => {
+  const fs = new MemFs()
+  seed(fs, { 'root/a/AGENTS.local.md': 'personal', 'root/a/CLAUDE.md': 'shared', 'root/a/b/CLAUDE.local.md': 'nested' })
+  const { dir, cleanup } = mirror()
+  try {
+    const request = { sftp: makeSftp(fs), remoteRoot: '/root', touched: '/root/a/b/x.ts', mirrorDir: dir,
+      tracker: createInjectionTracker({ throttleMs: 0 }), sessionId: 'session' }
+    const first = await refreshTouched(request)
+    assert.deepEqual(first.items.map(e => e.rel), ['a/CLAUDE.md', 'a/AGENTS.local.md', 'a/b/CLAUDE.local.md'])
+    assert.match(buildInstructionMessage(first.items, []).content[0].text, /shared[\s\S]*personal[\s\S]*nested/)
+    const file = path.join(dir, 'a', 'AGENTS.local.md')
+    writeFileSync(file, 'unsynced local edit')
+    assert.deepEqual(await refreshTouched(request), { items: [], removed: [] })
+    fs.writeFileSync('/root/a/AGENTS.local.md', 'remote update')
+    assert.deepEqual((await refreshTouched(request)).items.map(e => e.content), ['remote update'])
+    assert.equal(readFileSync(file, 'utf8'), 'unsynced local edit')
+    fs.root.delete('/root/a/AGENTS.local.md')
+    assert.deepEqual((await refreshTouched(request)).removed, ['a/AGENTS.local.md'])
+  } finally { cleanup() }
 })

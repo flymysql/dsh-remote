@@ -1,5 +1,5 @@
 // Saved machines and discovered aliases have different identity semantics.
-// Probe retries are bounded and driven by real timeout signals only.
+// Connectivity checks are explicit, single-shot row actions — never an automatic retry sweep.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -14,8 +14,8 @@ function section(start, end) {
   return src.slice(a, b)
 }
 const helperFactory = new Function(
-  section('    const isProbeTimeout', '    // dsh-remote-fix4: the old discoveredProbeTargets')
-  + '\nreturn { identityKeyOf, hostIdentityKey, machineIdentityKey, discoveredConfigKey, dedupeHostEntries, savedSshIdentitySets, dedupeDiscoveredForSaved, shouldProbeMachine, isProbeTimeout }',
+  section('    const identityKeyOf', '    function RemoteWorkspacePage() {')
+  + '\nreturn { identityKeyOf, hostIdentityKey, discoveredConfigKey, dedupeHostEntries, savedSshIdentitySets, dedupeDiscoveredForSaved, shouldProbeMachine }',
 )
 const H = helperFactory()
 const alias = (name, hostName = 'host-a', identityFile = '', proxyJump = '') => ({
@@ -70,78 +70,14 @@ test('saved suppression uses resolved identity or exact alias, never raw endpoin
     'literal resolved config also respects key-specific identity')
 })
 
-function makeWorker(actions) {
-  const calls = [], rows = {}
-  const controller = { signal: { aborted: false } }
-  const queue = [{ key: 'machine:m1', body: { id: 'm1' } }]
-  const api = async (_method, _path, body) => {
-    calls.push(body)
-    const action = actions[calls.length - 1] || { value: { ok: false, error: 'unexpected extra attempt' } }
-    if (action.abort) controller.signal.aborted = true
-    if (action.throw) throw new Error(action.throw)
-    return action.value
-  }
-  const workerFactory = new Function('queue', 'controller', 'api', 'isProbeTimeout', 'setRow', 'tr',
-    section('        async function worker() {', '        Promise.all(Array.from') + '\nreturn worker')
-  const worker = workerFactory(queue, controller, api, H.isProbeTimeout, (key, value) => { rows[key] = value }, (key) => key)
-  return { calls, rows, controller, run: () => worker() }
-}
-
-function noOverride(calls) {
-  for (const body of calls) assert.equal(Object.prototype.hasOwnProperty.call(body, 'connectTimeoutMs'), false,
-    'the client must not override the server connectTimeoutMs')
-}
-
-test('throw timeout retries once and succeeds on the second attempt', async () => {
-  const w = makeWorker([{ throw: 'ssh timed out after 15000ms' }, { value: { ok: true, latencyMs: 20 } }])
-  await w.run()
-  assert.equal(w.calls.length, 2)
-  assert.equal(w.rows['machine:m1'].ok, true)
-  noOverride(w.calls)
-})
-
-test('HTTP 200 ok:false timeout retries once and succeeds', async () => {
-  const w = makeWorker([{ value: { ok: false, error: 'ETIMEDOUT' } }, { value: { ok: true } }])
-  await w.run()
-  assert.equal(w.calls.length, 2)
-  assert.equal(w.rows['machine:m1'].ok, true)
-  noOverride(w.calls)
-})
-
-test('throw timeout then ok:false timeout stops at two attempts', async () => {
-  const w = makeWorker([{ throw: 'timeout' }, { value: { ok: false, error: 'still timed out' } }])
-  await w.run()
-  assert.equal(w.calls.length, 2, 'the mixed throw/payload path must not become three attempts')
-  assert.equal(w.rows['machine:m1'].ok, false)
-  noOverride(w.calls)
-})
-
-test('two timeouts report failure exactly twice', async () => {
-  const w = makeWorker([{ throw: 'timed out' }, { throw: 'timed out again' }])
-  await w.run()
-  assert.equal(w.calls.length, 2)
-  assert.equal(w.rows['machine:m1'].ok, false)
-})
-
-test('non-timeout errors and exit -1 never retry', async () => {
-  const denied = makeWorker([{ value: { ok: false, error: 'Permission denied' } }])
-  await denied.run()
-  assert.equal(denied.calls.length, 1)
-  const exit = makeWorker([{ throw: 'ssh failed (exit -1)' }])
-  await exit.run()
-  assert.equal(exit.calls.length, 1, 'exit -1 is not proof of a timeout')
-})
-
-test('timeout followed by a different error still stops at two attempts', async () => {
-  const w = makeWorker([{ throw: 'timeout' }, { value: { ok: false, error: 'Permission denied' } }])
-  await w.run()
-  assert.equal(w.calls.length, 2)
-  assert.equal(w.rows['machine:m1'].ok, false)
-})
-
-test('abort prevents both retry and row publication', async () => {
-  const w = makeWorker([{ abort: true, value: { ok: false, error: 'timeout' } }])
-  await w.run()
-  assert.equal(w.calls.length, 1)
-  assert.equal(w.rows['machine:m1'], undefined)
+test('client has only explicit single-shot probe paths and no automatic retry worker', () => {
+  const hits = [...src.matchAll(/\/dsh-remote\/test-connect/g)]
+  assert.equal(hits.length, 2, 'only the edit-form button and the explicit row click may request a probe')
+  assert.doesNotMatch(src, /isProbeTimeout/)
+  assert.doesNotMatch(src, /probeSignature/)
+  assert.doesNotMatch(src, /async function worker\(\)/)
+  const runProbe = section('      const runProbe = (key) => {', '      const refreshHosts =')
+  assert.match(runProbe, /if \(!target \|\| probeInFlight\.current\.has\(key\)\) return/, 'duplicate clicks while pending must not start another probe')
+  assert.match(runProbe, /api\('POST', '\/dsh-remote\/test-connect', target\.body, controller\.signal\)/)
+  assert.doesNotMatch(runProbe, /attempt|retry|isProbeTimeout/, 'one click must be one request, with no client timeout retry')
 })

@@ -72,6 +72,7 @@ Agent diff compatibility: the DSH 0.2.0-rc.2 PTC host does not persist `presenta
 - **Multiple checkouts and a commit graph (#353)**: switch among the root repository, all of its worktrees and independent clones below the workspace root. Working/staged diffs and the graph follow the selected checkout, with common-dir identifying a shared object database. Lanes are computed from git parents and merge edges are drawn read-only, without requiring a mirrored `.git` or changing commits/the index.
 - **Protect edits while saving**: a content revision/hash detects external changes, including changes with an unchanged timestamp, while conflicts retain the draft. Saving preserves CRLF line endings. Older responses cannot discard newer input when typing continues during a save or the file/session changes. Writes use a neighboring temporary file and recheck the baseline before replacement; this is optimistic conflict detection, not a cross-process file lock.
 - **Review what the agent changed**: successful remote writes, edits and appends show an applied diff, added/deleted line counts and the file path in their tool cards. Large files, binary files and unavailable baselines explain preview limits. Command cards retain actual exit codes, build output and clickable compiler diagnostics.
+- **Review remote edits by turn (#403)** On DSH 0.3.0-rc.3, expand the summary at the end of a turn to review successful writes, edits and appends. Select a filename to open the remote file in that session. Each path counts once. Line counts sum the individual edits and are marked incomplete when a diff is unavailable. Individual tool cards remain available on older hosts.
 
 DSH 0.2.0-rc.2 does not persist presentation metadata for PTC subcalls, so edit cards show requested replacement snippets without claiming an applied diff; verified 0.2.0 native calls and 0.2.1-rc.5 / 0.2.2-rc.1 native and PTC calls support the full change display.
 - **Room to browse and a quieter terminal**: the folder list fills the picker, with fixed path and action bars and keyboard entry, back and cancel controls; a 640px-tall viewport displays eight directory rows. A small DSH pixel fish replaces repeated connection details before the real SSH shell starts.
@@ -123,19 +124,19 @@ Automatic mode starts checking immediately when enabled, checks every 30 minutes
 
 ### DSH version compatibility
 
-The plugin supports the 0.1 and 0.2 versions listed below plus `0.3.0-rc.1` and `0.3.0-rc.2`. DSH checks compatibility before loading a bundle. When the versions are incompatible, it skips the entire bundle, including the settings panel and `rw_*` tools. The log shows a message like this.
+The plugin supports the 0.1 and 0.2 versions listed below plus `0.3.0-rc.1`, `0.3.0-rc.2` and `0.3.0-rc.3`. DSH checks compatibility before loading a bundle. When the versions are incompatible, it skips the entire bundle, including the settings panel and `rw_*` tools. The log shows a message like this.
 
 ```
 dsh: skipping profile bundle "dsh-remote": Error: Plugin dsh-remote@… is incompatible …
 ```
 
-A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with exact exceptions for the verified `0.2.3-alpha.4`, `0.3.0-rc.1` and `0.3.0-rc.2`. These loaders prefer top-level `engines.dsh`, while normal npm peer resolution uses default semver rules; both are covered. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
+A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with exact exceptions for the verified `0.2.3-alpha.4`, `0.3.0-rc.1`, `0.3.0-rc.2` and `0.3.0-rc.3`. These loaders prefer top-level `engines.dsh`, while normal npm peer resolution uses default semver rules; both are covered. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
 
 ### Official SSH Environment coexistence
 
 Execution remains on the existing `rw_*` / dsh-remote path by default; workspaces are not migrated automatically. To opt in:
 
-1. Enable the official exec-host client bundle in the same Web profile (`@deepseek-ai/dsh-client-ui-exec-host` on 0.3.0-rc.1 and 0.3.0-rc.2, `@deepseek-ai/dsh-client-ui-environment` on 0.2.3-alpha.4) so the concrete `Host` alias used by your workspace is registered as an exec host. Using official exec-host independently in a plain local workspace does not require this plugin.
+1. Enable the official exec-host client bundle in the same Web profile (`@deepseek-ai/dsh-client-ui-exec-host` on 0.3.0-rc.1, 0.3.0-rc.2 and 0.3.0-rc.3, `@deepseek-ai/dsh-client-ui-environment` on 0.2.3-alpha.4) so the concrete `Host` alias used by your workspace is registered as an exec host. Using official exec-host independently in a plain local workspace does not require this plugin.
 2. Create the dsh-remote mirror through **that same alias**, open a session in it, then click **Use official SSH** in the session header or call `rw_environment(action="official")`. The plugin validates the alias, official handle and canonical directory before recording through `ctx.toolExecHosts.set()` (falling back to `ctx.toolEnvironments` on older lines). Literal connections, mismatched directories, Windows and other connection types keep the existing path.
 3. Use built-in `read` / `write` / `edit` / `grep` / `glob` / `bash` for source, builds and runs. Legacy `rw_*` entries are hidden from native schemas, the PTC SDK and dispatch, leaving only the independent `rw_environment` status/switch entry so plugin SSH cannot bypass official permissions. The header identifies the active backend; **Return to dsh-remote** switches back explicitly.
 
@@ -165,7 +166,7 @@ Since **v0.8.18** it installs and mounts only itself; the Web sidebar ([dsh-bett
 
 ## Quick start
 
-1. **Configure hosts** — Settings → Remote workspaces lists SSH config entries and saved hosts. Opening the page automatically checks SSH connectivity and shows connection-test duration. Checks do not select a host, open a folder or change any workspace. Add Host blocks with **Edit SSH config**, then **Refresh**. Saved hosts provide credential and connection editing through their actions menu.
+1. **Configure hosts** — Settings → Remote workspaces lists SSH config entries and saved hosts. Opening the page, refreshing the list and registry polling only read local configuration and never log in over SSH. To check a host, click **Test connection** on its row: each click runs one connection test for that host and shows its duration. Checks do not select a host, open a folder or change any workspace. Add Host blocks with **Edit SSH config**, then **Refresh**. Saved hosts provide credential and connection editing through their actions menu.
 2. **Create a remote workspace** — use the sidebar Add workspace flow, choose a host and remote folder, or reopen a recent project. Confirmation creates or reuses the local mirror and opens it through the host. Each workspace binds its own host, so multiple remote hosts work in parallel; settings have no global active-host selector. Local projects use the system folder chooser or built-in browser.
 3. **Work with the agent** — treat it like any workspace: `rw_read_file` / `rw_write_file` / `rw_edit` / `rw_exec` / `rw_search` / `rw_sync` / `rw_push` / `rw_forward` (full list above).
 

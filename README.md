@@ -26,11 +26,11 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.11 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · 修复 IDE 窄窗口打开终端、Git 工作树切换和 SSH 重连问题，加强镜像同步、请求处理与自更新保护。
+[1.6.12 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · 支持 DSH 0.3.0-rc.3，设置页改为手动检测 SSH 连接，会话轮末可查看远端文件改动。
 
 ## 3 步开始
 
-1. **配置主机**：设置 → 远程工作区，编辑 SSH 配置或保存主机凭据；直接写在 `~/.ssh/config` 里的 Host 会出现在主机列表中，点该行的「…」菜单 →「编辑」即可保存成机器并填写登录密码（保存前后入口都是同一个「…」菜单）。打开设置会自动检查连通性，无需手动“连接”。
+1. **配置主机**：设置 → 远程工作区，编辑 SSH 配置或保存主机凭据；直接写在 `~/.ssh/config` 里的 Host 会出现在主机列表中，点该行的「…」菜单 →「编辑」即可保存成机器并填写登录密码（保存前后入口都是同一个「…」菜单）。打开设置页只读取本地配置，不会登录任何主机；需要检查某台主机时点击该行的「检测连接」（或在编辑表单中测试连接），每次点击只探测这一台。
 2. **创建工作区**：添加工作区 → 远程，选择主机与目录。每个工作区独立绑定主机，设置页不选目录或“当前远程机”。
 3. **开始开发**：打开工作区文件或切换 IDE 模式，文件打开即可编辑并显示语法高亮，在远端搜索、运行命令并与 Agent 协作。
 
@@ -82,8 +82,8 @@ dsh plugin --profile web add dsh-remote
 
 ## 兼容与边界
 
-- 主要面向 **DSH Web 0.2.x**，并精确支持 **0.3.0-rc.1** 和 **0.3.0-rc.2**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
-- 在精确的 **0.2.3-alpha.4**、**0.3.0-rc.1** 和 **0.3.0-rc.2** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机；头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
+- 主要面向 **DSH Web 0.2.x**，并精确支持 **0.3.0-rc.1**、**0.3.0-rc.2** 和 **0.3.0-rc.3**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
+- 在精确的 **0.2.3-alpha.4**、**0.3.0-rc.1**、**0.3.0-rc.2** 和 **0.3.0-rc.3** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机；头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
 - 文件栏直接访问远端；镜像按需同步。草稿在当前页面内存，崩溃或强制退出仍可能丢失。
 - 不提供远端语言服务、扩展宿主或调试器。Agent 使用配置的 SSH 身份执行命令，请只配置可信主机。
 

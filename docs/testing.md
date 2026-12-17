@@ -216,9 +216,9 @@ IT_BROWSER_MODULES=/path/to/browser-tools/node_modules \
 
 ## 8. 主机设置与独立工作区
 
-设置页只管理主机、凭据和连接配置。进入页面自动对已保存主机和 SSH 配置条目检测连通性，最多三个并行；离开时取消排队和晚到结果。刷新可重新检测，注册表轮询不重复连接；检测不调用 `/current`、`/mirror` 或打开工作区。显示的毫秒数是 SSH 建连与命令探测总耗时，不是 ICMP ping。目录选择只属于新建远程工作区，各工作区独立绑定主机。
+设置页只管理主机、凭据和连接配置。进入页面、轮询注册表或刷新 SSH 配置列表只读取本地状态，不发起任何 SSH 登录；每行的「检测连接」按钮需显式点击，一次点击只向该主机发送一个探测请求，离开页面会中止在途请求并丢弃晚到结果。检测不调用 `/current`、`/mirror` 或打开工作区。显示的毫秒数是 SSH 建连与命令探测总耗时，不是 ICMP ping。目录选择只属于新建远程工作区，各工作区独立绑定主机。
 
-`issue73-connect-flow.test.js` 验证自动检测、隔离、延时、失败、并发上限与取消；`settings-workbench.test.js` 验证草稿、标签切换、保存及晚到编辑探测。真实浏览器验收（独立 DSH_HOME 和回环 SSH，不读取用户配置）：
+`issue73-connect-flow.test.js` 验证打开/轮询/刷新不触发 SSH、仅点击才检测、单次单主机、重复点击去重、失败隔离与离开取消；`settings-workbench.test.js` 验证草稿、标签切换、保存及晚到编辑探测。真实浏览器验收（独立 DSH_HOME 和回环 SSH，不读取用户配置）：
 
 ```sh
 IT_DSH_MODULES=/path/to/host/node_modules \
