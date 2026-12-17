@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.13 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Fixes settings automatically opening SSH logins to every host, which could trigger brute-force protection.
+[1.6.12 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Adds DSH 0.3.0-rc.3 support, manual SSH connection checks in settings, and a remote file change summary at the end of a turn.
 
 ## Install
 

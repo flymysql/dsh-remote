@@ -195,6 +195,19 @@ try {
    assert.equal(await applied.locator('.dsh-rw-change-hunk').count(),0,'this host must render its shared native DiffBlock, not the fallback details preview')
    await applied.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(artifactDir,'agent-applied-diff.png')})
   }
+  if (hostToolsVersion === '0.3.0-rc.3') {
+   const summary = page.locator('[data-rw-turn-changes]').last()
+   await summary.waitFor()
+   assert.match(await summary.innerText(), /已编辑 1 个远程文件/)
+   assert.match(await summary.innerText(), /\+1\s*−1/)
+   await summary.locator('button').first().click()
+   assert.equal(await summary.locator('[data-rw-turn-file]').count(), 1)
+   assert.match(await summary.innerText(), /REMOTE_BUILD_OK/)
+   await summary.locator('[data-rw-turn-file]').click()
+   await page.locator('[data-rw-file]:visible').last().getByText(/REMOTE_BUILD_OK/).first().waitFor()
+   await summary.evaluate(el => el.scrollIntoView({block: 'center'}))
+   await page.screenshot({path:path.join(artifactDir,'agent-turn-summary.png')})
+  }
   const failedRow=page.locator('[data-rw-agent-tool=rw_edit][data-rw-agent-status=failed]').first()
   await failedRow.waitFor();assert.equal(await failedRow.locator('[data-rw-applied-change]').count(),0)
   assert.doesNotMatch(await failedRow.innerText(),/已应用到远端/)
