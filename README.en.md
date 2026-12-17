@@ -109,7 +109,7 @@ Tool cards show applied changes, actual exit codes and build output, with compil
 - Primarily targets **DSH Web 0.2.x** and supports **0.3.0-rc.1**, **0.3.0-rc.2** and **0.3.0-rc.3**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
 - On **0.2.3-alpha.4**, **0.3.0-rc.1**, **0.3.0-rc.2** and **0.3.0-rc.3**, a workspace bound through a concrete SSH config alias can explicitly opt into official SSH Environment / exec-host. The header identifies the backend and offers an explicit switch back; dsh-remote remains the default and official sandbox failures never fall back to plugin SSH. See [coexistence requirements and limits](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#official-ssh-environment-coexistence).
 - Files access the remote host directly; mirrors sync on demand. Drafts live in page memory and can be lost after a crash or forced exit.
-- No remote language server, extension host or debugger. The agent runs commands as your configured SSH user; configure trusted hosts only.
+- Manual tools can invoke language servers and LLDB or GDB installed on the remote host. The plugin does not host extensions. Only connect to trusted hosts. The agent runs commands as your configured SSH user.
 
 ## Documentation and community
 

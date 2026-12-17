@@ -36,7 +36,7 @@ Search and reopen recent remote projects directly. The explorer keeps session co
 
 Unsaved drafts remain in page memory, with an unload warning; browser crashes or forced termination can still lose them. The file pane accesses the remote host directly. Mirrors update through `rw_sync` / `rw_push`, or explicitly enabled autoPush. A completed sync describes that operation, not continuous equality.
 
-The new interface primarily targets DSH Web 0.2.x; DSH 0.2.2 requires Node.js ≥24.9. Older hosts use the available fallback interfaces. This plugin does not provide a remote language server, extension host or hosted debugger; its Git panel provides read-only inspection of remote changes.
+The new interface primarily targets DSH Web 0.2.x; DSH 0.2.2 requires Node.js ≥24.9. Older hosts use the available fallback interfaces. Manual tools can invoke language servers and LLDB or GDB installed on the remote host. The plugin does not host extensions. The Git panel is read-only. Confirm write operations in the remote workspace tools.
 
 
 ---

@@ -1,5 +1,15 @@
 # dsh-remote 2.0 远程工作台
 
+## 从 1.x 升级
+
+沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+
+```sh
+dsh plugin --profile web add --save-exact dsh-remote@2.0.0
+```
+
+文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
+
 ## 从这里开始
 
 在 DSH Web 打开已绑定 SSH 工作目录的会话。对话末尾会自动汇总已记录的编辑和命令。点击「查看过程」回看该轮，或从文件树、文件页和 Git 改动页打开「AI 工作记录」跟随最新一轮。
@@ -36,7 +46,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 
 本版在 DSH 0.3.0-rc.3 上验收。手动工具通过已有的 SSH 连接在 POSIX 远端调用 `python3 -I -`，要求 Python 3.9 及以上。没有常驻安装程序。浏览器和宿主之间复用 DSH 的连接授权。没有项目绑定、处于只读模式、已改用官方 SSH 时，工作台不执行远端命令。设置页不会因为工作台而自动登录。原有文件浏览、编辑和终端仍可独立使用。
 
-安装本地候选包时，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
+如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
 dsh plugin --profile web add /path/to/dsh-remote-2.0.0.tgz
@@ -108,6 +118,8 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 ```
 
 ## English
+
+To upgrade from 1.x, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.0.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 Open **AI activity** from the remote file tree, file view or Git panel. Overview, Impact, Checks, Benchmarks, Artifacts and Architecture use the loaded transcript. Symbol names and diagram edges are inferred from visible edits and simple arrow notation. Only opening or downloading a file reads its contents. The Agents view combines recorded delegations with the host’s live worktree sessions. Resources samples the current SSH host through Python every five seconds while visible and keeps at most 60 samples in memory. GPU reporting requires NVIDIA tools on Linux. Command totals count attempts, including failed retries. File totals cover recorded edits only. **Manual tools** target DSH Web 0.3.0-rc.3 on POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
 
