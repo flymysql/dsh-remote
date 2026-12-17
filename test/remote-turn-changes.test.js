@@ -60,4 +60,3 @@ test('a host without chat bindings keeps per-tool cards without the turn summary
   assert.equal(ui.registered.has('conversation.chat.turnTail'), false)
   assert.equal(typeof ui.body('rw_edit'), 'function')
 })
-

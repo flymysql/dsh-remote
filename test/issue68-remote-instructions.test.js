@@ -6,7 +6,7 @@
 // enters the model's context while the same file is injected locally. The fix
 // (plugin side, per the issue's two cheap options):
 //
-//   1. a shallow scan (root + ≤2 levels, AGENTS.md / CLAUDE.md only) feeds an
+//   1. a shallow scan (root + ≤2 levels, base and local instruction files) feeds an
 //      INDEX line in the dsh-remote prompt section — the model learns the
 //      files exist and to read them with rw_read_file;
 //   2. the found files are mirrored into the local mirror three-way safely,
@@ -282,4 +282,19 @@ test('the prompt section survives an offline machine and simply omits the index'
     delete process.env.DSH_HOME
     cleanup()
   }
+})
+
+test('#448: base rules precede local files even if the SFTP listing is reversed or capped', async () => {
+  const fs = new MemFs()
+  const names = ['AGENTS.md', 'CLAUDE.md', 'AGENTS.local.md', 'CLAUDE.local.md']
+  seed(fs, Object.fromEntries([...names].reverse().map(name => ['proj/' + name, '# ' + name])))
+  const sftp = makeSftp(fs)
+  const files = await scanInstructionFiles(sftp, '/proj')
+  assert.deepEqual(files.map(f => f.rel), names)
+  assert.deepEqual((await scanInstructionFiles(sftp, '/proj', { maxFiles: 2 })).map(f => f.rel), names.slice(0, 2))
+  const { dir, cleanup } = makeMirror()
+  try {
+    assert.deepEqual(syncInstructionsToMirror(files, dir).written, names)
+    assert.equal(readFileSync(path.join(dir, names[2]), 'utf8'), '# AGENTS.local.md')
+  } finally { cleanup() }
 })
