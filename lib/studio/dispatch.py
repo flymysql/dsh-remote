@@ -1,5 +1,7 @@
 def dispatch(req):
     op = req["op"]
+    if op == "resources":
+        return counters()
     if op == "watch":
         return watch(req)
     if op in ("checkpoint", "history", "delta", "undo"):
@@ -34,7 +36,7 @@ def dispatch(req):
 
 
 try:
-    STATE = state_for(REQUEST["scope"]) if REQUEST["op"] not in ("watch", "language", "debug", "containers") else None
+    STATE = state_for(REQUEST["scope"]) if REQUEST["op"] not in ("resources", "watch", "language", "debug", "containers") else None
     result = dispatch(REQUEST)
     print(json.dumps(dict(ok=True, **result)))
 except Exception as error:

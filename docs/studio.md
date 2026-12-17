@@ -6,7 +6,29 @@
 
 时间线展示远程工具调用的结果、耗时和编译诊断，耗时条以本轮最长的一项为基准。展开文件查看修改，展开事件查看已记录的输出。命令成功数按调用次数统计。同一主机和工作目录中，相同命令失败后又成功时会标记「重试成功」。这不能证明全部测试都已通过。
 
-页面仅读取当前会话已加载的记录，不会重新执行命令、查询远端或启动语言服务器。文件统计只包含已记录的成功编辑，多次编辑按次累计。Shell 写入和历史记录中缺失的内容可能没有显示。
+概览、代码影响、构建测试、性能、交付物列表和架构视图读取当前会话已加载的记录，不会重新执行命令或启动语言服务器。文件统计只包含已记录的成功编辑，多次编辑按次累计。Shell 写入和历史记录中缺失的内容可能没有显示。
+
+## 八个展示视图
+
+| 视图 | 数据和解读 |
+|---|---|
+| 概览 | 展示本轮目标、最新成功写入的 todo_write 计划、执行中步骤、阻塞和最近测试。没有计划时仅统计已观察到的调用，不估算任务完成百分比。 |
+| 代码影响 | 从成功编辑的差异上下文提取模块、附近定义、依赖及调用名。可能的调用方按其他改动文件里的同名调用匹配。只覆盖可见片段，重载、跨文件解析和动态调用可能不准确。 |
+| 构建测试 | 按次展示命令结果、诊断和重试。支持 Node/TAP、pytest、CTest 等摘要。通过率为通过数除以通过数与失败数之和，跳过数单列。未识别用例数时不推测通过率。 |
+| 性能 | 从本轮最近 120 次调用的命令输出识别 QPS、P99、吞吐量、延迟和 Go Benchmark 等。每条曲线按主机、目录、名称及单位区分，最多 24 组，每组 240 点。首末变化率只反映样本差异，工作负载和参数是否可比由读者判断。 |
+| 资源 | 展示当前绑定主机的 CPU、内存、工作区磁盘和非回环网络。Linux 使用 /proc，有可用 nvidia-smi 时报告 NVIDIA GPU 及显存，macOS 使用系统计数器。仅页面可见时通过 SSH 和 Python 3.9+ 每 5 秒采样，保留最近 60 次。切走暂停，关闭面板后丢弃。CPU 和网络速率需要两个有效样本。内存为系统口径的估算值，网络为各接口合计，可能包含虚拟接口。 |
+| 多 Agent | 展示本轮委派工具记录和本次宿主运行期间由当前会话创建的工作树会话。打开时每 5 秒向宿主读取子会话的状态和最近事件，显示任务、计划、调用和可见回答摘要。回看历史轮次时实时部分仍对应当前会话。 |
+| 交付物 | 从成功编辑、命令输出、编译器目标、重定向和回答链接提取候选路径。明确点击后才读取或下载绝对路径，不自动运行 HTML 或可执行文件。 |
+| 架构 | 从编辑片段推断模块依赖和调用链。可识别 AI 回答中的简单箭头关系和消息序列，复杂 Mermaid 语法可能无法识别。 |
+
+例如，以下命令输出会自动生成两条按样本排列的曲线。
+
+```text
+baseline QPS=1200 P99=8.4 ms
+candidate QPS=1450 P99=7.2 ms
+```
+
+AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Client->>API: read` 和 `API-->>Client: result` 可生成带方向的消息时序。
 
 ## 手动工具
 
@@ -87,7 +109,7 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-Open **AI activity** from the remote file tree, file view or Git panel. The view follows the latest turn or replays a selected turn from loaded chat data without remote calls. Command totals count attempts, including failed retries. File totals cover recorded edits only. **Manual tools** target DSH Web 0.3.0-rc.3 on POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
+Open **AI activity** from the remote file tree, file view or Git panel. Overview, Impact, Checks, Benchmarks, Artifacts and Architecture use the loaded transcript. Symbol names and diagram edges are inferred from visible edits and simple arrow notation. Only opening or downloading a file reads its contents. The Agents view combines recorded delegations with the host’s live worktree sessions. Resources samples the current SSH host through Python every five seconds while visible and keeps at most 60 samples in memory. GPU reporting requires NVIDIA tools on Linux. Command totals count attempts, including failed retries. File totals cover recorded edits only. **Manual tools** target DSH Web 0.3.0-rc.3 on POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
 
 - **Snapshots** compare Git-tracked and unignored files. Capture manually or opt into capture around agent edits for this session. Restore selected files or a hunk after reviewing other writers’ changes. Maximum 24 snapshots, 1 MiB per file and 128 MiB per capture. Restore checks the current revision and leaves the Git index alone.
 - **Tasks** run detached on the remote and retain the first 8 MiB of logs. Choose an existing Docker container and its working directory to run a container task. Stopping the Docker client may leave container processes running.

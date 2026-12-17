@@ -61,6 +61,24 @@ fs.writeFileSync(home+'/profiles/web/cordis.patch.yml','[]\n')
 fs.writeFileSync(home+'/profiles/web/package.json',JSON.stringify({name:'dsh-profile-web',private:true,dependencies:{},dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app']}}}))
 fs.symlinkSync(path.resolve(modules),home+'/profiles/web/node_modules')
 if(process.env.IT_STUDIO==='1'){
+ fs.writeFileSync(project+'/probe.cjs', `const test=require('node:test')
+const assert=require('node:assert/strict')
+const run=()=>require('node:child_process').execFileSync('./dist/app',{encoding:'utf8'}).trim()
+test('output',()=>assert.equal(run(),'REMOTE_BUILD_OK'))
+test('stable',()=>assert.equal(run(),run()))`)
+ fs.writeFileSync(project+'/sample.py', `import subprocess,time,pathlib
+rows=[]
+for i in range(5):
+ times=[]
+ for j in range(5):
+  start=time.perf_counter()
+  assert subprocess.check_output(['./dist/app']).strip()==b'REMOTE_BUILD_OK'
+  times.append(time.perf_counter()-start)
+ rows.append("run-%d QPS=%.2f P99=%.3f ms"%(i+1,len(times)/sum(times),max(times)*1000))
+print(*rows,sep=chr(10))
+pathlib.Path("dist/measurements.md").write_text(chr(10).join(rows))
+print("Report: dist/measurements.md")
+`)
  execFileSync('git',['init','-q','-b','main'],{cwd:project})
  execFileSync('git',['add','src'],{cwd:project})
  execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture'],{cwd:project})
@@ -272,9 +290,48 @@ try {
    await summary.click()
    await studio.locator('[data-rw-activity-event]').first().waitFor()
    assert.notEqual(await studio.getByLabel('查看轮次').inputValue(),'')
+   const view=async name=>{
+     await studio.locator('[data-rw-view="'+name+'"]').click()
+     const pane=studio.locator('[data-rw-report="'+name+'"]')
+     await pane.waitFor()
+     return pane
+   }
+   const captureReport=async name=>page.screenshot({path:path.join(artifactDir,'report-'+name+'.png')})
+   await view('overview')
+   await captureReport('overview')
+   assert.match(await (await view('impact')).innerText(),/puts/)
+   await captureReport('impact')
+   const checks=await view('checks')
+   assert.match(await checks.innerText(),/100\.0%/)
+   assert.match(await checks.innerText(),/expected/)
+   await captureReport('checks')
+   const metrics=await view('metrics')
+   for(const name of ['QPS','P99']){
+     assert.equal(await metrics.locator('[data-rw-chart="'+name+'"] circle').count(),5)
+   }
+   await captureReport('metrics')
+   const artifacts=await view('artifacts')
+   assert.match(await artifacts.innerText(),/measurements.md/)
+   assert.ok(fs.existsSync(project+'/dist/measurements.md'))
+   await captureReport('artifacts')
+   const attachment=page.waitForEvent('download',{timeout:8000})
+   await artifacts.getByRole('button',{name:'下载',exact:true}).last().click()
+   const download=await attachment
+   assert.equal(fs.readFileSync(await download.path(),'utf8'),fs.readFileSync(project+'/dist/measurements.md','utf8'))
+   console.log('PASS: generated benchmark report downloaded byte-for-byte')
+   const graph=await view('graph')
+   assert.ok(await graph.locator('svg').count()>=2)
+   assert.match(await graph.innerText(),/puts/)
+   await captureReport('graph')
    page.off('request',recordRequest)
    assert.deepEqual(activityRequests,[])
    console.log('PASS: passive AI activity from transcript, nested calls, retry status, expandable diff, no Studio or Git requests')
+   const resources=await view('resources')
+   await resources.locator('[data-rw-chart="CPU"]').waitFor({timeout:20000})
+   assert.ok(await resources.locator('[data-rw-chart]').count()>=5)
+   await resources.locator('[data-rw-chart="CPU"] circle').nth(1).waitFor({timeout:12000})
+   await captureReport('resources')
+   console.log('PASS: overview, diff impact, actual test result, benchmark samples, remote resources, artifact and relationship graphs')
    await click('手动工具')
    await click('任务')
    await studio.getByLabel('远端 Shell 命令').fill('printf STUDIO_E2E_OK')
@@ -346,6 +403,12 @@ try {
    for(const job of tasks)assert.equal(fs.readFileSync(job.path+'/branch.txt','utf8'),job.name)
    assert.ok(!fs.existsSync(project+'/branch.txt'))
    await page.screenshot({path:path.join(artifactDir,'studio-agents.png')})
+   await click('← AI 工作记录')
+   const team=await view('team')
+   await team.getByText('STUDIO_BRANCH_alpha',{exact:true}).first().waitFor()
+   await team.getByText('STUDIO_BRANCH_beta',{exact:true}).first().waitFor()
+   await team.getByText(/Independent checkout alpha/).first().waitFor()
+   await captureReport('team')
    console.log('PASS: two real sessions on distinct SSH worktrees edit different files without touching the root')
 
 

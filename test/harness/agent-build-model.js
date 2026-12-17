@@ -106,7 +106,7 @@ export function createMismatchAdapter({ LlmAdapter, ToolCallId }, { ptc = false 
   }()
 }
 
-export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, reviewFailure = false }) {
+export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, reviewFailure = false, reports = false }) {
   return new class extends LlmAdapter {
     async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted integration test' }] }
     step = 0
@@ -160,12 +160,12 @@ export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, review
       } else if (phase === 4) {
         assert.ok(!last.isError, output)
         assert.doesNotMatch(output, /\[exit code: [1-9]/)
-        yield* reply('编译成功，运行生成的程序。', { name: 'rw_exec', args: { command: './dist/app' } }, ToolCallId, step, ptc)
+        yield* reply('编译成功，运行生成的程序。', { name: 'rw_exec', args: { command: reports ? './dist/app && node --test probe.cjs && python3 sample.py' : './dist/app' } }, ToolCallId, step, ptc)
       } else if (phase === 5) {
         assert.match(output, /REMOTE_BUILD_OK/)
         assert.ok(!last.isError, output)
         assert.doesNotMatch(output, /\[exit code: [1-9]/)
-        yield* reply('已修复 src/main.c:3；远端 GCC 编译通过，运行输出为 REMOTE_BUILD_OK。', null, ToolCallId, step, ptc)
+        yield* reply('已修复 src/main.c:3；远端 GCC 编译通过，运行输出为 REMOTE_BUILD_OK。' + (reports ? '\nsequenceDiagram\nRunner->>App: execute\nApp-->>Runner: stdout' : ''), null, ToolCallId, step, ptc)
       } else throw new Error('unexpected extra model call')
     }
   }()

@@ -12,7 +12,7 @@ export function apply(ctx){
  const guard=(req,res)=>{if(req.headers['x-dsh-agent-e2e']!==process.env.DSH_AGENT_E2E_NONCE){res.statusCode=403;res.end();return false}return true}
 
  const live=process.env.IT_AGENT_REAL_MODEL==='1'
- const adapter=live?null:createBuildAdapter(llm,{project:process.env.DSH_E2E_PROJECT,reviewFailure:process.env.IT_AGENT_APPLIED_DIFF==='1'})
+ const adapter=live?null:createBuildAdapter(llm,{reports:process.env.IT_STUDIO==='1',project:process.env.DSH_E2E_PROJECT,reviewFailure:process.env.IT_AGENT_APPLIED_DIFF==='1'})
  if(adapter)ctx.llm.registerAdapter(['scripted-build-test'],adapter)
  let agent
  ctx.webServer.register({kind:'exact',path:'/agent-e2e/start',handler:async(req,res)=>{

@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[2.0 远程工作台](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md) · 在对话末尾点「查看过程」，或从远程文件树、文件页、Git 页打开「AI 工作记录」，查看每轮编辑差异、命令状态和耗时。记录由 DSH Web 0.3.0-rc.3 的对话提供。快照、持久任务、并行开发等功能位于「手动工具」，需要远端 POSIX 环境和 Python 3.9+。
+[2.0 远程工作台](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md) · 在对话末尾点「查看过程」，或从远程文件树、文件页、Git 页打开「AI 工作记录」，查看任务概览、代码影响、构建测试、性能、资源、多 Agent、交付物和架构。实时资源页仅在可见时通过 SSH 采样，需要远端 Python 3.9+。快照、持久任务、并行开发等功能位于「手动工具」，需要远端 POSIX 环境和 Python 3.9+。
 
 
 ## 3 步开始

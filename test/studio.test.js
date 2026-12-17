@@ -187,6 +187,13 @@ test('studio: API pins the session, refuses stale or official requests, and snap
     body: JSON.stringify({ sessionId: 'alpha', op, ...data }) }, {})
   const { scope } = (await send('info')).data
   assert.ok(scope)
+  assert.equal((await send('resources',{scope:'stale'})).status,409)
+  const { sample } = (await send('resources',{scope})).data
+  assert.ok(sample.disk >= 0 && sample.capacity > 0)
+  if (['darwin','linux'].includes(process.platform)) {
+    assert.ok(sample.total >= sample.idle && sample.memory >= 0 && sample.memory <= 100)
+    assert.ok(sample.rx >= 0 && sample.tx >= 0)
+  }
   assert.equal((await send('jobs',{scope},'')).status,403)
   assert.equal((await send('jobs',{scope,sessionId:'other'})).status,403)
   assert.equal((await send('launch',{scope,command:'true'})).status,403)
@@ -199,6 +206,7 @@ test('studio: API pins the session, refuses stale or official requests, and snap
   assert.equal(JSON.parse(await inspect('alpha',{action:'delta',before:journal[1].id,after:journal[0].id})).changes.length,1)
   await assert.rejects(inspect('alpha',{ action:'launch' }), /Inspection only/)
   mode = 'read-only'
+  assert.equal((await send('resources',{scope})).status,403)
   assert.equal((await send('jobs',{scope})).status,403)
   official = true
   mode = 'danger-full-access'
@@ -305,6 +313,12 @@ test('studio: interactive batch binds each agent to a checkout, guarded plan tok
   const created = await send('parallel',{scope,tasks})
   assert.deepEqual(created.data.submitted.map(s=>s.sessionId),['child1','child2'])
   assert.deepEqual(prompts.map(p=>p.content[0].text),['Review','Test'])
+  const team = (await send('team',{scope})).data.agents
+  assert.deepEqual(team.map(a => a.task),['Review','Test'])
+  const original = sessions.get('child2')
+  sessions.set('child2',{...original,ws:'/other'})
+  assert.equal((await send('team',{scope})).data.agents[1].task,undefined)
+  sessions.set('child2',original)
   const trees = (await send('trees',{scope})).data.trees
   assert.equal(trees.length,2)
   for (const tree of trees) {
