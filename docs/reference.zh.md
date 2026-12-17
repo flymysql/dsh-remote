@@ -52,7 +52,7 @@ DSH 的 Web 界面刻意只监听 `127.0.0.1`（CLI 为安全拒绝 `--host 0.0.
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-terminal.png" alt="DSH 原生远程终端实际输入与命令输出" width="1000"/>
 
-**主机设置** —— 自动检测连通性与耗时，配置和工作区操作分开：
+**主机设置** —— 按需检测连通性与耗时，配置和工作区操作分开：
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/settings-panel.png" alt="远程主机设置：独立连接检测与耗时，编辑和删除主机，无全局当前主机或目录选择" width="1000"/>
 
@@ -123,19 +123,19 @@ DSH 0.2.0-rc.2 的 PTC 子调用不保存展示元数据，编辑卡仅显示请
 
 ### DSH 版本兼容性
 
-本插件支持下文列出的 0.1 和 0.2 版本，以及 `0.3.0-rc.1` 和 `0.3.0-rc.2`。DSH 在加载前检查版本要求。版本不匹配时会跳过整个插件，设置面板和 `rw_*` 工具都不会出现。日志中会出现类似提示。
+本插件继续支持下文列出的 0.1 和 0.2 已验证版本，并对 `0.3.0-rc.1` 及之后的所有 DSH 版本采用开放的前向兼容范围：从 0.3 线起不再逐版本追加白名单，后续 rc、正式版和更高版本会自动通过版本闸门，无需每次 DSH 更新都修改插件版本声明。真正被移除或改变的运行时 API 仍可能需要兼容修复，见下文。DSH 在加载前检查版本要求；不匹配时会跳过整个插件，设置面板和 `rw_*` 工具都不会出现。日志中会出现类似提示。
 
 ```
 dsh: skipping profile bundle "dsh-remote": Error: Plugin dsh-remote@… is incompatible …
 ```
 
-caret 在 `0.x` 上会锁死小版本线（`^0.1.x` 容不下 `0.2.x`，反之亦然），所以自 **0.8.29** 起改为跨线区间。当前旧版本上界为 `<0.2.3-0`，并单独精确支持已验证的 `0.2.3-alpha.4`、`0.3.0-rc.1` 和 `0.3.0-rc.2`，不向未验证的后续 alpha/rc 作承诺。这些版本的 loader 优先读取顶层 `engines.dsh`，普通 npm peer 解析则使用默认 semver 规则；两者都已覆盖。**低于 0.8.29 请在升级 DSH 前先升级本插件**。
+caret 在 `0.x` 上会锁死小版本线（`^0.1.x` 容不下 `0.2.x`，反之亦然），所以自 **0.8.29** 起改为跨线区间。旧版本上界仍为 `<0.2.3-0`，只单独保留已验证的 `0.2.3-alpha.4`；从 `0.3.0-rc.1` 起使用无上界的 `>=0.3.0-rc.1`。DSH 的 loader 匹配时启用 `includePrerelease: true`，因此 `0.3.0-rc.4`、`0.4.0-rc.1`、`1.0.0-rc.1` 等后续预发布版、正式版和更高版本都会自动放行；截至 1.6.14 实际验证到 `0.3.0-rc.3`。前向范围只控制加载闸门：运行时会优先做服务存在性和能力检测（例如 `toolExecHosts` / `toolEnvironments` 回退，可选集成缺失不影响主要功能），新增式且向后兼容的更新通常无需适配；若 DSH 移除插件依赖的 API 或改变语义，仍须修复运行时兼容，但不会再被版本白名单误拦。普通 npm peer 的默认 semver 规则可能对未来新 minor 的预发布版给出 peer 提示；DSH 应用加载以 `engines.dsh` 为准，不受该提示阻挡。**低于 0.8.29 请在升级 DSH 前先升级本插件**。
 
 ### 官方 SSH Environment 共存
 
 默认执行仍是现有的 `rw_*` / dsh-remote，不自动迁移工作区。需要官方后端时：
 
-1. 在同一 Web profile 启用官方执行主机的客户端 bundle（0.3.0-rc.1 和 0.3.0-rc.2 为 `@deepseek-ai/dsh-client-ui-exec-host`，0.2.3-alpha.4 为 `@deepseek-ai/dsh-client-ui-environment`），让工作区所用 SSH config 的具体 `Host` 别名注册为执行主机。普通本地工作区独立使用官方执行主机不需要本插件。
+1. 在同一 Web profile 启用官方执行主机的客户端 bundle（已验证的 0.3.0-rc.1 至 rc.3 为 `@deepseek-ai/dsh-client-ui-exec-host`，0.2.3-alpha.4 为 `@deepseek-ai/dsh-client-ui-environment`；更新版本以官方实际提供的 bundle 与服务为准），让工作区所用 SSH config 的具体 `Host` 别名注册为执行主机。普通本地工作区独立使用官方执行主机不需要本插件。
 2. 通过**同一个别名**创建 dsh-remote 镜像并在此镜像中打开会话，点击会话头部的「改用官方 SSH」，或调用 `rw_environment(action="official")`。插件先校验别名、官方 handle 与规范化目录，再由 `ctx.toolExecHosts.set()`（旧线回退 `ctx.toolEnvironments`）记录选择。字面量连接、无法匹配的目录及 Windows/其他连接类型继续使用原路径。
 3. 使用内置 `read` / `write` / `edit` / `grep` / `glob` / `bash` 读取、修改、编译和运行。native schema、PTC SDK 与 dispatch 会隐藏旧 `rw_*`，仅保留独立的 `rw_environment` 状态/切换入口，避免经插件 SSH 绕过官方权限。头部会显示当前后端，点击「切回 dsh-remote」可显式恢复。
 
@@ -165,7 +165,7 @@ dsh plugin add dsh-remote
 
 ## 快速上手
 
-1. **配置主机** —— 设置 → 远程工作区：列出 `~/.ssh/config` 与已保存的主机，打开页面自动检测 SSH 连通性并显示耗时。检测只验证连接，不选目录、不切换工作区，也不要求先“连接”。点「编辑 SSH 配置」添加 Host 段，再「刷新」；已保存主机的更多菜单可编辑密码、认证方式等配置。
+1. **配置主机** —— 设置 → 远程工作区：列出 `~/.ssh/config` 与已保存的主机。打开页面、刷新列表或等待注册表轮询只读取本地配置，不会登录 SSH；需要检查时点击该行的「检测连接」，每次点击只对这台主机执行一次连接测试并显示耗时。检测不选目录、不切换工作区，也不要求先“连接”。点「编辑 SSH 配置」添加 Host 段，再「刷新」；已保存主机的更多菜单可编辑密码、认证方式等配置。
 2. **新建远程工作区** —— 从侧栏「添加工作区」进入远程项目选择器，选择主机与远程目录，或直接打开最近项目。确认后创建/复用本地镜像并由宿主打开工作区。每个工作区独立绑定主机，可同时在多台远程主机上工作，设置页没有“当前远程机”。本机项目仍可通过系统文件夹选择或内置目录浏览器打开。
 3. **让 Agent 工作** —— 当作普通工作区使用，例如 `rw_read_file` / `rw_write_file` / `rw_edit` / `rw_exec` / `rw_search` / `rw_sync` / `rw_push` / `rw_forward`（完整列表见上文）。
 
