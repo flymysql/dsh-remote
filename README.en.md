@@ -18,9 +18,6 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[Remote workspace 2.0](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) · Open **AI activity** from the remote file tree, file view or Git panel for progress, code impact, checks, benchmarks, resources, agents, artifacts and architecture. Live host charts sample over SSH while visible and require Python 3.9+. Snapshots, durable tasks and parallel worktrees are under **Manual tools** and require Python 3.9+ on a POSIX remote.
-
-
 ## Install
 
 ```bash
@@ -36,6 +33,32 @@ After installation or an upgrade, restart DSH Web and refresh the page. Check au
 3. **Develop remotely**: open workspace files or enter IDE mode to edit with syntax highlighting, search, run commands and collaborate with the agent. Files open ready to edit.
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workspace-picker-browse.png" alt="Remote folder picker with fixed path and confirmation controls and a large directory list" width="720"/>
+
+## AI activity
+
+Open **AI activity** from the remote file tree, file view or Git panel. Select a turn to see what changed and how it was checked.
+
+These screenshots follow a real DSH Web session. DSH connected to a temporary Linux project over SSH. The locally configured Kimi model fixed a build error in a C routing function, then ran the tests and benchmark. The remote commands had finished while the main session was still generating its summary. Select an image to enlarge it.
+
+| Overview | Code impact |
+| --- | --- |
+| Check the three completed steps, test totals and retry count.<br><br>[![Overview](docs/shots/activity-overview.png)](docs/shots/activity-overview.png) | Expand the diff to see the missing semicolon in `route_request`.<br><br>[![Code impact](docs/shots/activity-impact.png)](docs/shots/activity-impact.png) |
+
+| Build and tests | Performance |
+| --- | --- |
+| Compare the initial GCC errors with the six passing tests on retry.<br><br>[![Build and tests](docs/shots/activity-checks.png)](docs/shots/activity-checks.png) | Run 7 of 8 had the lowest throughput and the highest batch P99 at 80.71 μs.<br><br>[![Performance](docs/shots/activity-metrics.png)](docs/shots/activity-metrics.png) |
+
+| Resources | Agents |
+| --- | --- |
+| Inspect remote CPU, memory, disk usage and network traffic.<br><br>[![Resources](docs/shots/activity-resources.png)](docs/shots/activity-resources.png) | Two agents review test coverage and the P99 calculation in separate worktrees.<br><br>[![Agents](docs/shots/activity-team.png)](docs/shots/activity-team.png) |
+
+| Artifacts | Architecture |
+| --- | --- |
+| The downloaded CSV and Markdown report matched the remote files byte for byte.<br><br>[![Artifacts](docs/shots/activity-artifacts.png)](docs/shots/activity-artifacts.png) | Follow the inferred calls from `route_request` to `strcmp` and `strncmp`.<br><br>[![Architecture](docs/shots/activity-graph.png)](docs/shots/activity-graph.png) |
+
+Each run timed 500 batches of 256 C function calls from Python. P99 measures a whole batch, including Python overhead. Host charts sample over SSH only while visible. This host returned no NVIDIA GPU metrics. The call graph here was inferred from the edit, without a full static analysis.
+
+[Remote workspace 2.0](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) covers snapshots, durable tasks and parallel worktrees under **Manual tools**. These tools and live resource charts require Python 3.9+ on a POSIX remote.
 
 ## Local workspaces too
 

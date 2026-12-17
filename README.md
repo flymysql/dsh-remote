@@ -26,9 +26,6 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[2.0 远程工作台](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md) · 在对话末尾点「查看过程」，或从远程文件树、文件页、Git 页打开「AI 工作记录」，查看任务概览、代码影响、构建测试、性能、资源、多 Agent、交付物和架构。实时资源页仅在可见时通过 SSH 采样，需要远端 Python 3.9+。快照、持久任务、并行开发等功能位于「手动工具」，需要远端 POSIX 环境和 Python 3.9+。
-
-
 ## 3 步开始
 
 1. **配置主机**：设置 → 远程工作区，编辑 SSH 配置或保存主机凭据；直接写在 `~/.ssh/config` 里的 Host 会出现在主机列表中，点该行的「…」菜单 →「编辑」即可保存成机器并填写登录密码（保存前后入口都是同一个「…」菜单）。打开设置页只读取本地配置，不会登录任何主机；需要检查某台主机时点击该行的「检测连接」（或在编辑表单中测试连接），每次点击只探测这一台。
@@ -36,6 +33,32 @@ dsh plugin --profile web add dsh-remote
 3. **开始开发**：打开工作区文件或切换 IDE 模式，文件打开即可编辑并显示语法高亮，在远端搜索、运行命令并与 Agent 协作。
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workspace-picker-browse.png" alt="选择远程目录：固定路径与确认栏，目录列表占据弹窗主要区域" width="720"/>
+
+## AI 工作记录
+
+在对话末尾点「查看过程」，或从远程文件树、文件页、Git 页打开「AI 工作记录」。选择一轮对话，就能回看改了什么、怎么验证、产出了哪些文件。
+
+这 8 张图来自同一次 DSH Web 实测。DSH 通过 SSH 连接远端 Linux 临时项目，本机配置的 Kimi 模型修复了 C 路由函数的编译错误，随后运行测试和基准程序。截图时远端命令已执行完，主会话仍在生成总结。点击图片可看大图。
+
+| 概览 | 代码影响 |
+| --- | --- |
+| 三步计划已完成，先看测试结果和重试记录。<br><br>[![概览](docs/shots/activity-overview.png)](docs/shots/activity-overview.png) | 展开差异，查看 `route_request` 补上的分号。<br><br>[![代码影响](docs/shots/activity-impact.png)](docs/shots/activity-impact.png) |
+
+| 构建测试 | 性能 |
+| --- | --- |
+| 对照 GCC 首次报错和修复后通过的 6 个用例。<br><br>[![构建测试](docs/shots/activity-checks.png)](docs/shots/activity-checks.png) | 第 7 轮吞吐量最低，批次 P99 也最高，达到 80.71 μs。<br><br>[![性能](docs/shots/activity-metrics.png)](docs/shots/activity-metrics.png) |
+
+| 资源 | 多 Agent |
+| --- | --- |
+| 查看远端主机的 CPU、内存、磁盘和网络收发。<br><br>[![资源](docs/shots/activity-resources.png)](docs/shots/activity-resources.png) | 两个 Agent 在独立工作树里分别复核路由边界和 P99 算法。<br><br>[![多 Agent](docs/shots/activity-team.png)](docs/shots/activity-team.png) |
+
+| 交付物 | 架构 |
+| --- | --- |
+| 下载的 CSV 和 Markdown 报告均与远端原件逐字节一致。<br><br>[![交付物](docs/shots/activity-artifacts.png)](docs/shots/activity-artifacts.png) | 从改动推断 `route_request` 对 `strcmp` 和 `strncmp` 的调用。<br><br>[![架构](docs/shots/activity-graph.png)](docs/shots/activity-graph.png) |
+
+每轮计时 500 批，每批由 Python 调用 C 函数 256 次。P99 是整批耗时，包含 Python 调用开销。资源页只在可见时通过 SSH 采样，本次主机未返回 NVIDIA GPU 指标。本例中的调用关系来自编辑片段，未经全仓静态分析。
+
+快照、持久任务和并行工作树见 [2.0 远程工作台](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md) 的「手动工具」。这些工具和实时资源采样需要远端 POSIX 环境和 Python 3.9+。
 
 ## 本地工作区也能用
 

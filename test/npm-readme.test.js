@@ -24,3 +24,22 @@ test('the source manifest never overrides npm README with a filename or stale bo
   const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8')
   if(manifest.readme!==undefined)assert.equal(manifest.readme,readme)
 })
+
+test('activity screenshots and zoom links resolve on npm without changing the source README',()=>{
+  const directory=mkdtempSync(path.join(tmpdir(),'dsh-gallery-'))
+  try{
+    const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8')
+    writeFileSync(path.join(directory,'package.json'),'{}')
+    writeFileSync(path.join(directory,'README.md'),readme)
+    prepareNpmReadme(directory)
+    const staged=JSON.parse(readFileSync(path.join(directory,'package.json'))).readme
+    const english=readFileSync(new URL('../README.en.md',import.meta.url),'utf8')
+    for(const view of ['overview','impact','checks','metrics','resources','team','artifacts','graph']){
+      const image='docs/shots/activity-'+view+'.png'
+      const url='https://raw.githubusercontent.com/flymysql/dsh-remote/main/'+image
+      for(const source of [readme,english])assert.ok(source.includes(']('+image+')]('+image+')'),image)
+      assert.ok(staged.includes(']('+url+')]('+url+')'),image)
+    }
+    assert.equal(readFileSync(path.join(directory,'README.md'),'utf8'),readme)
+  }finally{rmSync(directory,{recursive:true,force:true})}
+})
