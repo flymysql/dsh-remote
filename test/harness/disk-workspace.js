@@ -54,7 +54,7 @@ export async function startDiskWorkspace(root, options = {}) {
     onPtyExec(command, stream, session) {
       commands.push(command)
       if (options.onPtyExec?.(command, stream, session)) return true
-      const child = spawn('/bin/sh', ['-c', command], { cwd: root, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
+      const child = spawn('/bin/sh', ['-c', command], { cwd: root, env: options.home ? { ...process.env, HOME: options.home } : process.env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
       children.add(child)
       const kill = () => { if (child.exitCode === null) { try { process.kill(-child.pid, 'SIGKILL') } catch { /* exited */ } } }
       child.stdout.pipe(stream, { end: false })

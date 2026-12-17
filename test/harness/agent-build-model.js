@@ -106,7 +106,7 @@ export function createMismatchAdapter({ LlmAdapter, ToolCallId }, { ptc = false 
   }()
 }
 
-export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, reviewFailure = false }) {
+export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, reviewFailure = false, reports = false }) {
   return new class extends LlmAdapter {
     async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted integration test' }] }
     step = 0
@@ -114,6 +114,14 @@ export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, review
     async *stream(options) {
       if (options.purpose) { yield* reply('远程编译验收', null, ToolCallId, -1); return }
       const ptc = options.tools?.some((tool) => tool.name === 'run_code') && !options.tools.some((tool) => tool.name === 'rw_exec')
+      const branch = process.env.IT_STUDIO==='1' && /STUDIO_BRANCH_(alpha|beta)/.exec(JSON.stringify(options.messages))
+      if (branch) {
+        const done = options.messages.some(m => m.role === 'tool')
+        yield* reply('Independent checkout ' + branch[1], done ? null : {
+          name: 'rw_exec', args: { command: 'printf ' + branch[1] + ' > branch.txt' },
+        }, ToolCallId, 1, ptc)
+        return
+      }
       const toolResults = options.messages.filter((m) => m.role === 'tool')
       const last = toolResults.at(-1)
       if (last) this.results.push(last)
@@ -152,12 +160,12 @@ export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, review
       } else if (phase === 4) {
         assert.ok(!last.isError, output)
         assert.doesNotMatch(output, /\[exit code: [1-9]/)
-        yield* reply('编译成功，运行生成的程序。', { name: 'rw_exec', args: { command: './dist/app' } }, ToolCallId, step, ptc)
+        yield* reply('编译成功，运行生成的程序。', { name: 'rw_exec', args: { command: reports ? './dist/app && node --test probe.cjs && python3 sample.py' : './dist/app' } }, ToolCallId, step, ptc)
       } else if (phase === 5) {
         assert.match(output, /REMOTE_BUILD_OK/)
         assert.ok(!last.isError, output)
         assert.doesNotMatch(output, /\[exit code: [1-9]/)
-        yield* reply('已修复 src/main.c:3；远端 GCC 编译通过，运行输出为 REMOTE_BUILD_OK。', null, ToolCallId, step, ptc)
+        yield* reply('已修复 src/main.c:3；远端 GCC 编译通过，运行输出为 REMOTE_BUILD_OK。' + (reports ? '\nsequenceDiagram\nRunner->>App: execute\nApp-->>Runner: stdout' : ''), null, ToolCallId, step, ptc)
       } else throw new Error('unexpected extra model call')
     }
   }()
