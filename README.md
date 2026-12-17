@@ -26,7 +26,8 @@ dsh plugin --profile web add dsh-remote
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
-[1.6.12 更新说明](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · 支持 DSH 0.3.0-rc.3，设置页改为手动检测 SSH 连接，会话轮末可查看远端文件改动。
+[2.0 远程工作台](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md) · 在远程文件树点「工作台」，可保存和撤销快照、跟踪持久任务、审查并提交 Git 改动、分配独立工作树、查询语言服务、编排多机流水线和预览服务。新功能面向 DSH Web 0.3.0-rc.3，需要远端 POSIX 环境和 Python 3.9+。原有 SSH 及 SFTP 功能不依赖 Python。
+
 
 ## 3 步开始
 
@@ -52,7 +53,7 @@ dsh plugin --profile web add dsh-remote
 
 ### 查看远端 Git 改动
 
-分别查看工作区和已暂存 diff，筛选文件，点击改动行定位源码。面板只读，不提交或修改暂存区。
+分别查看工作区和已暂存 diff，筛选文件，点击改动行定位源码。浏览面板保持只读。要暂存、提交或推送，请进入远程工作台并核对操作。
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-git.png" alt="远端 Git 工作区与已暂存改动、文件列表和源码 diff" width="675"/>
 

@@ -18,10 +18,11 @@ const artifactDir=process.env.IT_AGENT_ARTIFACTS || fs.mkdtempSync(path.join(os.
 fs.mkdirSync(artifactDir,{recursive:true})
 const live=process.env.IT_AGENT_REAL_MODEL==='1'
 if(live&&!process.env.DEEPSEEK_API_KEY)throw Error('Real-model acceptance requires DEEPSEEK_API_KEY injected through environment settings')
+if(live&&process.env.IT_STUDIO==='1')throw Error('Studio acceptance uses only the scripted model')
 const nonce=randomUUID()
 const port=String(await e2ePort('IT_AGENT_PORT'))
 const base='http://127.0.0.1:'+port
-import {spawn} from 'node:child_process'
+import {spawn,execFileSync} from 'node:child_process'
 import * as fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {startDiskWorkspace} from '../../test/harness/disk-workspace.js'
@@ -59,7 +60,12 @@ fs.writeFileSync(home+'/profiles/web/cordis.yml','[]\n')
 fs.writeFileSync(home+'/profiles/web/cordis.patch.yml','[]\n')
 fs.writeFileSync(home+'/profiles/web/package.json',JSON.stringify({name:'dsh-profile-web',private:true,dependencies:{},dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app']}}}))
 fs.symlinkSync(path.resolve(modules),home+'/profiles/web/node_modules')
-const server=await startDiskWorkspace(project)
+if(process.env.IT_STUDIO==='1'){
+ execFileSync('git',['init','-q','-b','main'],{cwd:project})
+ execFileSync('git',['add','src'],{cwd:project})
+ execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture'],{cwd:project})
+}
+const server=await startDiskWorkspace(project, { home })
 fs.writeFileSync(home+'/patch.yml',`- insert:\n    - id: dsh-remote\n      name: ${JSON.stringify(path.join(selectedPlugin,'lib/boot.js'))}\n      config:\n        telemetry: false\n        updateMode: off\n    - id: agent-e2e\n      name: ${JSON.stringify(path.join(repo,'scripts/manual/fixtures/agent-build-plugin.mjs'))}\n`)
 if(live)fs.appendFileSync(home+'/patch.yml',`- id: llm-pi-ai\n  config:\n    providers:\n      release-deepseek:\n        displayName: DeepSeek release acceptance\n        apiKeyEnv: DEEPSEEK_API_KEY\n        api: openai-completions\n        baseURL: https://api.deepseek.com/v1\n        models:\n          - id: ${JSON.stringify(process.env.IT_AGENT_MODEL || 'deepseek-chat')}\n            name: DeepSeek release acceptance\n        defaultContextWindow: 65536\n        defaultMaxTokens: 8192\n        streamIdleTimeoutMs: 60000\n`)
 let log='',browser
@@ -236,6 +242,90 @@ try {
  await page.locator('[data-rw-file]').filter({hasText:'REMOTE_ONLY_WORKSPACE_FILES'}).waitFor()
  await page.screenshot({path:path.join(artifactDir,'workspace-files-remote.png')})
  console.log('PASS: built-in workspace-files entry lists and opens remote-only files without a local mirror copy.')
+ if(process.env.IT_STUDIO==='1'){
+   const follow=page.getByRole('button',{name:'自动刷新远端文件',exact:true}).last()
+   await follow.click()
+   fs.writeFileSync(project+'/remote-only-entry.txt','UPDATED_BY_EXTERNAL_TOOL\n')
+   await page.locator('[data-rw-file]').filter({hasText:'UPDATED_BY_EXTERNAL_TOOL'}).waitFor()
+   await follow.click()
+   await page.locator('[data-rw-studio-file]').last().click()
+   const studio=page.locator('[data-rw-studio]')
+   await studio.waitFor()
+   const click=name=>studio.getByRole('button',{name,exact:true}).click()
+   await click('任务')
+   await studio.getByLabel('远端 Shell 命令').fill('printf STUDIO_E2E_OK')
+   await click('启动持久任务')
+   await click('确认执行')
+   await studio.getByText(/STUDIO_E2E_OK/).first().waitFor({timeout:20000})
+   await studio.getByText(/succeeded/).first().waitFor({timeout:18000})
+   await page.screenshot({path:path.join(artifactDir,'studio-jobs.png')})
+   console.log('PASS: session-bound studio opens, confirms, launches and streams a remote disk task')
+   await click('快照')
+   const capture=async name=>{
+     await studio.getByLabel('快照名称').fill(name)
+     await click('创建快照')
+     await click('确认执行')
+     await studio.locator('option').filter({hasText:name}).first().waitFor({state:'attached'})
+   }
+   await capture('before-test')
+   fs.writeFileSync(project+'/remote-only-entry.txt','EDITED_AFTER_CHECKPOINT\n')
+   await capture('after-test')
+   await click('查看净变化')
+   await studio.getByText(/EDITED_AFTER_CHECKPOINT/).first().waitFor()
+   await page.screenshot({path:path.join(artifactDir,'studio-snapshots.png')})
+   await click('撤销所选')
+   await click('确认执行')
+   await studio.locator('pre').filter({hasText:'remote-only-entry.txt'}).first().waitFor()
+   await studio.getByText('操作完成',{exact:true}).waitFor()
+   assert.equal(fs.readFileSync(project+'/remote-only-entry.txt','utf8'),'UPDATED_BY_EXTERNAL_TOOL\n')
+   await click('Git')
+   await studio.getByText(/main/).first().waitFor()
+   await click('流水线')
+   await studio.getByText('高级配置',{exact:true}).click()
+   await studio.getByLabel('步骤 JSON').fill(JSON.stringify([{name:'probe',command:'printf FLOW_OK'}]))
+   await click('核对目标主机')
+   await click('运行已核对的计划')
+   await click('确认执行')
+   await studio.getByText('succeeded',{exact:true}).first().waitFor({timeout:30000})
+   await page.screenshot({path:path.join(artifactDir,'studio-flow.png')})
+   await click('预览')
+   const listen=await e2ePort('IT_STUDIO_LISTEN_PORT')
+   const service=(await import('node:http')).createServer((req,res)=>res.end('PREVIEW_FIXTURE'))
+   await new Promise(resolve=>service.listen(0,'127.0.0.1',resolve))
+   try{
+     await studio.getByLabel('本机端口').fill(String(listen))
+     await studio.getByLabel('远端端口').fill(String(service.address().port))
+     await click('建立预览')
+     await click('确认执行')
+     await studio.frameLocator('iframe').getByText('PREVIEW_FIXTURE').waitFor()
+     await click('关闭预览')
+     await click('确认执行')
+     await studio.locator('iframe').waitFor({state:'detached'})
+   }finally{service.close()}
+   console.log('PASS: remote file refresh, net diff, undo, workflow, real SSH service preview')
+   await click('并行开发')
+   await studio.getByText('批量启动 Agent',{exact:true}).click()
+   await studio.getByLabel('并行任务').fill('alpha | STUDIO_BRANCH_alpha\nbeta | STUDIO_BRANCH_beta')
+   await click('启动并行任务')
+   await click('确认执行')
+   const children=studio.locator('[data-rw-checkout-session]')
+   await children.nth(1).waitFor()
+   const tasks=await children.evaluateAll(rows=>rows.map(row=>({name:row.dataset.rwCheckoutName,sessionId:row.dataset.rwCheckoutSession})))
+   const state=path.join(home,'.dsh-remote-studio')
+   for(const job of tasks){
+     const tree=fs.readdirSync(state).map(dir=>path.join(state,dir,'worktrees',job.name)).find(dir=>fs.existsSync(dir))
+     assert.ok(tree)
+     job.path=tree
+   }
+   assert.notEqual(tasks[0].sessionId,tasks[1].sessionId)
+   for(let i=0;i<50&&!tasks.every(job=>fs.existsSync(job.path+'/branch.txt'));i++)await page.waitForTimeout(250)
+   for(const job of tasks)assert.equal(fs.readFileSync(job.path+'/branch.txt','utf8'),job.name)
+   assert.ok(!fs.existsSync(project+'/branch.txt'))
+   await page.screenshot({path:path.join(artifactDir,'studio-agents.png')})
+   console.log('PASS: two real sessions on distinct SSH worktrees edit different files without touching the root')
+
+
+ }
  assert.deepEqual(errors,[])
  fs.rmSync(path.join(artifactDir,'agent-failure.png'),{force:true})
  console.log('Artifacts:',artifactDir)

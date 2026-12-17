@@ -114,6 +114,14 @@ export function createBuildAdapter({ LlmAdapter, ToolCallId }, { project, review
     async *stream(options) {
       if (options.purpose) { yield* reply('远程编译验收', null, ToolCallId, -1); return }
       const ptc = options.tools?.some((tool) => tool.name === 'run_code') && !options.tools.some((tool) => tool.name === 'rw_exec')
+      const branch = process.env.IT_STUDIO==='1' && /STUDIO_BRANCH_(alpha|beta)/.exec(JSON.stringify(options.messages))
+      if (branch) {
+        const done = options.messages.some(m => m.role === 'tool')
+        yield* reply('Independent checkout ' + branch[1], done ? null : {
+          name: 'rw_exec', args: { command: 'printf ' + branch[1] + ' > branch.txt' },
+        }, ToolCallId, 1, ptc)
+        return
+      }
       const toolResults = options.messages.filter((m) => m.role === 'tool')
       const last = toolResults.at(-1)
       if (last) this.results.push(last)

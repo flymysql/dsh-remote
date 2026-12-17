@@ -18,7 +18,8 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[1.6.12 release notes](https://github.com/flymysql/dsh-remote/blob/main/CHANGELOG.md) · Adds DSH 0.3.0-rc.3 support, manual SSH connection checks in settings, and a remote file change summary at the end of a turn.
+[Remote workspace 2.0](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) · Select **Workspace** in the remote file tree for snapshots, durable tasks, Git operations, parallel agents in separate worktrees, language services, multi-host workflows and service previews. The new panel targets DSH Web 0.3.0-rc.3 and requires Python 3.9+ on a POSIX remote. Existing SSH and SFTP features still work without Python.
+
 
 ## Install
 
@@ -52,7 +53,7 @@ Find files, directories or content recursively without expanding folders or sync
 
 ### Inspect remote Git changes
 
-Switch between working-tree and staged diffs, filter files and jump from a changed line to source. The panel is read-only; it does not commit or change the index.
+Switch between working-tree and staged diffs, filter files and jump from a changed line to source. The browsing panel stays read-only. Open Workspace to review and confirm staging, commits and pushes.
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-git.png" alt="Remote Git working-tree and staged changes with file list and source diff" width="675"/>
 

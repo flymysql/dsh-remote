@@ -1,0 +1,89 @@
+# dsh-remote 2.0 远程工作台
+
+## 从这里开始
+
+在 DSH Web 打开已绑定 SSH 工作目录的会话。点击远程文件树的「工作台」，或打开 Git 改动页中的「远程工作台」。在文件页点击「代码智能」会带入当前路径与光标位置。
+
+本版在 DSH 0.3.0-rc.3 上验收。新面板通过已有的 SSH 连接在 POSIX 远端调用 `python3 -I -`，要求 Python 3.9 及以上。没有常驻安装程序。浏览器和宿主之间复用 DSH 的连接授权。没有项目绑定、处于只读模式、已改用官方 SSH 时，工作台不执行远端命令。设置页不会因为工作台而自动登录。原有文件浏览、编辑和终端仍可独立使用。
+
+安装本地候选包时，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
+
+```sh
+dsh plugin --profile web add /path/to/dsh-remote-2.0.0.tgz
+dsh web
+```
+
+## 保护和审查修改
+
+- **快照**　首次使用建议手动记录一次基线，修改后再记录一次。选择两个时间点查看工作区净变化。可下载所选文本补丁、撤销单个变化块或恢复所选文件。基线在左，从较晚状态恢复到基线。撤销只改工作区，Git 暂存区不变。
+- **自动记录**　在当前会话打开「按轮自动快照」。本轮第一个受支持的远程写操作或 `rw_exec` 之前记录一次，结束时再记录一次。宿主重启、会话释放后需要重新开启。后台任务、外部进程和其他人的编辑也可能出现在对比中。记录失败会在历史中提示，不中断 Agent。
+- **范围**　使用 Git 列出跟踪文件和未被忽略的新文件。每次最多 30000 条路径、128 MiB 内容，每个普通文件最多 1 MiB。跳过符号链接和不支持的文件。内容较大或二进制时不生成文本补丁。每个会话保留最近 24 份，按内容哈希去重。快照包含真实源码，启用前请确认远端存储范围合适。
+- **冲突**　恢复前逐个验证当前内容和模式，写入前再次校验。后续编辑会阻止覆盖。多文件恢复不具备跨进程事务保证。目录已删除时先手动重建。修改块部分恢复后，需要新快照再比较。
+- **自动刷新**　文件树可对根目录及展开目录开启定时刷新，最多 12 个目录。文本编辑器的刷新图标可以跟踪远端版本。打开草稿后遇到外部编辑会显示冲突。窗口不可见时暂停轮询。
+
+## 任务、流水线和容器
+
+1. 在「任务」中输入命令及超时，核对目标与命令后确认。进程在远端独立运行。关闭 SSH 后可回到同一会话查看输出、退出码和编译诊断。输入工作区相对路径可下载构建产物。
+2. 任务默认超时 24 小时，最长 7 天，保留前 8 MiB 的合并输出。停止时请求远端监督进程终止任务进程组。宿主机重启、远端进程回收策略或磁盘故障可能中断任务。心跳丢失后状态为 unknown，需要核实远端，不会自动重提交。
+3. 可在「任务」中列出运行中的 Docker 容器，指定容器和容器内目录执行命令。需要会话完全访问权限和远端 Docker 权限。工作区需要预先挂载。停止 Docker 客户端不能保证容器内子进程退出。
+4. 在「流水线」逐行配置步骤，或展开高级配置编辑 JSON。可从其他会话的流水线页复制目标 sessionId。依赖只允许指向前面已定义的步骤，可用逗号分隔。省略 sessionId 使用当前会话。确认后按已审查的目标执行。每步单独检查绑定，前置步骤失败时跳过依赖它的步骤。各主机需要自行准备相同代码或明确的产物传输步骤。
+5. 每个计划最多 16 步。间隔 0 表示只执行一次。重复任务间隔最短 5 分钟，从上次完成后计时。定时调度依赖 DSH 宿主运行和对应会话可用。关闭浏览器不影响调度。重启宿主后重新读取记录，通过相同任务 ID 跟踪远端执行。停止计划会取消定时并尝试终止还在运行的步骤。计划正文会写入宿主磁盘，请勿在命令中放入密钥。
+
+```json
+[
+  {"name":"build","command":"make -j4"},
+  {"name":"test","command":"make test","dependsOn":["build"]},
+  {"name":"lint","command":"make lint"}
+]
+```
+
+「预览」通过当前 SSH 连接，将远端回环服务映射到 DSH 宿主的回环地址。两侧端口范围 1024–65535。需要在 DSH 宿主上使用浏览器。服务禁止 iframe 时可另开标签。用完点击「关闭预览」。
+
+## Git 和并行开发
+
+Git 浏览页保持只读。进入工作台后，使用会话的仓库根目录。选中文件可按块暂存、查看历史和归属。先审查暂存区再提交。暂存内容变更后需要重新审查。支持分支、储藏、提交比较、拣选、回退、冲突三方内容查看和手动编辑。推送到 origin 的同名分支。创建草稿 PR 或 MR 依赖远端已授权的 gh 或 glab，目标分支由用户填写。外部操作和本地 Git 写操作均需要用户确认。
+
+「并行开发」需要完全访问权限，因为工作树位于原仓库目录之外。每个任务使用独立分支和 DSH 会话。展开「批量启动 Agent」，每行填写工作树名、竖线、任务。每批最多六个。工作树从当前 HEAD 创建，不包含主目录尚未提交的修改。每个新会话按宿主规则取得自己的权限，父会话使用的模型会被选中。
+
+```text
+parser | 修复解析器处理空输入的行为，运行单元测试
+fixtures | 为边界条件补上回归样例
+```
+
+查看工作树状态及提交，先在对应会话中检查并提交结果。回到主会话比较或合并分支。清理前先停掉任务，系统会检查工作目录、忽略文件及合并状态。不会强制删除有未提交内容的工作树。
+
+## 代码智能与调试
+
+查询以远端已保存版本为准。行、列从 1 开始。每次查询单独启动语言服务器，结果取决于服务器、依赖和索引状态。大型项目首次查询可能超时。C/C++ 项目建议准备 compile_commands.json。
+
+| 语言 | 远端程序 |
+|---|---|
+| C、C++ | clangd |
+| Python | pyright-langserver |
+| Go | gopls |
+| Rust | rust-analyzer |
+| TypeScript、JavaScript | TypeScript 7 的 tsc --lsp，或 typescript-language-server 与兼容的 tsserver |
+
+支持定义、引用、符号、悬浮信息、签名、补全候选和诊断。重命名先预览受影响的文件，再做版本校验。仅支持工作区内的文本编辑。断点运行需要带调试符号的可执行文件及 LLDB 或 GDB。每次启动独立进程，在断点后执行指定次数的单步并返回栈、参数和局部变量。
+
+## 数据和回退
+
+- 远端数据位于 `~/.dsh-remote-studio/<hash>/`。其中有快照、内容对象、任务日志和独立工作树。不要直接删除包含 Git 工作树的目录。先通过面板移除已合并的工作树，停止任务并清理记录。
+- 宿主流水线保存在 `$DSH_HOME/studio-flows/`。回退前停止定时计划，按需保留日志。回退不会自动删除远端数据或停止已分离的进程。
+- Agent 可用 `rw_studio` 查看任务和日志、等待任务、查看快照差异、工作树或调用语言查询。它不能提交新的工作台任务、创建 PR 或撤销文件。
+- 仅在信任的项目中运行构建、Git、语言服务器和调试器。远端程序使用已登录账户的权限。工作台没有额外的远程操作系统隔离层。
+
+```sh
+dsh plugin --profile web add --save-exact dsh-remote@1.6.12
+```
+
+## English
+
+Open **Workspace** in the remote tree or Git panel. The new tools target DSH Web 0.3.0-rc.3 on POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
+
+- **Snapshots** compare Git-tracked and unignored files. Capture manually or opt into capture around agent edits for this session. Restore selected files or a hunk after reviewing other writers’ changes. Maximum 24 snapshots, 1 MiB per file and 128 MiB per capture. Restore checks the current revision and leaves the Git index alone.
+- **Tasks** run detached on the remote and retain the first 8 MiB of logs. Choose an existing Docker container and its working directory to run a container task. Stopping the Docker client may leave container processes running.
+- **Git** supports staging, committing, branches, stash, conflicts, pushes and draft PRs or MRs through configured gh or glab clients. **Agents** creates up to six independent worktrees and sessions per batch. Commit before merging, stop running tasks and remove only clean, merged worktrees.
+- **Language** queries saved files through clangd, Pyright, gopls, rust-analyzer or TypeScript. Breakpoint runs launch a fresh program with LLDB or GDB.
+- **Workflows** use the current session or another session ID per step. Review targets and commands. Schedule intervals start at five minutes. The DSH host and referenced sessions must be available. Arrange code and artifact transport explicitly. **Preview** opens a loopback-only SSH tunnel for a browser on the DSH host.
+- Plans under `$DSH_HOME/studio-flows/` contain commands. Keep secrets out. Remote data lives under `~/.dsh-remote-studio/`. Stop schedules and jobs before rolling back. Do not delete active worktrees.

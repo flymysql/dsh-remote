@@ -24,6 +24,11 @@ export function apply(ctx){
    await ctx.sessionController.create({sessionId:'remote-build-e2e',cwd:mirror,...(process.env.IT_AGENT_PTC==='1'?{agentPreset:'ptc'}:{})})
    await ctx.sessionController.selectModel({sessionId:'remote-build-e2e',provider:live?'release-deepseek':'scripted-build-test',model:live?(process.env.IT_AGENT_MODEL||'deepseek-chat'):'deterministic'})
    agent=ctx.agents.get('remote-build-e2e')
+   // Disposable loopback only. Exercise the worktree capability in a separate test
+   // profile with the same explicit preset an operator must select for sibling trees.
+   if(!live && process.env.IT_STUDIO==='1' && process.env.DSH_E2E_PROJECT===path.join(process.env.DSH_HOME,'project')){
+     ctx.get('permissionPresets').set(agent.session,'danger-full-access')
+   }
    await ctx.sessionController.prompt({sessionId:agent.id,requestId:'build-test-prompt',mode:'queue',content:[{type:'text',text:'检查远程工作区的 src/main.c。先使用 GCC 实际编译并检查错误，以最小修改修复语法错误，然后编译为 dist/app 并执行，汇报实际退出码和输出。使用 rw_* 操作远程工作区，不使用本地镜像，不安装依赖，不修改其他项目路径。'}]},new AbortController().signal)
    res.setHeader('Content-Type','application/json');res.end(JSON.stringify({sessionId:agent.id}))
   }catch(e){res.statusCode=500;res.end(JSON.stringify({error:e.message}))}
