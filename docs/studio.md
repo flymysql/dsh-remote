@@ -2,9 +2,17 @@
 
 ## 从这里开始
 
-在 DSH Web 打开已绑定 SSH 工作目录的会话。点击远程文件树的「工作台」，或打开 Git 改动页中的「远程工作台」。在文件页点击「代码智能」会带入当前路径与光标位置。
+在 DSH Web 打开已绑定 SSH 工作目录的会话。对话末尾会自动汇总已记录的编辑和命令。点击「查看过程」回看该轮，或从文件树、文件页和 Git 改动页打开「AI 工作记录」跟随最新一轮。
 
-本版在 DSH 0.3.0-rc.3 上验收。新面板通过已有的 SSH 连接在 POSIX 远端调用 `python3 -I -`，要求 Python 3.9 及以上。没有常驻安装程序。浏览器和宿主之间复用 DSH 的连接授权。没有项目绑定、处于只读模式、已改用官方 SSH 时，工作台不执行远端命令。设置页不会因为工作台而自动登录。原有文件浏览、编辑和终端仍可独立使用。
+时间线展示远程工具调用的结果、耗时和编译诊断，耗时条以本轮最长的一项为基准。展开文件查看修改，展开事件查看已记录的输出。命令成功数按调用次数统计。同一主机和工作目录中，相同命令失败后又成功时会标记「重试成功」。这不能证明全部测试都已通过。
+
+页面仅读取当前会话已加载的记录，不会重新执行命令、查询远端或启动语言服务器。文件统计只包含已记录的成功编辑，多次编辑按次累计。Shell 写入和历史记录中缺失的内容可能没有显示。
+
+## 手动工具
+
+在「AI 工作记录」右上角进入「手动工具」。从文件页进入时会带入当前路径和光标位置。
+
+本版在 DSH 0.3.0-rc.3 上验收。手动工具通过已有的 SSH 连接在 POSIX 远端调用 `python3 -I -`，要求 Python 3.9 及以上。没有常驻安装程序。浏览器和宿主之间复用 DSH 的连接授权。没有项目绑定、处于只读模式、已改用官方 SSH 时，工作台不执行远端命令。设置页不会因为工作台而自动登录。原有文件浏览、编辑和终端仍可独立使用。
 
 安装本地候选包时，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
@@ -79,7 +87,7 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-Open **Workspace** in the remote tree or Git panel. The new tools target DSH Web 0.3.0-rc.3 on POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
+Open **AI activity** from the remote file tree, file view or Git panel. The view follows the latest turn or replays a selected turn from loaded chat data without remote calls. Command totals count attempts, including failed retries. File totals cover recorded edits only. **Manual tools** target DSH Web 0.3.0-rc.3 on POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
 
 - **Snapshots** compare Git-tracked and unignored files. Capture manually or opt into capture around agent edits for this session. Restore selected files or a hunk after reviewing other writers’ changes. Maximum 24 snapshots, 1 MiB per file and 128 MiB per capture. Restore checks the current revision and leaves the Git index alone.
 - **Tasks** run detached on the remote and retain the first 8 MiB of logs. Choose an existing Docker container and its working directory to run a container task. Stopping the Docker client may leave container processes running.

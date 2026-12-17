@@ -18,7 +18,7 @@ Use the normal layout or choose the optional **three-column IDE layout** to view
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-ide.png" alt="DSH remote IDE with file tree, native code editor and agent conversation" width="1200"/>
 
-[Remote workspace 2.0](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) · Select **Workspace** in the remote file tree for snapshots, durable tasks, Git operations, parallel agents in separate worktrees, language services, multi-host workflows and service previews. The new panel targets DSH Web 0.3.0-rc.3 and requires Python 3.9+ on a POSIX remote. Existing SSH and SFTP features still work without Python.
+[Remote workspace 2.0](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) · Open **AI activity** from the remote file tree, file view or Git panel to see changes, commands and timings from DSH Web 0.3.0-rc.3. Snapshots, durable tasks and parallel worktrees are under **Manual tools** and require Python 3.9+ on a POSIX remote.
 
 
 ## Install
