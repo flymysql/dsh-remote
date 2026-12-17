@@ -42,19 +42,19 @@ These screenshots follow a real DSH Web session. DSH connected to a temporary Li
 
 | Overview | Code impact |
 | --- | --- |
-| Check the three completed steps, test totals and retry count.<br><br>[![Overview](docs/shots/activity-overview.png)](docs/shots/activity-overview.png) | Expand the diff to see the missing semicolon in `route_request`.<br><br>[![Code impact](docs/shots/activity-impact.png)](docs/shots/activity-impact.png) |
+| Check the three completed steps, test totals and retry count.<br><br>[![Overview](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-overview.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-overview.png) | Expand the diff to see the missing semicolon in `route_request`.<br><br>[![Code impact](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-impact.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-impact.png) |
 
 | Build and tests | Performance |
 | --- | --- |
-| Compare the initial GCC errors with the six passing tests on retry.<br><br>[![Build and tests](docs/shots/activity-checks.png)](docs/shots/activity-checks.png) | Run 7 of 8 had the lowest throughput and the highest batch P99 at 80.71 μs.<br><br>[![Performance](docs/shots/activity-metrics.png)](docs/shots/activity-metrics.png) |
+| Compare the initial GCC errors with the six passing tests on retry.<br><br>[![Build and tests](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-checks.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-checks.png) | Run 7 of 8 had the lowest throughput and the highest batch P99 at 80.71 μs.<br><br>[![Performance](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-metrics.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-metrics.png) |
 
 | Resources | Agents |
 | --- | --- |
-| Inspect remote CPU, memory, disk usage and network traffic.<br><br>[![Resources](docs/shots/activity-resources.png)](docs/shots/activity-resources.png) | Two agents review test coverage and the P99 calculation in separate worktrees.<br><br>[![Agents](docs/shots/activity-team.png)](docs/shots/activity-team.png) |
+| Inspect remote CPU, memory, disk usage and network traffic.<br><br>[![Resources](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-resources.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-resources.png) | Two agents review test coverage and the P99 calculation in separate worktrees.<br><br>[![Agents](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-team.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-team.png) |
 
 | Artifacts | Architecture |
 | --- | --- |
-| The downloaded CSV and Markdown report matched the remote files byte for byte.<br><br>[![Artifacts](docs/shots/activity-artifacts.png)](docs/shots/activity-artifacts.png) | Follow the inferred calls from `route_request` to `strcmp` and `strncmp`.<br><br>[![Architecture](docs/shots/activity-graph.png)](docs/shots/activity-graph.png) |
+| The downloaded CSV and Markdown report matched the remote files byte for byte.<br><br>[![Artifacts](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-artifacts.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-artifacts.png) | Follow the inferred calls from `route_request` to `strcmp` and `strncmp`.<br><br>[![Architecture](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-graph.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-graph.png) |
 
 Each run timed 500 batches of 256 C function calls from Python. P99 measures a whole batch, including Python overhead. Host charts sample over SSH only while visible. This host returned no NVIDIA GPU metrics. The call graph here was inferred from the edit, without a full static analysis.
 

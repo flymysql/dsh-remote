@@ -42,19 +42,19 @@ dsh plugin --profile web add dsh-remote
 
 | 概览 | 代码影响 |
 | --- | --- |
-| 三步计划已完成，先看测试结果和重试记录。<br><br>[![概览](docs/shots/activity-overview.png)](docs/shots/activity-overview.png) | 展开差异，查看 `route_request` 补上的分号。<br><br>[![代码影响](docs/shots/activity-impact.png)](docs/shots/activity-impact.png) |
+| 三步计划已完成，先看测试结果和重试记录。<br><br>[![概览](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-overview.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-overview.png) | 展开差异，查看 `route_request` 补上的分号。<br><br>[![代码影响](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-impact.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-impact.png) |
 
 | 构建测试 | 性能 |
 | --- | --- |
-| 对照 GCC 首次报错和修复后通过的 6 个用例。<br><br>[![构建测试](docs/shots/activity-checks.png)](docs/shots/activity-checks.png) | 第 7 轮吞吐量最低，批次 P99 也最高，达到 80.71 μs。<br><br>[![性能](docs/shots/activity-metrics.png)](docs/shots/activity-metrics.png) |
+| 对照 GCC 首次报错和修复后通过的 6 个用例。<br><br>[![构建测试](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-checks.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-checks.png) | 第 7 轮吞吐量最低，批次 P99 也最高，达到 80.71 μs。<br><br>[![性能](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-metrics.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-metrics.png) |
 
 | 资源 | 多 Agent |
 | --- | --- |
-| 查看远端主机的 CPU、内存、磁盘和网络收发。<br><br>[![资源](docs/shots/activity-resources.png)](docs/shots/activity-resources.png) | 两个 Agent 在独立工作树里分别复核路由边界和 P99 算法。<br><br>[![多 Agent](docs/shots/activity-team.png)](docs/shots/activity-team.png) |
+| 查看远端主机的 CPU、内存、磁盘和网络收发。<br><br>[![资源](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-resources.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-resources.png) | 两个 Agent 在独立工作树里分别复核路由边界和 P99 算法。<br><br>[![多 Agent](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-team.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-team.png) |
 
 | 交付物 | 架构 |
 | --- | --- |
-| 下载的 CSV 和 Markdown 报告均与远端原件逐字节一致。<br><br>[![交付物](docs/shots/activity-artifacts.png)](docs/shots/activity-artifacts.png) | 从改动推断 `route_request` 对 `strcmp` 和 `strncmp` 的调用。<br><br>[![架构](docs/shots/activity-graph.png)](docs/shots/activity-graph.png) |
+| 下载的 CSV 和 Markdown 报告均与远端原件逐字节一致。<br><br>[![交付物](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-artifacts.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-artifacts.png) | 从改动推断 `route_request` 对 `strcmp` 和 `strncmp` 的调用。<br><br>[![架构](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-graph.png)](https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/activity-graph.png) |
 
 每轮计时 500 批，每批由 Python 调用 C 函数 256 次。P99 是整批耗时，包含 Python 调用开销。资源页只在可见时通过 SSH 采样，本次主机未返回 NVIDIA GPU 指标。本例中的调用关系来自编辑片段，未经全仓静态分析。
 

@@ -34,11 +34,11 @@ test('activity screenshots and zoom links resolve on npm without changing the so
     prepareNpmReadme(directory)
     const staged=JSON.parse(readFileSync(path.join(directory,'package.json'))).readme
     const english=readFileSync(new URL('../README.en.md',import.meta.url),'utf8')
+    assert.equal(staged,readme)
     for(const view of ['overview','impact','checks','metrics','resources','team','artifacts','graph']){
       const image='docs/shots/activity-'+view+'.png'
       const url='https://raw.githubusercontent.com/flymysql/dsh-remote/main/'+image
-      for(const source of [readme,english])assert.ok(source.includes(']('+image+')]('+image+')'),image)
-      assert.ok(staged.includes(']('+url+')]('+url+')'),image)
+      for(const source of [staged,english])assert.ok(source.includes(']('+url+')]('+url+')'),image)
     }
     assert.equal(readFileSync(path.join(directory,'README.md'),'utf8'),readme)
   }finally{rmSync(directory,{recursive:true,force:true})}
