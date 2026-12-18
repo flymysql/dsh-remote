@@ -111,7 +111,7 @@ export async function createHost({ machines = [], currentId = null, config = {},
           },
         }
       }
-      if (name === 'logger') return { info() {}, warn() {}, error() {}, debug() {} }
+      if (name === 'logger') return { info() {}, warn() {}, error() {}, debug() {}, ...services.logger }
       if (provided.has(name)) return provided.get(name)
       return services[name]
     },
