@@ -141,6 +141,18 @@ test('the DSH compatibility section is present in both', () => {
   assert.match(referenceEn, /0\.8\.29/)
 })
 
+test('Web install commands request the current major so pnpm cannot fall back to 1.x (#453)', () => {
+  const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+  const command = `dsh plugin --profile web add dsh-remote@${version.split('.')[0]}`
+  for (const [file, doc] of Object.entries({ zh, en, referenceZh, referenceEn })) {
+    const examples = doc.match(/\bdsh plugin --profile web add dsh-remote.*$/gm)
+    assert.ok(examples, `${file} must include a Web install command`)
+    for (const example of examples) assert.equal(example, command, file)
+  }
+  const site = readFileSync(path.join(root, 'docs/index.html'), 'utf8')
+  assert.equal(site.match(/<code id="install-code">([^<]+)<\/code>/)?.[1], command)
+})
+
 test('the READMEs carry no telemetry section', () => {
   // 用户要求从 README 与 npm 介绍里移除遥测说明（npm 页面渲染的就是 README.md）。
   // 这条守卫把"移除"钉住，防止它被重新加回来——历史上一度有两份（英文版还被

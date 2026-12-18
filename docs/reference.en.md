@@ -124,6 +124,8 @@ Automatic mode starts checking immediately when enabled, checks every 30 minutes
 
 ### DSH version compatibility
 
+**DSH 0.3.0-rc.3 rejects 1.6.11 ([#453](https://github.com/flymysql/dsh-remote/issues/453)).** During pnpm’s [default 24-hour waiting period](https://pnpm.io/settings/dependency-resolution#minimumreleaseage), both a bare package name and `@latest` can select an older release. Use `dsh-remote@2` to request the 2.x line or enter `dsh-remote@2.0.0` in the **Package name or address** field under **Add plugin**. To stay on 1.x, specify `dsh-remote@1.6.12`. If your environment strictly enforces the waiting period, retry once the release is old enough. Leave compatibility checks enabled.
+
 The plugin supports the 0.1 and 0.2 versions listed below plus `0.3.0-rc.1`, `0.3.0-rc.2` and `0.3.0-rc.3`. DSH checks compatibility before loading a bundle. When the versions are incompatible, it skips the entire bundle, including the settings panel and `rw_*` tools. The log shows a message like this.
 
 ```
@@ -155,7 +157,7 @@ Verified: host startup, IPC requests, real SSH read-only connect/list/read, and 
 ### Published Web bundle
 
 ```bash
-dsh plugin add dsh-remote
+dsh plugin --profile web add dsh-remote@2
 ```
 
 Since **v0.8.18** it installs and mounts only itself; the Web sidebar ([dsh-better-sidebar](https://www.npmjs.com/package/dsh-better-sidebar)) is optional. DSH Web hosts with the native sidebar already have a remote file explorer/editor; better-sidebar is an optional alternative.
@@ -275,9 +277,9 @@ Installing and driving DSH may live in different shells, so both the `dsh` binar
 
 ```bash
 # install the bundle into a profile (npm is pulled by pnpm; recommended)
-dsh plugin --profile web add dsh-remote
+dsh plugin --profile web add dsh-remote@2
 # same but when `dsh` is not on PATH (e.g. Windows PowerShell inside a repo)
-npx --yes @deepseek-ai/dsh plugin --profile web add dsh-remote
+npx --yes @deepseek-ai/dsh plugin --profile web add dsh-remote@2
 
 # confirm it is installed wire
 dsh plugin --profile web list
