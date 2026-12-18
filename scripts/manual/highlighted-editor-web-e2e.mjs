@@ -74,7 +74,11 @@ try {
       const [wrap,setWrap]=React.useState(false),[path,setPath]=React.useState('editor.js')
       const [jumpLine,setJumpLine]=React.useState(null),[revision,setRevision]=React.useState(0),[match,setMatch]=React.useState(null)
       const editorRef=React.useRef(null)
-      window.__hl={path,setValue,setWrap,setPath,setMatch,editorRef,jump:line=>{setJumpLine(line);setRevision(r=>r+1)}}
+      // A path change schedules a frame for any active diagnostic. Clear the
+      // previous file's jump in the same render so it cannot collapse the
+      // selection between Playwright's select-all and text insertion.
+      const openFile=next=>{setJumpLine(null);setPath(next)}
+      window.__hl={path,setValue,setWrap,openFile,setMatch,editorRef,jump:line=>{setJumpLine(line);setRevision(r=>r+1)}}
       return React.createElement(React.Fragment,{},
         React.createElement('header',{style:{padding:10}},'真实宿主 Shiki 可编辑代码 / 中文 / native undo ',React.createElement('button',{id:'wrap-toggle',onClick:()=>setWrap(w=>!w)},'自动换行')),
         React.createElement(Component,{value,path,wrap,editorRef,jumpLine,jumpRevision:revision,matchingLines:match?[match]:[],currentMatchLine:match,'aria-label':'远程代码编辑器',onChange:e=>setValue(e.target.value),onKeyDown:e=>{window.__keyReceived=e.key;if(e.key==='s'&&(e.ctrlKey||e.metaKey))e.preventDefault()}}))
@@ -147,9 +151,11 @@ try {
   const offset=await editor.evaluate(node=>node.selectionStart)
   await editor.pressSequentially('Z')
   assert.equal(await editor.evaluate(node=>node.selectionStart),offset+1,'typing after a diagnostic jump must not pull the caret back')
-  await page.evaluate(()=>window.__hl.setPath('main.c'))
+  await page.evaluate(()=>window.__hl.openFile('main.c'))
   await page.waitForFunction(()=>window.__hl.path==='main.c')
-  await editor.fill('#include <stdio.h>\nint main(void) {\n  puts("大肥鱼");\n  return 0;\n}\n')
+  const cSource='#include <stdio.h>\nint main(void) {\n  puts("大肥鱼");\n  return 0;\n}\n'
+  await editor.fill(cSource)
+  assert.equal(await editor.inputValue(),cSource)
   await page.waitForFunction(()=>new Set([...document.querySelectorAll('[data-rw-editor-token]')].map(n=>getComputedStyle(n).color)).size>2)
   let lightColors
   for(const colorScheme of ['light','dark']){
@@ -160,9 +166,11 @@ try {
     else assert.notDeepEqual(colors,lightColors,'host theme must change real token colors')
     await page.screenshot({path:path.join(artifacts,'editor-c-'+colorScheme+'.png')})
   }
-  await page.evaluate(()=>window.__hl.setPath('notes.unknown-extension'))
+  await page.evaluate(()=>window.__hl.openFile('notes.unknown-extension'))
   await page.waitForFunction(()=>window.__hl.path==='notes.unknown-extension')
-  await editor.fill('plain text\n第二行\nthird target\nlast line\n')
+  const plainText='plain text\n第二行\nthird target\nlast line\n'
+  await editor.fill(plainText)
+  assert.equal(await editor.inputValue(),plainText)
   // `jump()` maps a line number through the OVERLAY's own line table, which is
   // rebuilt from React state; `fill()` only QUEUES that update. Jumping straight
   // after the fill therefore maps line 3 in the PREVIOUS document (the C sample
@@ -179,9 +187,9 @@ try {
     const line = document.querySelector('[data-rw-editor-line="3"]')
     return rows.length >= 4 && !!line && (line.textContent || '').includes('third target')
   }
-  await page.waitForFunction(thirdLineReady, undefined, { timeout: 30000 })
-  await page.evaluate(()=>window.__hl.jump(3))
   try {
+    await page.waitForFunction(thirdLineReady, undefined, { timeout: 30000 })
+    await page.evaluate(()=>window.__hl.jump(3))
     await page.waitForFunction(()=>window.__hl.editorRef.current.selectionStart===15, undefined, { timeout: 30000 })
   } catch (error) {
     // Leave the ACTUAL overlay state behind when the timing assumption is
