@@ -20,9 +20,13 @@
 
 ## 安装
 
+在 DSH 中打开「插件 → 添加插件」，在「包名或地址」输入 `dsh-remote@2`，安装后点「立即启用」。使用 DSH Web 也可以在本机运行以下命令。
+
 ```bash
-dsh plugin --profile web add dsh-remote
+dsh plugin --profile web add dsh-remote@2
 ```
+
+如果 DSH 0.3.0-rc.3 提示 1.6.11 不兼容，请指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持该宿主版本。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 

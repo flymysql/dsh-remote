@@ -59,7 +59,7 @@ try {
    await page.keyboard.press('Home')
    assert.equal(await page.locator('#tab-agent').getAttribute('aria-selected'),'true')
    await page.locator('#copy-install').click()
-   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'dsh plugin --profile web add dsh-remote')
+   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),await page.locator('#install-code').textContent())
    assert.match(await page.locator('#copy-note').innerText(),lang==='zh'?/已复制/:/copied/)
    await page.reload()
    assert.equal(await page.locator('#lang-'+lang).getAttribute('aria-pressed'),'true','language preference survives reload')

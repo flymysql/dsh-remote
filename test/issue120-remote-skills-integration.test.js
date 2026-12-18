@@ -28,8 +28,13 @@ async function setup(t, backend = 'native') {
   const rec = machine({ id: 'm-test', host: '127.0.0.1', port: server.port, password: 'pw', workspace: '/srv/app', backend })
   const host = await createHost({
     machines: [rec], currentId: rec.id,
-    config: { host: '127.0.0.1', port: server.port, username: 'root', password: 'pw', workspace: '/srv/app', hostKeyMode: 'off', backend },
-    services: { skills: registry },
+    config: {
+      host: '127.0.0.1', port: server.port, username: 'root', password: 'pw', workspace: '/srv/app', hostKeyMode: 'off', backend,
+      // The first snapshot opens both SSH and SFTP. Either can outlast the
+      // harness's 1.5s fail-fast defaults on a busy Windows runner.
+      connectTimeoutMs: 5000, commandTimeoutMs: 5000,
+    },
+    services: { skills: registry, logger: { warn: message => t.diagnostic(String(message)) } },
   })
   const mirror = path.join(host.root, `127.0.0.1-root-${server.port}`, 'app')
   mkdirSync(mirror, { recursive: true })
@@ -53,13 +58,15 @@ test('REAL SshPool + fake sshd discovers remote skills; HTTP write invalidates t
   assert.equal((await registry.get('alpha', { cwd: mirror })).content, 'old remote body')
   assert.equal((await registry.get('beta', { cwd: mirror })).content, 'agents body')
 
+  const beforeWrite = invalidations()
   const response = await host.call('/dsh-remote/write', {
     method: 'POST',
     body: { path: '/srv/app/.dsh/skills/alpha/SKILL.md', content: AFTER },
   })
   assert.equal(response.status, 200, response.raw)
-  assert.ok(invalidations() >= 1, 'the HTTP mutation reached provider control.invalidate')
+  assert.ok(invalidations() > beforeWrite, 'the HTTP mutation reached provider control.invalidate')
   const next = await registry.snapshot({ cwd: mirror })
+  assert.equal(next.complete, true)
   assert.equal(next.skills[0].description, 'After')
   assert.equal((await registry.get('alpha', { cwd: mirror })).content, 'new remote body')
 })
