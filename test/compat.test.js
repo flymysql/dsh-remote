@@ -3,7 +3,7 @@
 // alpha.4 的 evaluatePluginCompatibility() 优先读取 engines.dsh；缺失时才逐
 // 一检查 @deepseek-ai/dsh* peers，并始终使用 includePrerelease:true。普通 npm
 // peer 解析则使用默认 semver 规则，所以范围必须同时通过这两种真实规则。
-// 精确列出已验证的 0.2.3-alpha.4、0.3.0-rc.1、0.3.0-rc.2 和 0.3.0-rc.3，不向尚未验证的后续 alpha/rc/正式版作兼容承诺。
+// 精确列出已验证的预发布版本，不向尚未验证的后续 alpha/rc/正式版作兼容承诺。
 //
 // 跨线开区间用于保留既有 0.1/0.2 用户：0.x caret 会锁住一个 minor 线。
 // Cordis 不参与 DSH gate，但仍参与 npm peer 解析；其 alpha 范围与稳定 caret
@@ -17,6 +17,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(here, '..', 'package.json'), 'utf8'))
+const verifiedPrereleases = ['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4']
+const unverifiedVersions = ['0.2.3-alpha.5', '0.3.0-rc.5', '0.3.0']
 
 // semver 只作为 devDependency 存在；装不到就跳过（不让 CI 因缺依赖而红）。
 let semver
@@ -62,7 +64,7 @@ test('the declared ranges admit every DSH line we claim to support', () => {
   // 下界按**声明本身**的最小值取，而不是拿一个统一数字去套所有 peer：
   // client 侧的三个 peer 历史下界是 0.1.2-rc.1（不是 0.1.0-rc.6），
   // 用同一个下界断言会把这条本来就正确的差异误判为失败。
-  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3']
+  const lines = ['0.1.2-rc.1', '0.1.5-rc.2', '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', ...verifiedPrereleases]
   const broken = []
   for (const rt of lines) {
     for (const [name, range] of dshPeers()) {
@@ -90,8 +92,7 @@ test('each peer lower bound still admits the exact version it originally targete
 
 test('the ranges stop before the next unknown line', () => {
   if (!semver) return
-  // 0.3.0 正式版仍是未知 API 断点，不该盲目承诺；当前仅精确容纳已验证的
-  // 0.3.0-rc.1、0.3.0-rc.2 和 0.3.0-rc.3。用 0.3.0 正式版验证上界有效。
+  // 对单个 rc 的支持不应放行尚未验证的 0.3.0 正式版。
   const beyond = []
   for (const [name, range] of dshPeers()) {
     if (semver.satisfies('0.3.0', range, { includePrerelease: true })) {
@@ -106,10 +107,10 @@ test('npm and the DSH loader admit only the verified prereleases above the legac
   for (const [name, range] of dshPeers()) {
     for (const includePrerelease of [false, true]) {
       const source = includePrerelease ? 'DSH' : 'npm'
-      for (const version of ['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3']) {
+      for (const version of verifiedPrereleases) {
         assert.ok(semver.satisfies(version, range, { includePrerelease }), `${name} blocks ${version} on ${source}`)
       }
-      for (const version of ['0.2.3-alpha.5', '0.3.0-rc.4', '0.3.0']) {
+      for (const version of unverifiedVersions) {
         assert.equal(semver.satisfies(version, range, { includePrerelease }), false, `${name} admits ${version} on ${source}`)
       }
     }
@@ -128,7 +129,7 @@ test('cordis admits both existing hosts and the alpha.4 host under npm rules', (
   assert.ok(semver.satisfies('4.1.0', range))
   assert.ok(semver.satisfies('4.2.0-alpha.3', range))
   assert.ok(semver.satisfies('4.2.0', range)) // 0.3.0-rc.1 hosts run cordis 4.2.0
-  assert.ok(semver.satisfies('4.2.1', range)) // 0.3.0-rc.3 hosts run cordis 4.2.1
+  assert.ok(semver.satisfies('4.2.1', range)) // 0.3.0-rc.3 and rc.4 hosts run cordis 4.2.1
 })
 
 test('lockfile root manifest has the same compatibility declarations', () => {
@@ -146,8 +147,10 @@ test('the real DSH app-boot gate accepts this manifest', { skip: !process.env.IT
   // made incompatible for this focused probe of the real host implementation.
   const engineOnly = { ...pkg, peerDependencies: { '@deepseek-ai/dsh-tools': '0.1.0' } }
   assert.equal(boot.evaluatePluginCompatibility(engineOnly), undefined)
-  assert.equal(boot.evaluatePluginCompatibility(pkg, {}, '0.3.0-rc.2'), undefined)
-  assert.equal(boot.evaluatePluginCompatibility(pkg, {}, '0.3.0-rc.3'), undefined)
-  assert.ok(boot.evaluatePluginCompatibility(pkg, {}, '0.3.0-rc.4'), 'reject unverified release candidates')
-  assert.ok(boot.evaluatePluginCompatibility(pkg, {}, '0.2.3-alpha.5'), 'the real loader must reject an unverified later alpha')
+  for (const version of verifiedPrereleases) {
+    assert.equal(boot.evaluatePluginCompatibility(pkg, {}, version), undefined, `loader blocks ${version}`)
+  }
+  for (const version of unverifiedVersions) {
+    assert.ok(boot.evaluatePluginCompatibility(pkg, {}, version), `loader admits ${version}`)
+  }
 })
