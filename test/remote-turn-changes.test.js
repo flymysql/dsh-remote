@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import { mountClient } from './harness/render.js'
 import { fileChange } from '../lib/file-changes.js'
 
-function fixture(t, calls) {
+function fixture(t, calls, { list, fetch } = {}) {
   const opened = []
   const chat = {
     locations: { getTurn: turn => turn === 7 ? calls.map((_, i) => i) : [] },
     nodes: { get: i => ({ kind: 'tool-call', data: { root: calls[i] } }) },
   }
-  const ui = mountClient({ services: {
-    sessions: { binding: id => id === 'session-a' ? id : undefined },
+  const ui = mountClient({ fetch, services: {
+    sessions: { list, binding: id => id === 'session-a' ? id : undefined },
     uiConversation: { binding: () => ({ target: () => ({ getSnapshot: () => chat }) }) },
     sidebarRight: { openResourceIn: (...args) => opened.push(args) },
   } })
@@ -44,6 +44,30 @@ test('turn summary groups native and nested edits by path and opens the remote r
   files[0].el.props.onClick()
   assert.deepEqual(opened, [['session-a', 'dsh-resource://dsh-remote/session-a/%2Fsrc%2Fa.js']])
   assert.equal(ui.components(tree).filter(c => c.type.name === 'AppliedChangeView').length, 3)
+})
+
+test('a turn file stays remote when the session cwd uses the macOS real path of a mirror', async t => {
+  const reads = []
+  const { ui, render, opened } = fixture(t, [result('/src/a.js')], {
+    list: { getSnapshot: () => ({ byId: { 'session-a': { cwd: '/private/var/tmp/mirror' } } }) },
+    fetch: async (url, opts) => {
+      if (url === '/dsh-remote/read') reads.push(JSON.parse(opts.body))
+      const data = url === '/dsh-remote/bindings'
+        ? { mirrors: [{ dir: '/var/tmp/mirror', remotePath: '/src' }] }
+        : { ok: true, content: 'remote content' }
+      return { ok: true, status: 200, json: async () => data }
+    },
+  })
+  await ui.tick()
+  ui.buttons(render()).find(b => b.el.props['data-rw-turn-file']).el.props.onClick()
+  const [[sessionId, address]] = opened
+  await ui.settleComponent(ui.body('dsh-remote/file'), {
+    sessionId, useTabInfo: () => ({ tab: { visible: true, navigation: { address } } }),
+  })
+  assert.equal(reads.length, 1)
+  assert.equal(reads[0].sessionId, 'session-a')
+  assert.equal(reads[0].path, '/src/a.js')
+  assert.equal(reads[0].workspace, undefined)
 })
 
 test('turn summary reports unavailable totals and never infers edits from plain text', t => {
