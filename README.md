@@ -26,7 +26,7 @@
 dsh plugin --profile web add dsh-remote@2
 ```
 
-如果 DSH 0.3.0-rc.3 提示 1.6.11 不兼容，请指定 `dsh-remote@2.0.0`。需要保留 1.x 时可用 `dsh-remote@1.6.12`。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
+如果 DSH 0.3.0-rc.3 提示 1.6.11 不兼容，请指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持该宿主版本。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 

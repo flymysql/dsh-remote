@@ -124,7 +124,7 @@ DSH 0.2.0-rc.2 的 PTC 子调用不保存展示元数据，编辑卡仅显示请
 
 ### DSH 版本兼容性
 
-**DSH 0.3.0-rc.3 提示 1.6.11 不兼容（[#453](https://github.com/flymysql/dsh-remote/issues/453)）**。pnpm 默认有 [24 小时的发布等待期](https://pnpm.io/settings/dependency-resolution#minimumreleaseage)。在此期间，只填包名或加 `@latest` 都可能选到旧版。用 `dsh-remote@2` 将范围限定在 2.x，或在「添加插件」的「包名或地址」中指定 `dsh-remote@2.0.0`。如需保留 1.x，请指定 `dsh-remote@1.6.12`。若环境严格执行等待期，请等所选版本满足要求后重试，无需关闭兼容性检查。
+**DSH 0.3.0-rc.3 提示 1.6.11 不兼容（[#453](https://github.com/flymysql/dsh-remote/issues/453)）**。pnpm 默认有 [24 小时的发布等待期](https://pnpm.io/settings/dependency-resolution#minimumreleaseage)。在此期间，只填包名或加 `@latest` 都可能选到旧版。用 `dsh-remote@2` 将范围限定在 2.x，或在「添加插件」的「包名或地址」中指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持 rc.3，但默认开启的插件自动更新可能将其升级到 2.x。若环境严格执行等待期，请等所选版本满足要求后重试，无需关闭兼容性检查。
 
 本插件支持下文列出的 0.1 和 0.2 版本，以及 `0.3.0-rc.1`、`0.3.0-rc.2` 和 `0.3.0-rc.3`。DSH 在加载前检查版本要求。版本不匹配时会跳过整个插件，设置面板和 `rw_*` 工具都不会出现。日志中会出现类似提示。
 

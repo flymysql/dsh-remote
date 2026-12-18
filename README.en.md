@@ -26,7 +26,7 @@ In DSH, open **Plugins → Add plugin**, enter `dsh-remote@2` in **Package name 
 dsh plugin --profile web add dsh-remote@2
 ```
 
-If DSH 0.3.0-rc.3 rejects 1.6.11, specify `dsh-remote@2.0.0`. To stay on 1.x, use `dsh-remote@1.6.12`. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
+If DSH 0.3.0-rc.3 rejects 1.6.11, specify `dsh-remote@2.0.0`. `dsh-remote@1.6.12` also supports this DSH version. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
 
 After installation or an upgrade, restart DSH Web and refresh the page. Check automatic-update status under Settings → Remote workspaces → Preferences.
 
