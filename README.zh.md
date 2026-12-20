@@ -26,15 +26,13 @@ dsh-remote 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harnes
 
 ## 安装
 
-使用 DSH 0.3.0-rc.4 时，请选择 `engines.dsh` 明确包含该版本的插件包。npm 上的 `dsh-remote@2.0.0` 仅支持到 rc.3。
-
 在 DSH 中打开「插件 → 添加插件」，在「包名或地址」输入 `dsh-remote@2`，安装后点「立即启用」。使用 DSH Web 也可以在本机运行以下命令。
 
 ```bash
 dsh plugin --profile web add dsh-remote@2
 ```
 
-如果 DSH 0.3.0-rc.3 提示 1.6.11 不兼容，请指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持该宿主版本。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
+dsh-remote 从 2.0.1 起支持 **DSH 0.3.0-rc.4**。如果插件市场仍选中 2.0.0，请在「添加插件」中输入 `dsh-remote@2.0.1`。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
@@ -118,7 +116,7 @@ dsh plugin --profile web add dsh-remote@2
 
 ## 兼容与边界
 
-- 主要面向 **DSH Web 0.2.x**。已发布的 **dsh-remote 2.0.0** 支持 DSH **0.3.0-rc.1** 至 **rc.3**；**rc.4** 的兼容改动已合入 main，但不在该 npm 包内。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
+- 主要面向 **DSH Web 0.2.x**。**dsh-remote 2.0.1** 支持 DSH **0.3.0-rc.1** 至 **rc.4**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
 - 在精确的 **0.2.3-alpha.4**、**0.3.0-rc.1**、**0.3.0-rc.2**、**0.3.0-rc.3** 和 **0.3.0-rc.4** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机；头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
 - 文件栏直接访问远端；镜像按需同步。草稿在当前页面内存，崩溃或强制退出仍可能丢失。
 - 手动工具可按需调用远端已安装的语言服务器及 LLDB 或 GDB。插件不托管扩展。Agent 使用配置的 SSH 身份执行命令，请只配置可信主机。

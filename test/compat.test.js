@@ -143,6 +143,10 @@ test('the real DSH app-boot gate accepts this manifest', { skip: !process.env.IT
   const boot = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-app-boot')).href)
   assert.equal(boot.getDshRuntimeVersion(), require('@deepseek-ai/dsh/package.json').version)
   assert.equal(boot.evaluatePluginCompatibility(pkg), undefined)
+  // #461: the host checks the installed artifact, which can lag behind main.
+  const installed = require('dsh-remote/package.json')
+  assert.equal(installed.version, pkg.version)
+  assert.equal(boot.evaluatePluginCompatibility(installed), undefined)
   // engines.dsh is authoritative on alpha.4, even if a peer is deliberately
   // made incompatible for this focused probe of the real host implementation.
   const engineOnly = { ...pkg, peerDependencies: { '@deepseek-ai/dsh-tools': '0.1.0' } }
