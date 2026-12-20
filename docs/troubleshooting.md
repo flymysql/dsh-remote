@@ -1,7 +1,7 @@
 # 排查手册（dsh-remote）
 
 > 从 README 搬来的完整版：每一条「已修」背后都有根因故事与设计权衡，读它们能少走很多弯路。
-> 只想快速自救请看 [README 的常见问题速查](../README.md#常见问题--排查)。
+> 只想快速自救请看 [参考文档的常见问题速查](./reference.zh.md#常见问题--排查)。
 
 ## 多台主机都出现“Connection lost before handshake”
 

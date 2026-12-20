@@ -1,7 +1,7 @@
 # Troubleshooting (dsh-remote)
 
 > Moved here from the README: every "fixed" entry carries its root-cause story and
-> the design trade-offs. For one-line answers see the [README FAQ](../README.en.md#faq--troubleshooting).
+> the design trade-offs. For one-line answers see the [reference FAQ](./reference.en.md#faq--troubleshooting).
 
 **`@` lists remote files but the built-in read tool cannot open them** — the harness's own file tools see the **local mirror**, which stays empty until `rw_sync` downloads it. Read remote files with `rw_read_file` or the sidebar remote tab.
 

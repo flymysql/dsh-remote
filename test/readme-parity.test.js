@@ -1,6 +1,6 @@
 // README 双语一致性闸门。
 //
-// 为什么需要它：README.md（中文）与 README.en.md（英文）是**面向不同读者的同一份
+// 为什么需要它：README.zh.md（中文）与 README.md（英文）是**面向不同读者的同一份
 // 承诺**，但它们历史上已经漂移过——英文版缺 `passphrase`/`maxOutputChars`，
 // 两版对 `rw_search` 的实现描述互相矛盾（一个说"SFTP 遍历"，真源是
 // "rg → grep -R → SFTP 回退"），中文版还缺整张配置表的部分行。
@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, '..')
-const zh = readFileSync(path.join(root, 'README.md'), 'utf8')
-const en = readFileSync(path.join(root, 'README.en.md'), 'utf8')
+const zh = readFileSync(path.join(root, 'README.zh.md'), 'utf8')
+const en = readFileSync(path.join(root, 'README.md'), 'utf8')
 const referenceZh = readFileSync(path.join(root, 'docs/reference.zh.md'), 'utf8')
 const referenceEn = readFileSync(path.join(root, 'docs/reference.en.md'), 'utf8')
 
@@ -49,18 +49,17 @@ const tools = (src) => {
   return [...found].sort()
 }
 
-test('both READMEs exist with the expected bilingual pairing', () => {
-  // 语言切换行必须互指，且指向真实存在的文件
-  assert.match(zh, /\[English\]\((?:\.\/|https:\/\/github\.com\/flymysql\/dsh-remote\/blob\/main\/)README\.en\.md\)/, 'Chinese README must link to README.en.md')
-  assert.match(en, /\[中文\]\((?:\.\/|https:\/\/github\.com\/flymysql\/dsh-remote\/blob\/main\/)README\.md\)/, 'English README must link to README.md')
-  // 防止有人把语言切回旧文件名
-  assert.doesNotMatch(zh, /\(\.\/README\.zh\.md\)/)
+test('the English root README and Chinese overview link directly to one another', () => {
+  const href = 'https://github.com/flymysql/dsh-remote/blob/main/'
+  assert.ok(zh.includes('[English](' + href + 'README.md)'))
+  assert.ok(en.includes('[中文](' + href + 'README.zh.md)'))
+  assert.doesNotMatch(zh + en, /\/README\.en\.md\)/)
 })
 
-test('README.zh.md is only a redirect stub', () => {
-  const stub = readFileSync(path.join(root, 'README.zh.md'), 'utf8')
-  assert.ok(stub.length < 1200, 'the zh stub must not grow back into a full README')
-  assert.match(stub, /\.\/README\.md/, 'the stub must point readers at the main README')
+test('README.en.md stays a compatibility landing page for older English links', () => {
+  const stub = readFileSync(path.join(root, 'README.en.md'), 'utf8')
+  assert.ok(stub.length < 1200, 'do not duplicate the canonical English overview')
+  assert.match(stub, /\[repository README\]\(https:\/\/github\.com\/flymysql\/dsh-remote\/blob\/main\/README\.md\)/)
 })
 
 test('section skeletons match in count and order', () => {
@@ -160,7 +159,7 @@ test('the READMEs carry no telemetry section', () => {
   //
   // 注意：这**不是**在否认遥测存在。插件仍会发送匿名心跳，实现与隐私边界在
   // lib/telemetry.js 的顶部注释里（那里才是改动者该读的地方）。
-  for (const [name, src] of [['README.md', zh], ['README.en.md', en]]) {
+  for (const [name, src] of [['README.zh.md', zh], ['README.md', en]]) {
     assert.doesNotMatch(src, /^##\s*数据采集\s*\/\s*遥测\s*$/m, `${name} must not carry a telemetry section`)
     assert.doesNotMatch(src, /^##\s*Data collection\s*\/\s*telemetry\s*$/m, `${name} must not carry a telemetry section`)
     // 也不应留下孤立的字段表/短语文案（删了标题忘了正文的典型残留）
@@ -191,13 +190,13 @@ test('the English overview and reference have no untranslated Chinese prose', ()
     }
   })
   assert.deepEqual(offenders, [],
-    `untranslated Chinese prose in README.en.md (translate it, or add the label to ALLOWED_UI_LABELS if it is a real UI string):\n  ${offenders.join('\n  ')}`)
+    `untranslated Chinese prose in README.md (translate it, or add the label to ALLOWED_UI_LABELS if it is a real UI string):\n  ${offenders.join('\n  ')}`)
 })
 
 
 test('overview and migrated reference links resolve to repository files and headings', () => {
   const slug = text => text.toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, '').replace(/ /g, '-')
-  for (const [file, text] of [['README.md', zh], ['README.en.md', en], ['docs/reference.zh.md', referenceZh], ['docs/reference.en.md', referenceEn]]) {
+  for (const [file, text] of [['README.zh.md', zh], ['README.md', en], ['README.en.md', readFileSync(path.join(root, 'README.en.md'), 'utf8')], ['docs/reference.zh.md', referenceZh], ['docs/reference.en.md', referenceEn]]) {
     for (const match of text.matchAll(/\]\(([^)\s]+)\)/g)) {
       let target = match[1].replace('https://github.com/flymysql/dsh-remote/blob/main/', '/').replace('https://raw.githubusercontent.com/flymysql/dsh-remote/main/', '/')
       if (/^[a-z]+:/i.test(target)) continue
