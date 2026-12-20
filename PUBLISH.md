@@ -20,9 +20,8 @@ documentation of what the pipeline does.
 
 Bump `package.json` and lockfile `version`, synchronize `CLIENT_VERSION` in
 `lib/client.js` (checked by `test/client-lifecycle.test.js`), add a section to `CHANGELOG.md`, keep
-`README.md` (Chinese, the repository front page) and `README.en.md` (English)
-in sync (tool list, config table, Desktop notes). `README.zh.md` is a redirect
-stub kept only for old external links — do not put content in it.
+`README.md` (English, the repository and npm front page) and `README.zh.md`
+(Chinese) in sync. `README.en.md` is a compatibility redirect for existing links; do not duplicate the English overview there.
 
 ## 2. Checks
 
@@ -122,4 +121,4 @@ The package gate rejects platform-specific `.node` build output, application cre
 
 Before stable publication, update the bilingual READMEs, changelog, migration guide, homepage and rendered cover/feature images. README images use absolute raw GitHub URLs so npm renders the same assets. Publish repository content before npm, then verify those public URLs, the npm README/version and the release artifact. Follow [SUPPORT.md](SUPPORT.md) and the contributor guide for community routes; discussion templates only apply after matching categories are enabled on GitHub.
 
-`package.json.readme` is body text, not a filename. npm may also select `README.zh.md` (the compatibility redirect) when multiple localized files exist. The workflow fills the complete canonical `README.md` body in its disposable publish tree before packing; do not hand-maintain a duplicate body in the source manifest. Verify the public registry README after publication.
+`package.json.readme` is body text, not a filename. npm may also select a localized README when multiple files exist. The workflow fills the complete canonical `README.md` body in its disposable publish tree before packing; do not hand-maintain a duplicate body in the source manifest. Verify the public registry README after publication.

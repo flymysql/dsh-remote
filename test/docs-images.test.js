@@ -40,7 +40,7 @@ function detectPillow() {
   return pillowProbe
 }
 
-const SOURCES = ['README.md', 'README.en.md', 'docs/reference.zh.md', 'docs/reference.en.md', 'docs/index.html', 'docs/stats/index.html', 'screenshots.json']
+const SOURCES = ['README.zh.md', 'README.md', 'docs/reference.zh.md', 'docs/reference.en.md', 'docs/index.html', 'docs/stats/index.html', 'screenshots.json']
 
 /** 抽出所有相对图片引用（跳过 http/data URI）。 */
 function imageRefs(file) {
@@ -98,7 +98,7 @@ test('every referenced PNG is a real, reasonable image', () => {
 
 test('both READMEs carry enough images to be the primary explanation', () => {
   // 文字被刻意精简后，图是主要信息来源 —— 少于 3 张说明有人把图删了。
-  for (const f of ['README.md', 'README.en.md']) {
+  for (const f of ['README.zh.md', 'README.md']) {
     const n = imageRefs(f).length
     assert.ok(n >= 3, `${f} only references ${n} image(s); expected at least 3`)
   }
@@ -151,7 +151,7 @@ test('a width= attribute never upscales the bitmap', () => {
   // 而 README 里的 width 属性还是旧值 —— GitHub 会按属性把位图放大，直接糊掉。
   // 判据：写了 width 就必须 <= 图片真实宽度。
   const offenders = []
-  for (const f of ['README.md', 'README.en.md', 'docs/reference.zh.md', 'docs/reference.en.md']) {
+  for (const f of ['README.zh.md', 'README.md', 'docs/reference.zh.md', 'docs/reference.en.md']) {
     const text = readFileSync(path.join(root, f), 'utf8')
     for (const m of text.matchAll(/<img[^>]+src="([^"]+)"[^>]*width="(\d+)"/g)) {
       const [, ref, w] = m

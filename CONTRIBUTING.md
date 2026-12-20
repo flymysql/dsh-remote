@@ -16,7 +16,7 @@ Thanks for taking the time to help. This is a small, focused plugin; the goal is
 
 ## Development
 
-The plugin is sandbox-developed; see the **Development** section of the [README](./README.md) for the local workflow. In short:
+The plugin is sandbox-developed; see the [development workflow](./docs/reference.en.md#development-sandbox-not-product). In short:
 
 ```bash
 npm ci

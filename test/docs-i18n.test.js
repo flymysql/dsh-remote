@@ -88,7 +88,7 @@ test('documented rw_* tool names all exist in the plugin', () => {
   const real = new Set([...indexSrc.matchAll(/name:\s*'(rw_[a-z_]+)'/g)].map((m) => m[1]))
 
   const documented = new Set()
-  for (const p of [...PAGES, 'README.md', 'README.en.md', 'docs/reference.zh.md', 'docs/reference.en.md']) {
+  for (const p of [...PAGES, 'README.zh.md', 'README.md', 'docs/reference.zh.md', 'docs/reference.en.md']) {
     for (const m of read(p).matchAll(/(?:<code>|`)(rw_[a-z_]+)(?:<\/code>|`)/g)) documented.add(m[1])
     // 正文里的 `N 个 rw_* 工具` / `N rw_* tools` 也是要维护的断言，而且比工具
     // 列表更容易漏改（列了工具却没改数字，读者会以为少了工具）。所以把页面里
