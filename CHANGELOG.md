@@ -2,6 +2,15 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### rw_read_file / rw_edit 统一换行符与 BOM 语义（#457）
+
+- `rw_read_file` 现在剥掉 UTF-8 BOM（此前它以不可见字符留在正文里），仍然把 CRLF 显示为 LF，并在尾部新增一行说明文件实际存储的换行风格和是否有 BOM。
+- `rw_edit` 的字面匹配不再区分 CRLF / LF 与 BOM，因此从 `rw_read_file` 复制出来的 `old_string` 对 CRLF 文件同样有效。此前每处都对不上，只得到 `old text not found`——没有 409，也没有任何关于换行的提示。
+- 写回时按文件自身的换行风格补回（混合行尾的文件按命中所在行决定），BOM 原样保留。此前会把 LF 插进 CRLF 文件，留下混合行尾。
+- 匹配失败时直接给出文件存储的换行风格，模型不必再用 `rw_exec` 反过来探测。
+- 换行风格判定抽到 `lib/text-edit.js`，与网页文件预览（`lib/remote-fs.js`）共用同一份实现，避免脚本工具和编辑器对同一个文件给出不同说法。
+
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）
 
