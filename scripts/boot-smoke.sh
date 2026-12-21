@@ -14,14 +14,27 @@
 #   PROFILE=xxx scripts/boot-smoke.sh
 set -euo pipefail
 
-APP="/Users/4FMTWRV/Downloads/dsh-desktop/dist/mac-arm64/DSH Desktop.app/Contents/Resources"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/desktop-harness.sh
+. "$HERE/lib/desktop-harness.sh"
+
 SRC_HOME="${DSH_HOME:-$HOME/Library/Application Support/dsh-desktop/harness}"
 PROFILE="${PROFILE:-web}"
 PORT="${SMOKE_PORT:-53199}"
 
-if [ ! -f "$APP/app/node_modules/@deepseek-ai/dsh/lib/bin.js" ]; then
-  echo "❌ 未找到桌面版 harness 入口: $APP/app/node_modules/@deepseek-ai/dsh/lib/bin.js" >&2
-  exit 1
+# "Not installed here" is a SKIP, not a failure: the smoke test needs a desktop
+# build and most machines — CI included — do not have one. It used to point at
+# one absolute path under the maintainer's Downloads folder, so it failed (or was
+# swallowed by CI's `|| echo skipped`) everywhere else and stopped covering the
+# v0.6.1 "plugin tree fails to load, DSH will not start" class entirely.
+# REQUIRE_SMOKE=1 makes "not installed" a failure, for a job that ought to have one.
+APP="$(find_desktop_harness || true)"
+if [ -z "$APP" ]; then
+  echo "⏭  未找到 DSH Desktop 安装，跳过启动冒烟（用 DSH_APP_RESOURCES 指定安装位置；REQUIRE_SMOKE=1 可视为失败）" >&2
+  if [ "${REQUIRE_SMOKE:-0}" = "1" ]; then
+    exit 1
+  fi
+  exit 0
 fi
 
 TMP="$(mktemp -d)"

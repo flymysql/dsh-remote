@@ -30,7 +30,18 @@
 # --restart 后刷新页面（页面刷新本身只对 client 半；host 半必须重启沙箱）。
 set -euo pipefail
 
-APP="/Users/4FMTWRV/Downloads/dsh-desktop/dist/mac-arm64/DSH Desktop.app/Contents/Resources"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/desktop-harness.sh
+. "$HERE/lib/desktop-harness.sh"
+
+# Same lookup boot-smoke.sh uses: this was a hardcoded absolute path into one
+# machine's download folder, so the dev sandbox could not start anywhere else.
+APP="$(find_desktop_harness || true)"
+if [ -z "$APP" ]; then
+  echo "❌ 未找到 DSH Desktop 安装。用 DSH_APP_RESOURCES=/path/to/DSH Desktop.app/Contents/Resources 指定，或先构建桌面版。" >&2
+  exit 1
+fi
+
 PROD_HOME="${DSH_HOME:-$HOME/Library/Application Support/dsh-desktop/harness}"
 WORKSPACE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$WORKSPACE"

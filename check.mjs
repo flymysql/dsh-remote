@@ -33,9 +33,9 @@ let fail = 0
 // 依据：安装框架 @deepseek-ai/dsh-commands lib/index.js normalizeDefinition()
 const COMMAND_NAME = /^[a-z][a-z0-9_-]*$/u
 const regRe = /commands\.register\(\s*\{[\s\S]*?\bname:\s*'([^']+)'/g
-let m, total = 0
+let m, total = 0, literalCount = 0
 while ((m = regRe.exec(src))) {
-  total++
+  literalCount++
   if (!COMMAND_NAME.test(m[1])) {
     fail++
     console.log(`  ✗ ${file}:${lineOf(src, m.index)}: command name '${m[1]}' must match ${COMMAND_NAME} (no dots/uppercase/spaces)`)
@@ -59,7 +59,33 @@ for (const { file: cf, src: cs } of libSrc) {
     }
   }
 }
-console.log(`  command-name lint: ${total} register(s) checked`)
+// Registration moved into registerCommandDefinitions(ctx, [{ name: '…' }]) when
+// it was extracted to lib/commands.js. The inline-form regex above then matched
+// NOTHING and this gate still printed a green line — the same silent drift
+// issue #427 was about, one refactor later. Scan the definitions array too, and
+// treat "found none" as a failure rather than a pass.
+const defBlockRe = /registerCommandDefinitions\(\s*ctx\s*,\s*\[([\s\S]*?)\n  \}\]/g
+const defNameRe = /^\s{2,6}name:\s*'([^']+)'/gm
+let db
+defBlockRe.lastIndex = 0
+while ((db = defBlockRe.exec(src))) {
+  const body = db[1]
+  const bodyAt = db[0].indexOf(body)
+  let dn
+  defNameRe.lastIndex = 0
+  while ((dn = defNameRe.exec(body))) {
+    literalCount++
+    if (!COMMAND_NAME.test(dn[1])) {
+      fail++
+      console.log(`  ✗ ${file}:${lineOf(src, db.index + bodyAt + dn.index)}: command name '${dn[1]}' must match ${COMMAND_NAME} (no dots/uppercase/spaces)`)
+    }
+  }
+}
+if (literalCount === 0) {
+  fail++
+  console.log('  ✗ command-name lint: found 0 literal command definitions — the scanner has drifted from the source again')
+}
+console.log(`  command-name lint: ${literalCount} literal definition(s) + ${total} constant(s) checked`)
 
 // ── 2) 常见 boot 崩溃点：禁止点号注册名（其它 register 也套同正则，防类名误用）──
 const otherRe = /\.register\(\{\s*name:\s*'([^']*)'[\s\S]*?\b(?:route|event|service)\b/g
