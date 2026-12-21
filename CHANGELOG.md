@@ -2,6 +2,11 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### IDE 文件树切换 worktree
+
+- IDE 文件树（以及「工作区文件」面板）顶部新增 Git worktree / checkout 选择器，复用 `/dsh-remote/git?action=checkouts` 的列表。切换后文件树、搜索与相对文件链接都使用所选 checkout，并在当前页面按会话记住选择；会话工作目录、镜像绑定与 `rw_*` 工具的目标不变。本地工作区只列出仍在工作区根目录内的 checkout。
+
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）
 
