@@ -384,7 +384,7 @@ Quick answers first — the long root-cause stories moved to [docs/troubleshooti
   the local credential bridge (0.8.81+); OTP codes excepted.
 - **A terminal in a remote Session opens on the remote host** — the shell menu's remote ssh is the
   default shell (0.8.75+; `remoteTerminalDefault: false` opts out).
-- **Host key changed** — `/remote forget-key` (or Settings → machine → trust again).
+- **Host key changed** — `/remote forget-key` (or Settings → machine → trust again). Machines on the `openssh` backend are checked by ssh against your own `known_hosts`; use `ssh-keygen -R <host>` for those.
 - **Authentication failed** — check username/password/key path; encrypted keys need the passphrase;
   OTP needs keyboard-interactive.
 - **Unreachable intranet host** — fill the Jump host field (register the bastion itself first);

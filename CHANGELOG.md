@@ -2,6 +2,14 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### openssh 后端改由 ssh 用你自己的 known_hosts 校验主机密钥
+
+- 此前 openssh 后端每次连接都追加 `-o UserKnownHostsFile=<插件自有文件>`，因此你在 `~/.ssh/known_hosts` 里已经固定的主机密钥不参与比对：首次连接按 `accept-new` 静默接受并写进插件自己的文件，而那个文件在界面里无法清除（`/remote-forget-key` 只清 native 的 JSON 注册表）。`lib/openssh.js` 的头注释和 `docs/reference.zh.md` 一直写的是"由 ssh 用你自己的 `known_hosts` 校验"，现在代码与文档一致。
+- 生产路径不再覆盖 `UserKnownHostsFile`，ssh 回到自己的默认解析（`~/.ssh/known_hosts`、系统 `ssh_known_hosts` 等）。`hostKeyMode` 仍照旧映射到 `StrictHostKeyChecking`，强度不变。
+- 该选项用显式 `null` 表达"不覆盖"：不能直接省略，否则会退回 native 的 JSON 注册表，ssh 读不了（#118）。
+- 清主机密钥：openssh 机器请用 `ssh-keygen -R <host>`；`/remote-forget-key` 仍只作用于 native 后端的 JSON 注册表。
+
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）
 
