@@ -141,8 +141,8 @@ test('rw_edit names the stored line-ending style when the text is not found', as
 
 test('rw_edit still refuses an ambiguous match on a CRLF file', async () => {
   await withTools(async ({ host, srv }) => {
-    const err = await host.run('rw_edit', { path: MIXED_FILE, old: 'x', new: 'y' }).then(() => null, (e) => e)
-    assert.ok(err)
+    await assert.rejects(host.run('rw_edit', { path: CRLF_FILE, old: '\n', new: 'y' }), /appears 3 times/)
+    assert.equal(srv.fs.readText(CRLF_FILE), TREE[CRLF_FILE])
     await host.run('rw_edit', { path: CRLF_FILE, old: 'id int', new: 'id text' })
     assert.equal(srv.fs.readText(CRLF_FILE), 'CREATE TABLE t (\r\n  id text\r\n);\r\n')
   })
@@ -161,4 +161,11 @@ test('rw_read_file reports the stored style and never emits CR or a BOM', async 
     assert.match(btext, /leading UTF-8 BOM/)
     assert.match(btext, /name,age/)
   })
+})
+
+test('replacement offsets track CRLF across multiple matches and stop at count', () => {
+  const plan = planLiteralReplacement('\ufeffa\r\nb\r\na\r\nb\r\na\r\nb', 'a\nb', 'x\ny', { count: 2 })
+  assert.equal(plan.out, '\ufeffx\r\ny\r\nx\r\ny\r\na\r\nb')
+  assert.equal(plan.replaced, 2)
+  assert.throws(() => planLiteralReplacement('text', '', 'x'), /must not be empty/)
 })
