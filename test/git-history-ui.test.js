@@ -57,7 +57,7 @@ function setup(t, opts = {}) {
           ...detail,
           commit: { ...detail.commit, hashFull: 'a', hash: 'a', parents: ['c'], subject: 'main commit', message: 'main commit' },
         })
-        return reply(detail)
+        return reply(opts.detail || detail)
       }
       return reply({ ok: true, available: true, patch: '' })
     },
@@ -189,4 +189,21 @@ test('the original commit graph keeps its own toggle next to the new history vie
   assert.ok(ui.elements(tree).some((el) => el.props && el.props['data-rw-history'] !== undefined), 'the history view takes over')
   assert.equal(ui.buttons(tree).find((button) => button.label === '提交历史').el.props['aria-pressed'], true)
   assert.equal(ui.buttons(tree).find((button) => button.label === '提交图').el.props['aria-pressed'], false)
+})
+
+test('binary changes and pure renames do not create extra unnamed file cards', async (t) => {
+  const { ui, body } = setup(t, { detail: {
+    ...detail,
+    files: [{ path: 'image.png', status: 'A' }, { path: 'new.txt', previousPath: 'old.txt', status: 'R' }],
+    patch: [
+      'diff --git a/image.png b/image.png', 'new file mode 100644', 'Binary files /dev/null and b/image.png differ',
+      'diff --git a/old.txt b/new.txt', 'similarity index 100%', 'rename from old.txt', 'rename to new.txt', '',
+    ].join('\n'),
+  } })
+  let tree = await ui.settleComponent(body, props())
+  historyButton(ui, tree).el.props.onClick()
+  tree = await ui.settleComponent(body, props())
+  ui.elements(tree).find(el => el.props['data-rw-commit'] === 'c').props.onClick()
+  tree = await ui.settleComponent(body, props())
+  assert.deepEqual(ui.elements(tree).map(el => el.props['data-rw-commit-file']).filter(Boolean), ['image.png', 'new.txt'])
 })

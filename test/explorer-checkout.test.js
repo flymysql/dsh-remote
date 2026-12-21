@@ -161,3 +161,10 @@ test('local-workspace checkouts outside the fenced root are not offered', async 
   assert.ok(!select.props.children.some((o) => o.props.value === sibling),
     'a sibling checkout the local pool would refuse is not offered')
 })
+
+test('the first local checkout request selects the local workspace after mirror classification', async (t) => {
+  const { render, calls } = setup(t, { cwd: '/home/dev/project', mirrors: [], checkouts: [] })
+  await render()
+  const lookup = calls.find(c => c.q.get('action') === 'checkouts')
+  assert.equal(lookup?.q.get('workspace'), 'local')
+})
