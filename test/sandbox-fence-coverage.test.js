@@ -90,7 +90,7 @@ async function rejectionFor(remoteSandbox, toolName, args) {
 const READ_ONLY_CASES = [
   ['rw_push', {}],
   ['rw_dsh_install', {}],
-  ['rw_memory_peer', { action: 'push', peerDir: '/tmp/peer-memory' }],
+  ['rw_memory_peer', { action: 'push' }],
   ['rw_move', { path: INSIDE, dest: REMOTE_ROOT + '/src/b.txt' }],
 ]
 
