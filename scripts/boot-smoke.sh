@@ -12,6 +12,7 @@
 # 用法：
 #   scripts/boot-smoke.sh            # 测桌面版 web profile（默认）
 #   PROFILE=xxx scripts/boot-smoke.sh
+#   SMOKE_FROM_REPO=1 scripts/boot-smoke.sh   # 把当前仓库构建覆盖进隔离 profile 再测
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -47,8 +48,28 @@ if ! cp -al "$SRC_HOME/profiles/$PROFILE" "$TMP/harness/profiles/$PROFILE" 2>/de
   cp -a "$SRC_HOME/profiles/$PROFILE" "$TMP/harness/profiles/$PROFILE"
 fi
 
+NODE_BIN="$APP/app/node_modules/node/bin/node"
+DEST="$TMP/harness/profiles/$PROFILE/node_modules/dsh-remote"
+# 被测对象要写明白：默认测的是已安装 profile 里的 dsh-remote（安装态）。
+# SMOKE_FROM_REPO=1 时把当前仓库的构建覆盖进隔离 profile 的 dsh-remote，用来证明
+# "当前这棵树"能启动。覆盖前必须先删目标文件：profile 是硬链接拷贝，就地覆盖会
+# 顺着同一个 inode 改到真正的安装目录。
+if [ "${SMOKE_FROM_REPO:-0}" = "1" ]; then
+  if [ ! -d "$DEST" ]; then
+    echo "❌ 隔离 profile 里没有 dsh-remote：$DEST" >&2
+    exit 1
+  fi
+  rm -rf "$DEST/lib" "$DEST/package.json" "$DEST/cordis.patch.yml"
+  cp -R "$HERE/../lib" "$DEST/lib"
+  cp "$HERE/../package.json" "$DEST/package.json"
+  cp "$HERE/../cordis.patch.yml" "$DEST/cordis.patch.yml"
+  echo "⏱  被测构建：当前仓库构建 dsh-remote@$("$NODE_BIN" -p "require('$DEST/package.json').version" 2>/dev/null || echo '?')"
+else
+  echo "⏱  被测构建：已安装 profile 里的 dsh-remote@$("$NODE_BIN" -p "require('$DEST/package.json').version" 2>/dev/null || echo '?')"
+fi
+
 LOG="$TMP/boot.log"
-echo "⏱  启动隔离 harness（port $PORT）…"
+echo "⏱  启动隔离 harness（port ${PORT}）…"
 DSH_HOME="$TMP/harness" "$APP/app/node_modules/node/bin/node" --expose-internals \
   "$APP/app/node_modules/@deepseek-ai/dsh/lib/bin.js" web \
   --patch "$APP/dsh-desktop.patch.yml" --host 127.0.0.1 --port "$PORT" \
@@ -64,6 +85,10 @@ for _ in $(seq 1 40); do
 done
 
 if [ "$ok" = 1 ]; then
+  if [ "${SMOKE_FROM_REPO:-0}" = "1" ] && ! cmp -s "$HERE/../lib/main.js" "$DEST/lib/main.js"; then
+    echo "❌ 隔离 profile 里的 dsh-remote 已不是当前仓库构建" >&2
+    exit 1
+  fi
   echo "✅ 启动冒烟通过：插件树加载成功，harness 已在 :$PORT 起服务"
   kill "$PID" 2>/dev/null || true
   sleep 1

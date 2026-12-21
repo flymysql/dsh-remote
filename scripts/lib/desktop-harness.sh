@@ -8,10 +8,12 @@
 # and the whole app dies" stopped being covered anywhere.
 #
 # Resolution order:
-#   1. $DSH_APP_RESOURCES                (explicit; how CI or a custom install points at one)
-#   2. /Applications/DSH Desktop.app     (normal install)
-#   3. ~/Applications/DSH Desktop.app
-#   4. ~/Downloads/dsh-desktop/dist/*/   (a local dev build)
+#   1. $DSH_APP_RESOURCES                (explicit Resources path; wins)
+#   2. $DSH_HARNESS_SEARCH_DIRS          (colon-separated list; when SET it
+#                                         replaces 3 entirely — even when empty.
+#                                         Tests need that: changing HOME cannot
+#                                         isolate the system /Applications)
+#   3. the defaults: /Applications, ~/Applications, ~/Downloads/dsh-desktop/dist/*
 #
 # Prints the path and returns 0; prints nothing and returns 1 when nothing usable
 # is installed.
@@ -23,14 +25,26 @@ find_desktop_harness() {
   if [ -n "${DSH_APP_RESOURCES:-}" ]; then
     candidates+=("$DSH_APP_RESOURCES")
   fi
-  candidates+=("/Applications/DSH Desktop.app/Contents/Resources")
-  candidates+=("$HOME/Applications/DSH Desktop.app/Contents/Resources")
-  if [ -d "$HOME/Downloads/dsh-desktop/dist" ]; then
-    for candidate in "$HOME"/Downloads/dsh-desktop/dist/*/"DSH Desktop.app/Contents/Resources"; do
-      if [ -d "$candidate" ]; then
+
+  if [ "${DSH_HARNESS_SEARCH_DIRS+x}" = "x" ]; then
+    local saved_ifs="$IFS"
+    IFS=':'
+    for candidate in $DSH_HARNESS_SEARCH_DIRS; do
+      if [ -n "$candidate" ]; then
         candidates+=("$candidate")
       fi
     done
+    IFS="$saved_ifs"
+  else
+    candidates+=("/Applications/DSH Desktop.app/Contents/Resources")
+    candidates+=("$HOME/Applications/DSH Desktop.app/Contents/Resources")
+    if [ -d "$HOME/Downloads/dsh-desktop/dist" ]; then
+      for candidate in "$HOME"/Downloads/dsh-desktop/dist/*/"DSH Desktop.app/Contents/Resources"; do
+        if [ -d "$candidate" ]; then
+          candidates+=("$candidate")
+        fi
+      done
+    fi
   fi
 
   for candidate in "${candidates[@]}"; do

@@ -166,7 +166,7 @@ do_start() {
   else
     sync_lib
   fi
-  echo "⏱  启动隔离 harness（port $PORT, DSH_HOME=$DEV_HOME）…"
+  echo "⏱  启动隔离 harness（port ${PORT}, DSH_HOME=${DEV_HOME}）…"
   mkdir -p "$DEV_ROOT"
   DSH_HOME="$DEV_HOME" "$NODE" --expose-internals \
     "$BIN" web --patch "$PATCH" --host 127.0.0.1 --port "$PORT" \
@@ -191,7 +191,7 @@ do_start() {
   sleep 1
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/dsh-remote/machines" 2>/dev/null || echo '000')"
-  echo "   · 插件路由 /dsh-remote/machines → HTTP $code（200/404 均为插件已加载，401 需在页面内访问）"
+  echo "   · 插件路由 /dsh-remote/machines → HTTP ${code}（200/404 均为插件已加载，401 需在页面内访问）"
 }
 
 case "$ACTION" in
