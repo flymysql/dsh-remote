@@ -5,7 +5,7 @@
 # （/^[a-z][a-z0-9_-]*$/u）导致插件树加载失败、整个 DSH Desktop 无法启动。
 # 从那以后，任何"宿主半"改动部署后都必须跑本脚本验证插件树能加载。
 #
-# 做法：在隔离的临时 DSH_HOME 里硬链接拷贝 web profile（快、不占额外空间），
+# 做法：在隔离的临时 DSH_HOME 里复制 web profile，
 # 用桌面自带 harness 起一个临时端口的实例，等它打出 "dsh web:"（健康）或
 # "DSH entry failed"（失败），然后杀掉并清理。
 #
@@ -38,35 +38,52 @@ if [ -z "$APP" ]; then
   exit 0
 fi
 
+case "$PROFILE" in
+  .|..|*/*) echo "无效的 profile 名称" >&2; exit 1 ;;
+esac
 TMP="$(mktemp -d)"
-cleanup() { rm -rf "$TMP"; }
+PID=''
+cleanup() {
+  if [ -n "$PID" ]; then
+    if kill "$PID" 2>/dev/null; then
+      sleep 1
+      kill -9 "$PID" 2>/dev/null || true
+    fi
+    wait "$PID" 2>/dev/null || true
+  fi
+  rm -rf "$TMP"
+}
 trap cleanup EXIT
 
-echo "⏱  准备隔离 profile（硬链接拷贝，免复制大体积 node_modules）…"
+echo "⏱  准备隔离 profile…"
 mkdir -p "$TMP/harness/profiles"
-if ! cp -al "$SRC_HOME/profiles/$PROFILE" "$TMP/harness/profiles/$PROFILE" 2>/dev/null; then
-  cp -a "$SRC_HOME/profiles/$PROFILE" "$TMP/harness/profiles/$PROFILE"
-fi
-
+PROFILE_DIR="$TMP/harness/profiles/$PROFILE"
+cp -a "$SRC_HOME/profiles/$PROFILE" "$PROFILE_DIR"
 NODE_BIN="$APP/app/node_modules/node/bin/node"
-DEST="$TMP/harness/profiles/$PROFILE/node_modules/dsh-remote"
-# 被测对象要写明白：默认测的是已安装 profile 里的 dsh-remote（安装态）。
-# SMOKE_FROM_REPO=1 时把当前仓库的构建覆盖进隔离 profile 的 dsh-remote，用来证明
-# "当前这棵树"能启动。覆盖前必须先删目标文件：profile 是硬链接拷贝，就地覆盖会
-# 顺着同一个 inode 改到真正的安装目录。
-if [ "${SMOKE_FROM_REPO:-0}" = "1" ]; then
-  if [ ! -d "$DEST" ]; then
-    echo "❌ 隔离 profile 里没有 dsh-remote：$DEST" >&2
+DEST="$PROFILE_DIR/node_modules/dsh-remote"
+# Refuse a linked install before replacing any file in the temporary tree.
+for dir in "$PROFILE_DIR" "$PROFILE_DIR/node_modules" "$DEST"; do
+  if [ -L "$dir" ]; then
+    echo "❌ 无法隔离符号链接目录 $dir" >&2
     exit 1
   fi
+done
+if [ ! -f "$DEST/package.json" ]; then
+  echo "❌ 隔离 profile 里没有 dsh-remote" >&2
+  exit 1
+fi
+SUBJECT="已安装 profile 里的"
+if [ "${SMOKE_FROM_REPO:-0}" = "1" ]; then
   rm -rf "$DEST/lib" "$DEST/package.json" "$DEST/cordis.patch.yml"
   cp -R "$HERE/../lib" "$DEST/lib"
   cp "$HERE/../package.json" "$DEST/package.json"
   cp "$HERE/../cordis.patch.yml" "$DEST/cordis.patch.yml"
-  echo "⏱  被测构建：当前仓库构建 dsh-remote@$("$NODE_BIN" -p "require('$DEST/package.json').version" 2>/dev/null || echo '?')"
-else
-  echo "⏱  被测构建：已安装 profile 里的 dsh-remote@$("$NODE_BIN" -p "require('$DEST/package.json').version" 2>/dev/null || echo '?')"
+  # A healthy web server alone does not imply that this entry was loaded.
+  printf '\nconsole.log("[dsh-remote] smoke entry loaded")\n' >> "$DEST/lib/boot.js"
+  SUBJECT="当前仓库构建"
 fi
+VERSION="$("$NODE_BIN" -p 'require(process.argv[1]).version' "$DEST/package.json")"
+echo "⏱  被测构建：$SUBJECT dsh-remote@$VERSION"
 
 LOG="$TMP/boot.log"
 echo "⏱  启动隔离 harness（port ${PORT}）…"
@@ -85,14 +102,15 @@ for _ in $(seq 1 40); do
 done
 
 if [ "$ok" = 1 ]; then
+  if [ "${SMOKE_FROM_REPO:-0}" = "1" ] && ! grep -Fq '[dsh-remote] smoke entry loaded' "$LOG"; then
+    echo "❌ 未加载当前仓库的插件入口" >&2
+    exit 1
+  fi
   if [ "${SMOKE_FROM_REPO:-0}" = "1" ] && ! cmp -s "$HERE/../lib/main.js" "$DEST/lib/main.js"; then
     echo "❌ 隔离 profile 里的 dsh-remote 已不是当前仓库构建" >&2
     exit 1
   fi
   echo "✅ 启动冒烟通过：插件树加载成功，harness 已在 :$PORT 起服务"
-  kill "$PID" 2>/dev/null || true
-  sleep 1
-  kill -9 "$PID" 2>/dev/null || true
   exit 0
 fi
 

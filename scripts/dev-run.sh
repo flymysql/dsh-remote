@@ -37,11 +37,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # Same lookup boot-smoke.sh uses: this was a hardcoded absolute path into one
 # machine's download folder, so the dev sandbox could not start anywhere else.
 APP="$(find_desktop_harness || true)"
-if [ -z "$APP" ]; then
-  echo "❌ 未找到 DSH Desktop 安装。用 DSH_APP_RESOURCES=/path/to/DSH Desktop.app/Contents/Resources 指定，或先构建桌面版。" >&2
-  exit 1
-fi
-
 PROD_HOME="${DSH_HOME:-$HOME/Library/Application Support/dsh-desktop/harness}"
 WORKSPACE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$WORKSPACE"
@@ -72,9 +67,9 @@ PROFILE_DIR="$DEV_HOME/profiles/$PROFILE"
 INSTALL_DIR="$PROFILE_DIR/node_modules/dsh-remote"
 
 require_app() {
-  if [ ! -f "$BIN" ]; then
+  if [ -z "$APP" ] || [ ! -f "$BIN" ]; then
     echo "❌ 未找到桌面版 harness 入口: $BIN" >&2
-    echo "   若 DSH Desktop 路径变化，请修改本脚本顶部 APP 常量。" >&2
+    echo "   请用 DSH_APP_RESOURCES 指定安装位置。" >&2
     exit 1
   fi
   if [ ! -f "$PATCH" ]; then

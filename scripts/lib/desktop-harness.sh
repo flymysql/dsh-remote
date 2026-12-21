@@ -47,6 +47,7 @@ find_desktop_harness() {
     fi
   fi
 
+  [ "${#candidates[@]}" -gt 0 ] || return 1
   for candidate in "${candidates[@]}"; do
     if [ -f "$candidate/app/node_modules/@deepseek-ai/dsh/lib/bin.js" ]; then
       printf '%s\n' "$candidate"

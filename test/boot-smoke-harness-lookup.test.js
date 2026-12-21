@@ -11,7 +11,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -26,7 +26,7 @@ const posixOnly = {
 
 /** An env that starts from process.env but drops the two lookup overrides. */
 function cleanEnv(extra = {}) {
-  const env = { ...process.env, ...extra }
+  const env = { ...process.env, REQUIRE_SMOKE: '0', SMOKE_FROM_REPO: '0', PROFILE: 'web', ...extra }
   if (!('DSH_APP_RESOURCES' in extra)) delete env.DSH_APP_RESOURCES
   if (!('DSH_HARNESS_SEARCH_DIRS' in extra)) delete env.DSH_HARNESS_SEARCH_DIRS
   return env
@@ -49,9 +49,11 @@ function makeHarness(outcome = 'ok') {
   const binDir = path.join(resources, 'app', 'node_modules', '@deepseek-ai', 'dsh', 'lib')
   mkdirSync(binDir, { recursive: true })
   writeFileSync(path.join(resources, 'dsh-desktop.patch.yml'), '')
+  const ready = "console.log('dsh web: http://127.0.0.1:1'); setInterval(() => {}, 1000);"
+  const entry = "require('node:url').pathToFileURL(process.env.DSH_HOME + '/profiles/web/node_modules/dsh-remote/lib/boot.js')"
   writeFileSync(path.join(binDir, 'bin.js'), outcome === 'ok'
-    ? "console.log('dsh web: http://127.0.0.1:1'); setInterval(() => {}, 1000);"
-    : "console.error('DSH entry failed: boom'); process.exit(1);")
+    ? 'import(' + entry + ').then(() => { ' + ready + ' })'
+    : outcome === 'web-only' ? ready : "console.error('DSH entry failed: boom'); process.exit(1);")
   const nodeBinDir = path.join(resources, 'app', 'node_modules', 'node', 'bin')
   mkdirSync(nodeBinDir, { recursive: true })
   const shim = path.join(nodeBinDir, 'node')
@@ -62,7 +64,9 @@ function makeHarness(outcome = 'ok') {
 
 function makeHome() {
   const home = mkdtempSync(path.join(tmpdir(), 'dsh-smoke-home-'))
-  mkdirSync(path.join(home, 'profiles', 'web'), { recursive: true })
+  const plugin = path.join(home, 'profiles', 'web', 'node_modules', 'dsh-remote')
+  mkdirSync(plugin, { recursive: true })
+  writeFileSync(path.join(plugin, 'package.json'), JSON.stringify({ name: 'dsh-remote', version: '0.0.0' }))
   return home
 }
 
@@ -136,7 +140,7 @@ test('SMOKE_FROM_REPO overlays the current build and names what is under test', 
   try {
     const installed = path.join(home, 'profiles', 'web', 'node_modules', 'dsh-remote')
     mkdirSync(path.join(installed, 'lib'), { recursive: true })
-    writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'dsh-remote', version: '0.0.0' }))
+    symlinkSync(path.join(repoRoot, 'node_modules'), path.join(installed, 'node_modules'), 'dir')
     writeFileSync(path.join(installed, 'lib', 'main.js'), '// stale installed build\n')
 
     const env = cleanEnv({ DSH_APP_RESOURCES: h.resources, DSH_HOME: home, PROFILE: 'web', SMOKE_FROM_REPO: '1' })
@@ -145,8 +149,7 @@ test('SMOKE_FROM_REPO overlays the current build and names what is under test', 
     assert.match(result.stdout, /被测构建：当前仓库构建/)
     const repoVersion = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version
     assert.ok(result.stdout.includes('dsh-remote@' + repoVersion), 'the overlay must name the repo build: ' + result.stdout)
-    // The overlay goes into the TEMP copy only. The source install is hardlinked
-    // into that copy, so an in-place overwrite would have rewritten this file.
+    // The temporary overlay must leave the installed copy unchanged.
     assert.equal(readFileSync(path.join(installed, 'lib', 'main.js'), 'utf8'), '// stale installed build\n')
     assert.equal(JSON.parse(readFileSync(path.join(installed, 'package.json'), 'utf8')).version, '0.0.0')
   } finally {
@@ -161,4 +164,29 @@ test('CI no longer swallows the boot-smoke status', () => {
   assert.ok(ci.includes('run: bash scripts/boot-smoke.sh'))
   assert.equal(/boot-smoke\.sh \|\|/.test(ci), false,
     'a trailing "|| echo skipped" turns every real boot failure into a green job')
+})
+
+test('a healthy web server without the repo entry fails the repo smoke', posixOnly, t => {
+  const h = makeHarness('web-only')
+  const home = makeHome()
+  t.after(() => { h.dispose(); rmSync(home, { recursive: true, force: true }) })
+  const result = runBootSmoke(cleanEnv({ DSH_APP_RESOURCES: h.resources, DSH_HOME: home, SMOKE_FROM_REPO: '1' }))
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /未加载当前仓库的插件入口/)
+})
+
+test('repo smoke leaves a linked plugin directory alone', posixOnly, t => {
+  const h = makeHarness()
+  const home = makeHome()
+  t.after(() => { h.dispose(); rmSync(home, { recursive: true, force: true }) })
+  const plugin = path.join(home, 'profiles', 'web', 'node_modules', 'dsh-remote')
+  rmSync(plugin, { recursive: true })
+  const target = path.join(home, 'linked-install')
+  mkdirSync(target)
+  writeFileSync(path.join(target, 'package.json'), '{}')
+  symlinkSync(target, plugin, 'dir')
+  const result = runBootSmoke(cleanEnv({ DSH_APP_RESOURCES: h.resources, DSH_HOME: home, SMOKE_FROM_REPO: '1' }))
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /符号链接/)
+  assert.equal(readFileSync(path.join(target, 'package.json'), 'utf8'), '{}')
 })
