@@ -83,7 +83,12 @@ test('the git tab opens a commit history list with lanes that meet their nodes',
     assert.equal(edge.props['data-rw-commit-edge-to-lane'], laneOf.get(to),
       `edge ${edge.props['data-rw-commit-edge']} ends on the node lane`)
   }
-  assert.ok(ui.elements(tree).some((el) => el.props && el.props['data-rw-history-more']), 'a truncated list offers Load more')
+  const more = ui.elements(tree).find((el) => el.props && el.props['data-rw-history-more'])
+  assert.ok(more, 'a truncated list offers Load more')
+  assert.ok(more.props.style.border && more.props.style.background,
+    'Load more uses the visible button style (the host resets bare buttons)')
+  assert.ok(ui.elements(tree).some((el) => el.props && el.props['data-rw-history-footer'] !== undefined),
+    'Load more sits in a footer outside the scrolling commit list')
   assert.equal(historyButton(ui, tree).el.props['aria-pressed'], true)
 })
 
@@ -100,6 +105,8 @@ test('clicking a history row loads that commit: message, files, patch and parent
   assert.match(ui.textOf(tree), /a\.txt/)
   assert.ok(ui.elements(tree).some((el) => el.props['data-rw-commit-file'] === 'a.txt'))
   assert.ok(ui.elements(tree).some((el) => el.props['data-rw-commit-diff-kind'] === 'added'), 'the commit patch is rendered')
+  const pane = ui.elements(tree).find((el) => el.props && el.props['data-rw-commit-pane'] !== undefined)
+  assert.equal(pane.props.style.flex, '0 0 auto', 'the detail pane must not flex-shrink to zero height')
 
   // The merge commit exposes parent buttons; selecting one loads that parent.
   ui.elements(tree).find((el) => el.props['data-rw-commit'] === 'm').props.onClick()
