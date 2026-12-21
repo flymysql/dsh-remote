@@ -12,6 +12,13 @@ All notable changes to **dsh-remote**.
 - Git 页签保留原有「提交图」，并新增「提交历史」视图：按 `--topo-order` 列出提交，支持分页「加载更多」，文字改在 HTML 行中显示、SVG 只画 lane（长标题/refs 不再被裁切）；点击某条提交可查看其作者、时间、消息、相对第一父提交的改过文件；改动按文件分块显示，带行号、增删行背景高亮、每文件 +/- 统计和宿主语法高亮，父提交可继续点开。新增只读的 `/dsh-remote/git?action=commit`；`action=graph` 新增 `skip` 与 `hasMore`。
 - 修正「提交图」的 lane 分配：分叉/合并边不再连到错误的节点。
 
+### 补齐远端沙箱围栏（rw_move、rw_push、rw_dsh_install、rw_memory_peer）
+
+- `rw_move` 现在同时校验源和目标。此前只校验源，读的还是并不存在的 `args.source`，`workspace-write` 会话因此可以把工作区内文件 `mkdir` + `rename` 到远端任意路径。
+- `rw_push`、`rw_dsh_install`、`rw_memory_peer` 的 push 此前完全没有接入沙箱：read-only 会话仍能整棵镜像上传覆盖远端、执行 `npm install -g` 或 `curl | sh`、写入远端记忆目录。现在三者分别按工作区路径、命令和模式级规则拒绝。
+- `rw_memory_peer` 的默认目标 `~/.dsh/memory` 在工作区之外，路径围栏不适用，因此只执行模式级规则：read-only 拒绝，其他模式放行。
+- 仍沿用 [`lib/remote-sandbox.js`](lib/remote-sandbox.js) 的定位：这是包含（containment），不是安全边界。
+
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）
 
