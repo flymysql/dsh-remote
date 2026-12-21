@@ -127,9 +127,9 @@ async function learnHostKeyLine(srv, dir) {
   }
 }
 
-/** Connect with hostKeyMode=verify against the given known_hosts file list. */
-async function connectWith(srv, list) {
-  const pool = new ActivePool(baseConfig({ host: '127.0.0.1', port: srv.port, hostKeyMode: 'verify' }), {
+/** Connect against the given known_hosts file list. */
+async function connectWith(srv, list, hostKeyMode = 'verify') {
+  const pool = new ActivePool(baseConfig({ host: '127.0.0.1', port: srv.port, hostKeyMode }), {
     knownHostsFile: JSON_REGISTRY,
     opensshKnownHostsFile: () => list,
   })
@@ -210,5 +210,18 @@ test('known_hosts paths containing spaces still reach ssh as two files', { skip 
     writeFileSync(user, line + '\n')
     const res = await connectWith(srv, [user, legacy])
     assert.equal(res.code, 0, 'quoted paths must be parsed as one file each: ' + (res.stderr || ''))
+  })
+})
+
+test('accept-new appends a new host to the first file and leaves legacy records alone', { skip }, async () => {
+  await withSshServer(async ({ srv, dir }) => {
+    const user = path.join(dir, 'user known_hosts')
+    const legacy = path.join(dir, 'legacy known_hosts')
+    const before = '# existing plugin file\n'
+    writeFileSync(legacy, before)
+    const result = await connectWith(srv, [user, legacy], 'accept-new')
+    assert.equal(result.code, 0, result.stderr)
+    assert.match(readFileSync(user, 'utf8'), /ssh-ed25519/)
+    assert.equal(readFileSync(legacy, 'utf8'), before)
   })
 })

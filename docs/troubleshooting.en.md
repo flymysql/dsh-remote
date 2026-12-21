@@ -47,7 +47,7 @@ The transport is deliberately boring: the remote session lives on the HOST and t
 
 **Does the remote terminal still ask for the password?** — no (0.8.81+). A password you saved for the machine (plaintext registry or the OS keychain) is answered through the local credential bridge when ssh prompts; key/agent/`~/.ssh/config`-alias machines never prompted anyway. OTP (keyboard-interactive) machines still ask every time — one-time codes cannot be stored for you.
 
-**Host key changed** — `/remote forget-key` (or Settings → machine → trust again). Machines on the `openssh` backend are checked by ssh against your own `known_hosts`; use `ssh-keygen -R <host>` for those.
+**Host key changed** — `/remote forget-key` (or Settings → machine → trust again). For `openssh`, verify the fingerprint with the host administrator before updating records. While `<DSH_HOME>/remote-workspaces/known_hosts` exists, it and `~/.ssh/known_hosts` override any custom `UserKnownHostsFile`. Either file can supply a matching key. Check both for stale records. Once all required keys are in your configured SSH files, move the legacy file aside to restore normal SSH file selection.
 
 **"Authentication failed"** — check the username/password/key path; fill in the passphrase for an encrypted key; enable keyboard-interactive when the host requires OTP.
 
