@@ -121,3 +121,25 @@ test('Load more appends the next graph page instead of replacing the list', asyn
   assert.ok(requests.some((q) => q.get('action') === 'graph' && q.get('skip') === '4'), 'Load more asks for the next page')
   assert.equal(ui.elements(tree).filter((el) => el.props && el.props['data-rw-commit']).length, 4, 'the earlier commits stay in the list')
 })
+
+test('the original commit graph keeps its own toggle next to the new history view', async (t) => {
+  const { ui, body, requests } = setup(t)
+  let tree = await ui.settleComponent(body, props())
+  assert.ok(ui.buttons(tree).some((button) => button.label === '提交图'), 'the 提交图 toggle is still rendered')
+  assert.ok(ui.buttons(tree).some((button) => button.label === '提交历史'), 'the new 提交历史 toggle is rendered too')
+
+  ui.buttons(tree).find((button) => button.label === '提交图').el.props.onClick()
+  tree = await ui.settleComponent(body, props())
+  assert.ok(!ui.elements(tree).some((el) => el.props && el.props['data-rw-history'] !== undefined), 'the standalone graph is not the history list')
+  assert.equal(ui.elements(tree).filter((el) => el.props && el.props['data-rw-commit']).length, 4)
+  assert.ok(ui.elements(tree).some((el) => el.props && el.props['data-rw-commit-edge']))
+  assert.equal(ui.buttons(tree).find((button) => button.label === '提交图').el.props['aria-pressed'], true)
+  assert.equal(ui.buttons(tree).find((button) => button.label === '提交历史').el.props['aria-pressed'], false)
+  assert.ok(requests.some((q) => q.get('action') === 'graph'), 'the graph toggle still loads the graph data')
+
+  ui.buttons(tree).find((button) => button.label === '提交历史').el.props.onClick()
+  tree = await ui.settleComponent(body, props())
+  assert.ok(ui.elements(tree).some((el) => el.props && el.props['data-rw-history'] !== undefined), 'the history view takes over')
+  assert.equal(ui.buttons(tree).find((button) => button.label === '提交历史').el.props['aria-pressed'], true)
+  assert.equal(ui.buttons(tree).find((button) => button.label === '提交图').el.props['aria-pressed'], false)
+})

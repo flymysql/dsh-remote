@@ -5,8 +5,8 @@ All notable changes to **dsh-remote**.
 ## 未发布
 ### Git 提交历史与单提交详情
 
-- Git 页签的「提交图」改为「提交历史」：按 `--topo-order` 列出提交，修正 lane 分配（分叉/合并边不再连到错误的节点），并用 HTML 列表 + 独立 SVG 轨道显示，长标题/refs 不再被裁切；支持分页「加载更多」。
-- 点击某条提交可查看其作者、时间、消息、相对第一父提交的改动文件和补丁，父提交可继续点开。新增只读的 `/dsh-remote/git?action=commit`；`action=graph` 新增 `skip` 与 `hasMore`。
+- Git 页签保留原有「提交图」，并新增「提交历史」视图：按 `--topo-order` 列出提交，支持分页「加载更多」，文字改在 HTML 行中显示、SVG 只画 lane（长标题/refs 不再被裁切）；点击某条提交可查看其作者、时间、消息、相对第一父提交的改动文件和补丁，父提交可继续点开。新增只读的 `/dsh-remote/git?action=commit`；`action=graph` 新增 `skip` 与 `hasMore`。
+- 修正「提交图」的 lane 分配：分叉/合并边不再连到错误的节点。
 
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）

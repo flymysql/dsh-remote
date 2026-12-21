@@ -82,7 +82,7 @@ test('checkout switching feeds status/graph and the SVG keeps parent edges', asy
   assert.ok(select, 'checkout selector must be rendered')
   select.props.onChange({ target: { value: '/remote/wt' } })
   tree = await ui.settleComponent(body, p)
-  ui.buttons(tree).find((button) => /Commit history/.test(button.label)).el.props.onClick()
+  ui.buttons(tree).find((button) => /Commit graph/.test(button.label)).el.props.onClick()
   tree = await ui.settleComponent(body, p)
   const nodes = ui.elements(tree).filter((el) => el.props['data-rw-commit'])
   assert.equal(nodes.length, 3, 'one circle per commit, including a merge')
