@@ -7,6 +7,11 @@ All notable changes to **dsh-remote**.
 
 - IDE 文件树（以及「工作区文件」面板）顶部新增 Git worktree / checkout 选择器，复用 `/dsh-remote/git?action=checkouts` 的列表。切换后文件树、搜索与相对文件链接都使用所选 checkout，并在当前页面按会话记住选择；会话工作目录、镜像绑定与 `rw_*` 工具的目标不变。本地工作区只列出仍在工作区根目录内的 checkout。
 
+### Git 提交历史与单提交详情
+
+- Git 页签保留原有「提交图」，并新增「提交历史」视图：按 `--topo-order` 列出提交，支持分页「加载更多」，文字改在 HTML 行中显示、SVG 只画 lane（长标题/refs 不再被裁切）；点击某条提交可查看其作者、时间、消息、相对第一父提交的改过文件；改动按文件分块显示，带行号、增删行背景高亮、每文件 +/- 统计和宿主语法高亮，父提交可继续点开。新增只读的 `/dsh-remote/git?action=commit`；`action=graph` 新增 `skip` 与 `hasMore`。
+- 修正「提交图」的 lane 分配：分叉/合并边不再连到错误的节点。
+
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）
 
