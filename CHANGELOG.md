@@ -27,6 +27,15 @@ All notable changes to **dsh-remote**.
 - 匹配失败时直接给出文件存储的换行风格，模型不必再用 `rw_exec` 反过来探测。
 - 换行风格判定抽到 `lib/text-edit.js`，与网页文件预览（`lib/remote-fs.js`）共用同一份实现，避免脚本工具和编辑器对同一个文件给出不同说法。
 
+### openssh 后端的主机密钥改由 ssh 用你自己的 known_hosts 校验（含升级迁移）
+
+- 此前 openssh 后端每次连接都追加 `-o UserKnownHostsFile=<插件自有文件>`，你在 `~/.ssh/known_hosts` 里已固定的主机密钥因此不参与比对：首次连接按 `accept-new` 静默接受并写进插件文件，而那个文件在界面里清不掉（`/remote-forget-key` 只清 native 的 JSON 注册表）。`lib/openssh.js` 头注释和 `docs/reference.zh.md` 一直写的是"由 ssh 用你自己的 `known_hosts` 校验"，现在代码与文档一致。
+- **升级迁移**：2.0.1 及更早把 openssh 的主机密钥记在插件自有的纯文本文件 `<DSH_HOME>/remote-workspaces/known_hosts`。该文件存在时，ssh 同时拿到两份文件——先 `~/.ssh/known_hosts`（新接受的密钥照常追加到这里），再旧插件文件（第二个、只读的来源）。这样升级不会把老主机当成新主机（accept-new 会静默接受新键，verify 会拒绝原本可用的连接）。
+- 两份文件不一致时按 OpenSSH 多文件语义处理：任一文件里有匹配的键即接受；都对不上则按 `hostKeyMode` 处理。含空格的路径会加引号，不会被拆成两个文件。
+- **迁移完成**：确认 `~/.ssh/known_hosts` 已收录（或用 `ssh-keygen -R <host>` 清理）后，删掉 `<DSH_HOME>/remote-workspaces/known_hosts`。旧文件不存在时不再覆盖 `UserKnownHostsFile`，ssh 回到自己的默认解析。
+- 该选项用显式 `null` 表达"不覆盖"：不能直接省略，否则会退回 native 的 JSON 注册表，ssh 读不了（#118）。`hostKeyMode` 仍照旧映射到 `StrictHostKeyChecking`，强度不变。
+- 清主机密钥：openssh 机器请用 `ssh-keygen -R <host>`；`/remote-forget-key` 仍只作用于 native 后端的 JSON 注册表。
+
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）
 
