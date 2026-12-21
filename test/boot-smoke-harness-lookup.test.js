@@ -15,6 +15,14 @@ import path from 'node:path'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const helper = path.join(repoRoot, 'scripts', 'lib', 'desktop-harness.sh')
 
+// boot-smoke.sh launches a macOS / Linux desktop build, and the lookup's search
+// paths (/Applications, ~/Applications) only exist on those platforms. There is
+// nothing to assert on the Windows leg, so skip there instead of inventing a
+// fake pass.
+const posixOnly = {
+  skip: process.platform === 'win32' ? 'boot-smoke.sh targets macOS/Linux desktop builds' : false,
+}
+
 /** Run the sourced helper with a given DSH_APP_RESOURCES. */
 function lookup(appResources) {
   const script = '. "' + helper + '"; find_desktop_harness'
@@ -39,7 +47,7 @@ function makeInstall() {
   return { resources, dispose: () => rmSync(root, { recursive: true, force: true }) }
 }
 
-test('the harness lookup finds an install and prints its Resources path', () => {
+test('the harness lookup finds an install and prints its Resources path', posixOnly, () => {
   const install = makeInstall()
   try {
     const result = lookup(install.resources)
@@ -50,7 +58,7 @@ test('the harness lookup finds an install and prints its Resources path', () => 
   }
 })
 
-test('a directory without the harness entry is not treated as an install', () => {
+test('a directory without the harness entry is not treated as an install', posixOnly, () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'dsh-empty-'))
   try {
     const result = lookup(dir)
@@ -61,7 +69,7 @@ test('a directory without the harness entry is not treated as an install', () =>
   }
 })
 
-test('boot-smoke skips (exit 0) when nothing is installed, and REQUIRE_SMOKE=1 makes it fail', () => {
+test('boot-smoke skips (exit 0) when nothing is installed, and REQUIRE_SMOKE=1 makes it fail', posixOnly, () => {
   const empty = mkdtempSync(path.join(tmpdir(), 'dsh-noharness-'))
   try {
     const script = path.join(repoRoot, 'scripts', 'boot-smoke.sh')
@@ -89,7 +97,8 @@ test('boot-smoke skips (exit 0) when nothing is installed, and REQUIRE_SMOKE=1 m
 
 test('CI no longer swallows the boot-smoke status', () => {
   const ci = readFileSync(path.join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8')
-  assert.match(ci, /run: bash scripts\/boot-smoke\.sh\n/)
+  // No .gitattributes, so a Windows checkout may deliver CRLF — stay newline-agnostic.
+  assert.ok(ci.includes('run: bash scripts/boot-smoke.sh'))
   assert.equal(/boot-smoke\.sh \|\|/.test(ci), false,
     'a trailing "|| echo skipped" turns every real boot failure into a green job')
 })

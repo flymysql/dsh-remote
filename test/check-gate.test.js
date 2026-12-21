@@ -1,8 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -32,8 +31,8 @@ test('the command-name gate fails on a dotted name, not just on syntax', () => {
   // The exact historical break (v0.6.1): a slash command named 'remote.forget-key'
   // failed the host's /^[a-z][a-z0-9_-]*$/ check and took the whole DSH tree down.
   const source = path.join(repoRoot, 'lib', 'main.js')
-  const backup = mkdtempSync(path.join(tmpdir(), 'dsh-check-gate-'))
-  const original = execFileSync('cat', [source], { encoding: 'utf8' })
+  // Read it in-process: `cat` does not exist on the Windows CI leg.
+  const original = readFileSync(source, 'utf8')
   try {
     writeFileSync(source, original.replace("name: 'remote-ignore'", "name: 'remote.ignore'"))
     assert.throws(() => runGate(), (error) => {
@@ -43,6 +42,5 @@ test('the command-name gate fails on a dotted name, not just on syntax', () => {
     })
   } finally {
     writeFileSync(source, original)
-    rmSync(backup, { recursive: true, force: true })
   }
 })
