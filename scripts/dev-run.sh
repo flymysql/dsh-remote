@@ -30,7 +30,18 @@
 # --restart 后刷新页面（页面刷新本身只对 client 半；host 半必须重启沙箱）。
 set -euo pipefail
 
-APP="/Users/4FMTWRV/Downloads/dsh-desktop/dist/mac-arm64/DSH Desktop.app/Contents/Resources"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/desktop-harness.sh
+. "$HERE/lib/desktop-harness.sh"
+
+# Same lookup boot-smoke.sh uses: this was a hardcoded absolute path into one
+# machine's download folder, so the dev sandbox could not start anywhere else.
+APP="$(find_desktop_harness || true)"
+if [ -z "$APP" ]; then
+  echo "❌ 未找到 DSH Desktop 安装。用 DSH_APP_RESOURCES=/path/to/DSH Desktop.app/Contents/Resources 指定，或先构建桌面版。" >&2
+  exit 1
+fi
+
 PROD_HOME="${DSH_HOME:-$HOME/Library/Application Support/dsh-desktop/harness}"
 WORKSPACE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$WORKSPACE"
@@ -155,7 +166,7 @@ do_start() {
   else
     sync_lib
   fi
-  echo "⏱  启动隔离 harness（port $PORT, DSH_HOME=$DEV_HOME）…"
+  echo "⏱  启动隔离 harness（port ${PORT}, DSH_HOME=${DEV_HOME}）…"
   mkdir -p "$DEV_ROOT"
   DSH_HOME="$DEV_HOME" "$NODE" --expose-internals \
     "$BIN" web --patch "$PATCH" --host 127.0.0.1 --port "$PORT" \
@@ -180,7 +191,7 @@ do_start() {
   sleep 1
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/dsh-remote/machines" 2>/dev/null || echo '000')"
-  echo "   · 插件路由 /dsh-remote/machines → HTTP $code（200/404 均为插件已加载，401 需在页面内访问）"
+  echo "   · 插件路由 /dsh-remote/machines → HTTP ${code}（200/404 均为插件已加载，401 需在页面内访问）"
 }
 
 case "$ACTION" in

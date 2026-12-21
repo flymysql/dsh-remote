@@ -36,6 +36,12 @@ All notable changes to **dsh-remote**.
 - 该选项用显式 `null` 表达"不覆盖"：不能直接省略，否则会退回 native 的 JSON 注册表，ssh 读不了（#118）。`hostKeyMode` 仍照旧映射到 `StrictHostKeyChecking`，强度不变。
 - 清主机密钥：openssh 机器请用 `ssh-keygen -R <host>`；`/remote-forget-key` 仍只作用于 native 后端的 JSON 注册表。
 
+### 恢复静态闸门的命令名检查，并让启动冒烟在任何机器上真正生效
+
+- `check.mjs` 的命令名检查在斜杠命令注册抽到 `lib/commands.js` 之后已经失效：正则只认 `commands.register({ name: '…' })` 的内联写法，重构后一条都没匹配到，却照样打印"通过"。现在同时扫描 `registerCommandDefinitions(ctx, [{ name: '…' }])` 的定义数组，并把"一条都没找到"本身判为失败——这正是 #427 修过一次、又被一次重构带回来的漂移。当前实测 3 条字面定义 + 2 个导出常量，故意写成 `remote.ignore` 这类带点号的名字会让闸门直接失败。
+- `scripts/boot-smoke.sh` 与 `scripts/dev-run.sh` 此前把 DSH Desktop 的路径硬编码成开发者本机 `~/Downloads` 下的绝对路径，在任何其它机器上都不可用；CI 又用 `bash … || echo "skipped"` 把失败吞成"跳过"，于是唯一能证明"插件树仍能加载"的检查实际什么都没验证。两者现在共用一个查找脚本（`DSH_APP_RESOURCES` → `/Applications` → `~/Applications` → 本地 dev 构建）；找不到安装时 boot-smoke 明确报告跳过并以 0 退出，CI 不再吞状态，`REQUIRE_SMOKE=1` 可把"未安装"当作失败。查找范围可用 `DSH_HARNESS_SEARCH_DIRS` 完全指定（测试用，不再受系统 `/Applications` 干扰）。
+- `boot-smoke.sh` 默认测的是已安装 profile 里的 dsh-remote（安装态）；`SMOKE_FROM_REPO=1` 会把当前仓库的构建覆盖进隔离 profile 再测，并打印被测版本，用来证明"当前这棵树"能启动。
+
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）
 

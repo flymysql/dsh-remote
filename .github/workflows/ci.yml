@@ -43,7 +43,10 @@ jobs:
         # 百分比下降。scripts/coverage-union.mjs 按源文件取并集，是可信的数。
         run: npm run test:coverage:gate
       - name: Boot smoke (plugin loads in an isolated profile)
-        run: bash scripts/boot-smoke.sh || echo "boot-smoke skipped (needs a desktop harness install)"
+        # No `|| echo skipped` any more: the script itself exits 0 with a clear
+        # "not installed" skip, so swallowing its status only hid real boot
+        # failures (the v0.6.1 class this test exists for).
+        run: bash scripts/boot-smoke.sh
 
   test-infra:
     # The heartbeat worker (infra/heartbeat) is a standalone sub-project with no
