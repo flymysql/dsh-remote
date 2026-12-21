@@ -376,7 +376,7 @@ scripts/dev-run.sh --status    # 是否在运行
 - **远程终端还要输密码吗？** —— 不用：存过的密码由本机凭据桥自动应答（0.8.81+）；OTP 动态码除外。
 - **远程会话的终端开箱即在远端** —— shell 菜单的 remote ssh 是默认终端（0.8.75+，
   `remoteTerminalDefault: false` 可关）。
-- **主机指纹变了** —— `/remote forget-key`（或设置页 → 机器 → 重新信任）。
+- **主机指纹变了** —— `/remote forget-key`（或设置页 → 机器 → 重新信任）。使用 `openssh` 时，请先向主机管理员核实指纹。只要 `<DSH_HOME>/remote-workspaces/known_hosts` 仍存在，它和 `~/.ssh/known_hosts` 就会替代自定义的 `UserKnownHostsFile`。两处的普通密钥均可能被接受，请同时检查是否有过期记录。确认所需密钥已迁入 SSH 配置指定的文件后，将旧文件移出原路径即可恢复 SSH 的文件选择。
 - **连接报「认证失败」** —— 检查用户名/密码/私钥路径；加密私钥要填 Passphrase；OTP 勾选 keyboard-interactive。
 - **连不上内网机器** —— 填「跳板机」主机（可把跳板机本身先配成一台机器）；多级链路也支持。
 - **想拿容器当工作空间** —— 可以，按容器有没有暴露端口二选一，详见排障手册。

@@ -30,7 +30,13 @@
 # --restart 后刷新页面（页面刷新本身只对 client 半；host 半必须重启沙箱）。
 set -euo pipefail
 
-APP="/Users/4FMTWRV/Downloads/dsh-desktop/dist/mac-arm64/DSH Desktop.app/Contents/Resources"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/desktop-harness.sh
+. "$HERE/lib/desktop-harness.sh"
+
+# Same lookup boot-smoke.sh uses: this was a hardcoded absolute path into one
+# machine's download folder, so the dev sandbox could not start anywhere else.
+APP="$(find_desktop_harness || true)"
 PROD_HOME="${DSH_HOME:-$HOME/Library/Application Support/dsh-desktop/harness}"
 WORKSPACE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$WORKSPACE"
@@ -61,9 +67,9 @@ PROFILE_DIR="$DEV_HOME/profiles/$PROFILE"
 INSTALL_DIR="$PROFILE_DIR/node_modules/dsh-remote"
 
 require_app() {
-  if [ ! -f "$BIN" ]; then
+  if [ -z "$APP" ] || [ ! -f "$BIN" ]; then
     echo "❌ 未找到桌面版 harness 入口: $BIN" >&2
-    echo "   若 DSH Desktop 路径变化，请修改本脚本顶部 APP 常量。" >&2
+    echo "   请用 DSH_APP_RESOURCES 指定安装位置。" >&2
     exit 1
   fi
   if [ ! -f "$PATCH" ]; then
@@ -155,7 +161,7 @@ do_start() {
   else
     sync_lib
   fi
-  echo "⏱  启动隔离 harness（port $PORT, DSH_HOME=$DEV_HOME）…"
+  echo "⏱  启动隔离 harness（port ${PORT}, DSH_HOME=${DEV_HOME}）…"
   mkdir -p "$DEV_ROOT"
   DSH_HOME="$DEV_HOME" "$NODE" --expose-internals \
     "$BIN" web --patch "$PATCH" --host 127.0.0.1 --port "$PORT" \
@@ -180,7 +186,7 @@ do_start() {
   sleep 1
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/dsh-remote/machines" 2>/dev/null || echo '000')"
-  echo "   · 插件路由 /dsh-remote/machines → HTTP $code（200/404 均为插件已加载，401 需在页面内访问）"
+  echo "   · 插件路由 /dsh-remote/machines → HTTP ${code}（200/404 均为插件已加载，401 需在页面内访问）"
 }
 
 case "$ACTION" in

@@ -27,6 +27,17 @@ All notable changes to **dsh-remote**.
 - 匹配失败时直接给出文件存储的换行风格，模型不必再用 `rw_exec` 反过来探测。
 - 换行风格判定抽到 `lib/text-edit.js`，与网页文件预览（`lib/remote-fs.js`）共用同一份实现，避免脚本工具和编辑器对同一个文件给出不同说法。
 
+### OpenSSH 主机密钥迁移（#468）
+
+- 如果旧版的 `<DSH_HOME>/remote-workspaces/known_hosts` 仍存在，OpenSSH 会同时读取 `~/.ssh/known_hosts` 和旧文件，向前者追加新接受的密钥。迁移期间这份列表会覆盖 SSH 配置里的自定义 `UserKnownHostsFile`。
+- 同一主机在两份文件中的普通密钥不一致时，任一记录匹配都可能通过校验。请核实指纹并检查两处记录。确认所需记录都已迁入 SSH 实际使用的文件后，再将旧文件移出原路径。此后由 SSH 自行选择文件。原生后端继续使用独立的 JSON 记录。
+
+### 命令名检查和桌面启动冒烟（#469）
+
+- `check.mjs` 检查 `registerCommandDefinitions` 中的命令名，找不到任何字面命令定义时会报错。
+- `boot-smoke.sh` 和 `dev-run.sh` 支持用 `DSH_APP_RESOURCES` 指定安装位置，也会查找系统、用户和本地开发安装。测试可通过 `DSH_HARNESS_SEARCH_DIRS` 替换默认搜索范围。
+- CI 会报告启动失败。未安装桌面版时默认跳过，设置 `REQUIRE_SMOKE=1` 可要求必须安装。冒烟默认使用已安装的 profile，设置 `SMOKE_FROM_REPO=1` 可在临时副本中验证当前仓库的插件入口。
+
 ## 2.0.1 — 2026-12-20
 ### 支持 DSH 0.3.0-rc.4（#452、#461）
 
