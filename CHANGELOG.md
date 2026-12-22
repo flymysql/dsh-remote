@@ -2,30 +2,18 @@
 
 All notable changes to **dsh-remote**.
 
-## 未发布
-### IDE 文件树切换 worktree
+## 2.1.0 — 2026-12-22
 
-- IDE 文件树（以及「工作区文件」面板）顶部新增 Git worktree / checkout 选择器，复用 `/dsh-remote/git?action=checkouts` 的列表。切换后文件树、搜索与相对文件链接都使用所选 checkout，并在当前页面按会话记住选择；会话工作目录、镜像绑定与 `rw_*` 工具的目标不变。本地工作区只列出仍在工作区根目录内的 checkout。
+### Git 工作树和提交历史（#464、#465）
 
-### Git 提交历史与单提交详情
+- 在 IDE 文件树或「工作区文件」顶部切换工作树。搜索和相对文件链接跟随所选目录，Agent 的工作目录和会话绑定保持不变。
+- 在 Git 页签打开「提交历史」，分页浏览提交，查看每个文件的改动、增删行数和语法高亮。点击父提交可继续回溯，合并提交默认与第一父提交比较。
+- 修正提交图中分支与合并连线指向错误节点的问题。
 
-- Git 页签保留原有「提交图」，并新增「提交历史」视图：按 `--topo-order` 列出提交，支持分页「加载更多」，文字改在 HTML 行中显示、SVG 只画 lane（长标题/refs 不再被裁切）；点击某条提交可查看其作者、时间、消息、相对第一父提交的改过文件；改动按文件分块显示，带行号、增删行背景高亮、每文件 +/- 统计和宿主语法高亮，父提交可继续点开。新增只读的 `/dsh-remote/git?action=commit`；`action=graph` 新增 `skip` 与 `hasMore`。
-- 修正「提交图」的 lane 分配：分叉/合并边不再连到错误的节点。
+### 远程编辑和会话权限（#457、#466、#467）
 
-### 补齐远端沙箱围栏（rw_move、rw_push、rw_dsh_install、rw_memory_peer）
-
-- `rw_move` 现在同时校验源和目标。此前只校验源，读的还是并不存在的 `args.source`，`workspace-write` 会话因此可以把工作区内文件 `mkdir` + `rename` 到远端任意路径。
-- `rw_push`、`rw_dsh_install`、`rw_memory_peer` 的 push 此前完全没有接入沙箱：read-only 会话仍能整棵镜像上传覆盖远端、执行 `npm install -g` 或 `curl | sh`、写入远端记忆目录。现在三者分别按工作区路径、命令和模式级规则拒绝。
-- `rw_memory_peer` 的默认目标 `~/.dsh/memory` 在工作区之外，路径围栏不适用，因此只执行模式级规则：read-only 拒绝，其他模式放行。
-- 仍沿用 [`lib/remote-sandbox.js`](lib/remote-sandbox.js) 的定位：这是包含（containment），不是安全边界。
-
-### rw_read_file / rw_edit 统一换行符与 BOM 语义（#457）
-
-- `rw_read_file` 现在剥掉 UTF-8 BOM（此前它以不可见字符留在正文里），仍然把 CRLF 显示为 LF，并在尾部新增一行说明文件实际存储的换行风格和是否有 BOM。
-- `rw_edit` 的字面匹配不再区分 CRLF / LF 与 BOM，因此从 `rw_read_file` 复制出来的 `old_string` 对 CRLF 文件同样有效。此前每处都对不上，只得到 `old text not found`——没有 409，也没有任何关于换行的提示。
-- 写回时按文件自身的换行风格补回（混合行尾的文件按命中所在行决定），BOM 原样保留。此前会把 LF 插进 CRLF 文件，留下混合行尾。
-- 匹配失败时直接给出文件存储的换行风格，模型不必再用 `rw_exec` 反过来探测。
-- 换行风格判定抽到 `lib/text-edit.js`，与网页文件预览（`lib/remote-fs.js`）共用同一份实现，避免脚本工具和编辑器对同一个文件给出不同说法。
+- `rw_read_file` 显示文件的换行风格和 BOM 信息。把读取结果中的多行文本交给 `rw_edit` 时，LF 和 CRLF 可互相匹配。写回保留 BOM，混合换行文件按命中行的风格写入。
+- `rw_move` 同时检查源和目标路径。只读会话会拒绝 `rw_push`、`rw_dsh_install` 和 `rw_memory_peer` 的推送操作。
 
 ### OpenSSH 主机密钥迁移（#468）
 
