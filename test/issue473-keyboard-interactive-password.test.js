@@ -28,8 +28,13 @@ test('every keyboard-interactive prompt is answered with the RESOLVED password',
 
 test('the pool answers from the resolved password, never from config.password', () => {
   const source = readFileSync(path.join(root, 'lib', 'pool.js'), 'utf8')
-  assert.match(source, /finish\(keyboardInteractiveAnswers\(prompts, opts\.keyboardPassword\)\)/)
-  assert.match(source, /if \(opts\.tryKeyboard\) opts\.keyboardPassword = password/)
+  assert.match(source, /finish\(keyboardInteractiveAnswers\(prompts, keyboardPassword\)\)/)
+  assert.match(source, /return \{ opts, keyboardPassword: password \}/)
+  assert.equal(
+    /opts\.keyboardPassword/.test(source),
+    false,
+    'do not attach a custom secret field onto ssh2 ConnectConfig',
+  )
   assert.equal(
     /finish\(prompts\.map\(\(\) => this\.config\.password/.test(source),
     false,
