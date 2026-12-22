@@ -46,13 +46,18 @@ test('selecting code in the remote editor quotes the line range into the chat co
   assert.ok(editor, 'the remote file editor is mounted')
   // Select "beta\ngamma": offsets 6..16 in CONTENT.
   const area = { value: CONTENT, selectionStart: 6, selectionEnd: 16 }
+  assert.equal(typeof editor.props.onMouseUp, 'function', 'the textarea forwards mouseup so the pill can anchor at the release point')
   editor.props.onSelect({ currentTarget: area })
+  editor.props.onMouseUp({ currentTarget: area, clientX: 300, clientY: 200 })
   ctx.setTree(await ctx.ui.settleComponent(ctx.body, ctx.props))
 
   const pill = ctx.ui.elements(ctx.tree()).find((el) => el.props && el.props['data-rw-quote-selection'] !== undefined)
   assert.ok(pill, 'a selection surfaces the Quote-to-chat pill')
   assert.equal(ctx.ui.textOf(pill), '引用到对话')
   assert.ok(pill.props.onMouseDown, 'mousedown prevents the selection from collapsing before the click')
+  const anchor = ctx.ui.elements(ctx.tree()).find((el) => el.props && el.props['data-rw-quote-pill'] !== undefined)
+  assert.equal(anchor.props.style.left, 308, 'the pill follows the mouse release point horizontally')
+  assert.equal(anchor.props.style.top, 218, 'the pill follows the mouse release point vertically')
 
   pill.props.onClick()
   ctx.setTree(await ctx.ui.settleComponent(ctx.body, ctx.props))
@@ -126,12 +131,14 @@ test('the read-only code view quotes a selection using its data-line rows', asyn
       commonAncestorContainer: lineNode(2), getBoundingClientRect: () => ({ left: 20, bottom: 80 }),
     }),
   }
-  area.props.onMouseUp()
+  area.props.onMouseUp({ clientX: 320, clientY: 220 })
   tree = await ui.settleComponent(body, props)
   const pill = ui.elements(tree).find((el) => el.props && el.props['data-rw-quote-selection'] !== undefined)
   assert.ok(pill, 'the view selection surfaces the pill')
   const wrap = ui.elements(tree).find((el) => el.props && el.props['data-rw-quote-pill'] !== undefined)
   assert.equal(wrap.props.style.position, 'fixed')
+  assert.equal(wrap.props.style.left, 328)
+  assert.equal(wrap.props.style.top, 238)
   pill.props.onClick()
   tree = await ui.settleComponent(body, props)
   assert.equal(quotes.length, 1)
