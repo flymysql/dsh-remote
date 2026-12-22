@@ -15,6 +15,10 @@ All notable changes to **dsh-remote**.
 
 - 修复：首次连接一台新主机时 ssh 会输出 Warning: Permanently added ...；此前反向转发的 stderr 判定正则包含 warning，于是把这条正常提示当成转发失败，隧道在真正建立前就被拒绝，错误信息还把它说成 reverse forward failed。现在先过滤 host key 提示行，再判断真正的失败（remote port forwarding failed、Permission denied 等）。
 
+### Windows 远端沙箱按大小写不敏感比较整条路径（#479）
+
+- 修复：Windows 形态下此前只折叠盘符的大小写，路径其余部分仍按大小写敏感比较。工作区根为 D:\\work 时，D:\\Work\\a.txt 这种同一目录下的合法写入会被判越界并拒绝。现在 Windows 形态（盘符或 UNC，含共享名）整条路径折叠大小写；POSIX 形态保持大小写敏感，前缀与 .. 折叠的边界不变。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
