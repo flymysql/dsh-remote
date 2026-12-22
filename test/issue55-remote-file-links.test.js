@@ -557,3 +557,24 @@ test('the link type and its body are registered together on a supporting build',
   assert.ok(types.has('dsh-remote/remote-link'))
   assert.ok(bodies.has('dsh-remote/remote-link'), 'the body must accompany the type')
 })
+
+test('#458: the tab and renderer agree on local drive and UNC links, including slash-prefixed drives', async () => {
+  for (const [dir, prefix] of [['C:\\Mirror\\Proj', '/c:/mirror/proj'], ['\\\\files\\share\\Proj', '//FILES/share/proj']]) {
+    const { types, bodies } = bootWithSidebar({
+      routes: { '/dsh-remote/bindings': { mirrors: [{ ...MIRROR, dir }] } },
+      sessions: [{ id: 'm1', cwd: dir }],
+    })
+    await new Promise(resolve => setImmediate(resolve))
+    const { canOpen } = types.get('dsh-remote/remote-link')
+    const address = 'dsh-resource://file/session/m1/'
+    for (const local of ['D:/report.md', '/E:/notes/report.md', 'C:/Mirror/Proj-other/a', '//files/share/report.md', '\\\\other\\share\\report.md']) {
+      for (const link of [address + local, address + encodeURIComponent(local) + '#L3']) {
+        assert.equal(canOpen(link), false, link)
+        assert.equal(remotePathFor(bodies, link, 'm1'), null)
+      }
+    }
+    assert.equal(remotePathFor(bodies, address + prefix + '/Note.md', 'm1'), '/srv/app/Note.md')
+    assert.equal(canOpen(address + 'notes/report.md'), true)
+    assert.equal(canOpen(address + '/var/log/test.log'), true)
+  }
+})
