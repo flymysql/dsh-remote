@@ -116,7 +116,7 @@ function harness({ service, sftp, binding } = {}) {
 const mirrorScope = { sessionId: 's1', workspaceRoot: MIRROR.mirrorDir }
 const localScope = { sessionId: 's2', workspaceRoot: 'C:\\plain\\local' }
 
-test('wraps read/readBytes/stat/list and leaves changes to the core', () => {
+test('wraps read/readBytes/stat/list and delegates changes to the core', async () => {
   const service = new CoreService()
   const { handle } = harness({ service, sftp: fakeSftp() })
   try {
@@ -124,7 +124,7 @@ test('wraps read/readBytes/stat/list and leaves changes to the core', () => {
       assert.equal(typeof service[name], 'function')
       assert.notEqual(service[name], CoreService.prototype[name], `${name} wrapped`)
     }
-    assert.equal(service.changes, CoreService.prototype.changes, 'changes stays the core watcher')
+    assert.equal(await service.changes(mirrorScope, 'src/a.txt'), 'core-changes')
   } finally {
     handle.dispose()
   }
@@ -383,4 +383,83 @@ test('structural RemoteErrors carry the wire marker', async () => {
   } finally {
     handle.dispose()
   }
+})
+test('#458: Windows files outside a POSIX mirror use the core without SSH, including byte links and watches', async () => {
+  const service = new CoreService()
+  const calls = []
+  const stream = { async *[Symbol.asyncIterator]() { yield { kind: 'ready' } } }
+  for (const name of ['read', 'stat', 'readBytes', 'list', 'changes']) {
+    service[name] = function (...args) {
+      assert.equal(this, service)
+      calls.push([name, ...args])
+      return name === 'changes' ? stream : Promise.resolve('local')
+    }
+  }
+  const watch = service.changes
+  const signal = new AbortController().signal
+  const options = Object.freeze({ baseFile: '/D:/notes/report.md', range: { offset: 1, length: 3 } })
+  const sftp = fakeSftp()
+  const { handle } = harness({ service, sftp })
+  try {
+    assert.equal(await service.read(mirrorScope, '/D:/notes/report.md', {}, signal), 'local')
+    assert.equal(await service.stat(mirrorScope, 'C:\\mirror\\proj-other\\report.md', signal), 'local')
+    assert.equal(await service.list(mirrorScope, '//files/docs/reports', signal), 'local')
+    assert.equal(await service.readBytes(mirrorScope, 'images/a.png', options, signal), 'local')
+    assert.equal(await service.readBytes(mirrorScope, 'E:/file.png', {}, signal), 'local')
+    assert.equal(service.changes(mirrorScope, '//files/docs/a.txt', signal), stream)
+    assert.deepEqual(calls, [
+      ['read', mirrorScope, 'D:/notes/report.md', {}, signal],
+      ['stat', mirrorScope, 'C:\\mirror\\proj-other\\report.md', signal],
+      ['list', mirrorScope, '\\\\files\\docs\\reports', signal],
+      ['readBytes', mirrorScope, 'images/a.png', { ...options, baseFile: 'D:/notes/report.md' }, signal],
+      ['readBytes', mirrorScope, 'E:/file.png', {}, signal],
+      ['changes', mirrorScope, '\\\\files\\docs\\a.txt', signal],
+    ])
+    assert.equal(sftp.calls.length, 0)
+  } finally { handle.dispose() }
+  assert.equal(service.changes, watch)
+})
+
+test('#458: case variants of drive and UNC mirror paths keep reading the remote copy', async () => {
+  for (const [mirrorDir, prefix] of [['C:\\mirror\\proj', '/c:/MIRROR/Proj'], ['\\\\files\\share\\proj', '//FILES/share/PROJ']]) {
+    const service = new CoreService()
+    const sftp = fakeSftp({ files: {
+      '/srv/proj/Note.md': { content: 'remote' },
+      '/srv/proj/a.png': { content: 'image' },
+    } })
+    const { handle } = harness({ service, sftp, binding: () => ({ ...MIRROR, mirrorDir }) })
+    const scope = { ...mirrorScope, workspaceRoot: mirrorDir }
+    try {
+      assert.equal((await service.read(scope, prefix + '/Note.md', {})).text, 'remote')
+      assert.equal((await service.readBytes(scope, 'a.png', { baseFile: prefix + '/Note.md' })).data.toString(), 'image')
+      await assert.rejects(service.stat(scope, prefix + '/missing.txt'), { code: 'workspace-file/not-found' })
+    } finally { handle.dispose() }
+  }
+})
+
+test('#458: Windows remote drive paths still go to SFTP', async () => {
+  const service = new CoreService()
+  const file = 'D:\\elsewhere\\x.c'
+  const sftp = fakeSftp({ files: { [file]: { content: 'remote' } } })
+  const { handle } = harness({ service, sftp, binding: () => ({ ...MIRROR, remotePath: 'E:\\work' }) })
+  try { assert.equal((await service.read(mirrorScope, 'D:/elsewhere/x.c', {})).absolutePath, file) }
+  finally { handle.dispose() }
+})
+
+test('#458: a real Windows report outside the mirror opens through the original reader', { skip: process.platform !== 'win32' }, async (t) => {
+  const { mkdtemp, mkdir, readFile, rm, writeFile } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-458-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const mirrorDir = join(dir, 'mirror')
+  await mkdir(mirrorDir)
+  const report = join(dir, 'report.md')
+  await writeFile(report, '# Local report')
+  const service = new CoreService()
+  service.read = (_scope, file) => readFile(file, 'utf8')
+  const { handle } = harness({ service, binding: () => ({ ...MIRROR, mirrorDir }) })
+  t.after(() => handle.dispose())
+  const link = '/' + report.replaceAll('\\', '/')
+  assert.equal(await service.read({ ...mirrorScope, workspaceRoot: mirrorDir }, link, {}), '# Local report')
 })
