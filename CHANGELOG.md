@@ -3,56 +3,26 @@
 All notable changes to **dsh-remote**.
 
 ## 未发布
-### keyboard-interactive 使用已解析的密码（#473）
 
-- 修复：主机只接受 keyboard-interactive、密码保存在 OS 钥匙串时必定认证失败。ssh2 要求调用方自行应答 `keyboard-interactive`，而应答此前读的是 `config.password`——钥匙串机器该字段恒为空，解析出的密码只赋给了 `opts.password`。现在把解析结果一并用于键盘交互应答。
+### SSH 连接和工作区
 
-### 原子写入用户的 ~/.ssh/config（#476）
+- 仅支持键盘交互认证的 SSH 主机现在可以使用钥匙串中保存的密码（#473）。首次连接时，OpenSSH 接受主机密钥的提示不会再中断反向转发（#480）。
+- 保存 SSH 配置时先写临时文件，再原子替换原文件。保留已有的符号链接，目标无法解析时停止写入（#476）。
+- Windows 盘符路径和 UNC 路径按大小写不敏感的方式比较，POSIX 路径仍区分大小写（#479）。
+- 本地非 Git 工作区可以发现子仓库。执行 Git 命令前会检查本地目录是否属于工作区（#491）。
+- 在文件管理器中定位镜像文件时，按系统规则比较路径，并拒绝经过镜像内部符号链接的路径（#492）。
 
-- 修复：保存机器时写入 `~/.ssh/config` 用的是直接覆盖，写到一半崩溃或磁盘满会把整份配置截断。现在先写同目录临时文件再 `rename` 落位，失败时清理临时文件并保留原配置。
+### 文件和记忆同步
 
-### 反向转发不再被 host key 提示误判为失败（#480）
+- 同步状态损坏或读取失败时，暂停自动推送并提示冲突风险。确认改动后可用 `force=true` 手动重建状态。保存状态失败时也会提示（#477）。
+- 远程指令索引首次扫描失败后，下一次组装提示词时可在一分钟的等待期后重试（#478）。
+- `rw_upload` 在受限写入模式下只允许上传工作区镜像内的文件，并检查文件类型、符号链接及大小限制（#481）。
+- 记忆同步保留远端清单中的独有条目，过滤无效文件名，并正确显示 Git 同步的忙闲状态（#493）。
 
-- 修复：首次连接一台新主机时 ssh 会输出 Warning: Permanently added ...；此前反向转发的 stderr 判定正则包含 warning，于是把这条正常提示当成转发失败，隧道在真正建立前就被拒绝，错误信息还把它说成 reverse forward failed。现在先过滤 host key 提示行，再判断真正的失败（remote port forwarding failed、Permission denied 等）。
+### 自更新
 
-### Windows 远端沙箱按大小写不敏感比较整条路径（#479）
-
-- 修复：Windows 形态下此前只折叠盘符的大小写，路径其余部分仍按大小写敏感比较。工作区根为 D:\\work 时，D:\\Work\\a.txt 这种同一目录下的合法写入会被判越界并拒绝。现在 Windows 形态（盘符或 UNC，含共享名）整条路径折叠大小写；POSIX 形态保持大小写敏感，前缀与 .. 折叠的边界不变。
-
-### 远程指令索引在扫描失败后会重试（#478）
-
-- 修复：note() 只要缓存里有该镜像的条目就直接返回，而扫描失败也会写入一条 negative cache，于是某个镜像只要在组装 prompt 时离线过一次，它的 AGENTS.md / CLAUDE.md 就一直不会被重新扫描，直到用户手动 rw_sync。现在失败项按 RETRY_AFTER_MS（60 秒）重试，成功结果仍然直接复用。
-
-### 同步状态损坏时 fail-closed 并上报保存失败（#477）
-
-- 修复：`.dsh-remote-sync-state.json` 损坏或无法读取时，此前会静默降级为空状态 `{}`，导致 `rw_sync`、`rw_push` 和后台 `auto-push` 的三方冲突保护全部失效并静默覆盖改动。现在 `readSyncState` 区分首次缺失与损坏/读错：未显式 `force=true` 时 `rw_sync`、`rw_push` 与后台 `auto-push` 均拒绝覆盖并明确报错；`syncInstructionsToMirror` 也不再覆盖已损坏的状态文件；`saveSyncState` 改为唯一临时文件原子写并回报保存失败告警。
-
-### rw_upload 补齐本地源路径沙箱、符号链接与大小守卫（#481）
-
-- 修复：`rw_upload` 此前未约束 `localPath`，受限会话可将工作区外文件或符号链接目标上传到远端，且未校验 `maxFileBytes` 与普通文件类型。现在在所有模式下均拒绝符号链接、非普通文件及超出 `maxFileBytes` 的文件；`workspace-write` 模式下将本地源限制在工作区镜像内并以官方沙箱拒绝形态返回（保留 `danger-full-access` 下从镜像外路径上传普通文件的既有能力）。
-
-### 自更新在依赖或 bundled 包变化时拒绝半更新并提示重装（#474）
-
-- 修复：自更新仅覆盖 `lib/`、`package.json` 和 `cordis.patch.yml`，此前在新版本升级 `dependencies` 或 `bundleDependencies`（如 `ssh2`）时会保留旧依赖树却照常推进 `.dsh-remote-updated` 版本标记。现在 `applyUpdate` 在写入任何文件前先比对依赖声明与 tarball 中 bundled 包的版本，若存在变化则以 `UPDATE_REQUIRES_REINSTALL` 中止并提示通过 `dsh plugin add dsh-remote` 重装，不留下半更新状态。
-
-### 自更新热切换失败时回滚旧版本并跳过已失败版本重试（#475）
-
-- 修复：热切换在 `entry.fiber.dispose()` 之后若 `entry.init()` 失败，此前备份已被提前清理且没有任何恢复流程，导致插件留在卸载状态。现在需要热切换的自更新会保留回滚快照至 `reloadSelf()` 完成；若 `init()` 失败则自动恢复旧版文件、清缓存并重新初始化旧版本；同时记录失败版本号，避免 `auto` 模式对同一份已知失败的版本反复重试（新版本发布后自动恢复）。
-
-### 修复本地非 Git 工作区 listRemoteCheckouts 崩溃及本地 repoPath 前置校验（#491）
-
-- 修复：本地非 Git 工作区（包含子 Git 仓库的目录）调用 `listRemoteCheckouts` 时，此前会调用本地适配器不存在的 `pool.exec()` 导致 HTTP 500 崩溃；现在改用 `sftp.readdir` 在限定深度内跨平台发现子仓库并跳过符号链接。
-- 修复：本地模式下 `inspectRemoteGit` 此前在 `pool.checkPath()` 校验前就对外部 `repoPath` 运行了 `git rev-parse`，现在先校验路径归属再调用 `git`。
-
-### /dsh-remote/fs revealLocal 补齐符号链接与跨平台路径围栏（#492）
-
-- 修复：`POST /dsh-remote/fs { op: 'revealLocal' }` 此前仅用大小写敏感的 `startsWith` 校验路径且未检查符号链接，镜像内指向外部的符号链接可能被直接交给系统文件管理器，且 Windows 上盘符/目录大小写差异会误拒合法路径。现在改用 `path.relative` 并接入 `assertDownloadHasNoSymlinks` 拦截符号链接。
-
-### 修复记忆同步 manifest 并集合并、条目名过滤与 busy() 状态（#493）
-
-- 修复：`peerPush` 写回远端 `manifest.json` 时不再丢弃远端已有条目，真正保持并集合并语义。
-- 修复：`peerPull` 在调用 `sftp.readFile` 读取前先按 `isEntryFile` 过滤远端 `manifest.json` 键名，不再尝试读取或持久化非法/穿越路径。
-- 修复：`createGitSyncer().busy()` 改为追踪在途同步数，空闲时正确返回 `false` 而非恒为 `true`。
+- 运行依赖或随包分发的依赖版本发生变化时，停止原地更新并提示重新安装（#474）。
+- 自更新热切换失败时尝试恢复旧版文件并重新加载。自动更新在当前进程中跳过切换失败的版本，继续检查新版（#475）。
 
 ## 2.1.0 — 2026-12-22
 
