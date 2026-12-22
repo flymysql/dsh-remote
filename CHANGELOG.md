@@ -27,6 +27,10 @@ All notable changes to **dsh-remote**.
 
 - 修复：`.dsh-remote-sync-state.json` 损坏或无法读取时，此前会静默降级为空状态 `{}`，导致 `rw_sync`、`rw_push` 和后台 `auto-push` 的三方冲突保护全部失效并静默覆盖改动。现在 `readSyncState` 区分首次缺失与损坏/读错：未显式 `force=true` 时 `rw_sync`、`rw_push` 与后台 `auto-push` 均拒绝覆盖并明确报错；`syncInstructionsToMirror` 也不再覆盖已损坏的状态文件；`saveSyncState` 改为唯一临时文件原子写并回报保存失败告警。
 
+### rw_upload 补齐本地源路径沙箱、符号链接与大小守卫（#481）
+
+- 修复：`rw_upload` 此前未约束 `localPath`，受限会话可将工作区外文件或符号链接目标上传到远端，且未校验 `maxFileBytes` 与普通文件类型。现在在所有模式下均拒绝符号链接、非普通文件及超出 `maxFileBytes` 的文件；`workspace-write` 模式下将本地源限制在工作区镜像内并以官方沙箱拒绝形态返回（保留 `danger-full-access` 下从镜像外路径上传普通文件的既有能力）。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
