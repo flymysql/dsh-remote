@@ -39,6 +39,11 @@ All notable changes to **dsh-remote**.
 
 - 修复：热切换在 `entry.fiber.dispose()` 之后若 `entry.init()` 失败，此前备份已被提前清理且没有任何恢复流程，导致插件留在卸载状态。现在需要热切换的自更新会保留回滚快照至 `reloadSelf()` 完成；若 `init()` 失败则自动恢复旧版文件、清缓存并重新初始化旧版本；同时记录失败版本号，避免 `auto` 模式对同一份已知失败的版本反复重试（新版本发布后自动恢复）。
 
+### 修复本地非 Git 工作区 listRemoteCheckouts 崩溃及本地 repoPath 前置校验（#491）
+
+- 修复：本地非 Git 工作区（包含子 Git 仓库的目录）调用 `listRemoteCheckouts` 时，此前会调用本地适配器不存在的 `pool.exec()` 导致 HTTP 500 崩溃；现在改用 `sftp.readdir` 在限定深度内跨平台发现子仓库并跳过符号链接。
+- 修复：本地模式下 `inspectRemoteGit` 此前在 `pool.checkPath()` 校验前就对外部 `repoPath` 运行了 `git rev-parse`，现在先校验路径归属再调用 `git`。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
