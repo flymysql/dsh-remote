@@ -35,6 +35,10 @@ All notable changes to **dsh-remote**.
 
 - 修复：自更新仅覆盖 `lib/`、`package.json` 和 `cordis.patch.yml`，此前在新版本升级 `dependencies` 或 `bundleDependencies`（如 `ssh2`）时会保留旧依赖树却照常推进 `.dsh-remote-updated` 版本标记。现在 `applyUpdate` 在写入任何文件前先比对依赖声明与 tarball 中 bundled 包的版本，若存在变化则以 `UPDATE_REQUIRES_REINSTALL` 中止并提示通过 `dsh plugin add dsh-remote` 重装，不留下半更新状态。
 
+### 自更新热切换失败时回滚旧版本并跳过已失败版本重试（#475）
+
+- 修复：热切换在 `entry.fiber.dispose()` 之后若 `entry.init()` 失败，此前备份已被提前清理且没有任何恢复流程，导致插件留在卸载状态。现在需要热切换的自更新会保留回滚快照至 `reloadSelf()` 完成；若 `init()` 失败则自动恢复旧版文件、清缓存并重新初始化旧版本；同时记录失败版本号，避免 `auto` 模式对同一份已知失败的版本反复重试（新版本发布后自动恢复）。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
