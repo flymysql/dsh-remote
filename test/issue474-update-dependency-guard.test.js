@@ -135,3 +135,20 @@ test('applyUpdate proceeds normally when dependencies and bundled versions match
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('missing node_modules and unreadable bundled manifests require a reinstall', async () => {
+  const dir = setupInstall()
+  try {
+    const tgz = path.join(dir, 'next.tgz')
+    for (const manifest of ['{', '{"version":"1.16.0"}']) {
+      if (manifest !== '{') rmSync(path.join(dir, 'node_modules'), { recursive: true })
+      writeFileSync(tgz, makeTarball({
+        'package.json': JSON.stringify({ name: 'dsh-remote', version: '2.1.1', dependencies: { ssh2: '^1.16.0' }, bundleDependencies: ['ssh2'] }),
+        'lib/index.js': VALID_INDEX,
+        'node_modules/ssh2/package.json': manifest,
+      }))
+      await assert.rejects(applyUpdate('2.1.1', { dir, tarballPath: tgz }), { code: 'UPDATE_REQUIRES_REINSTALL' })
+      assert.equal(existsSync(path.join(dir, '.dsh-remote-updated')), false)
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})

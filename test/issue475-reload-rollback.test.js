@@ -149,3 +149,48 @@ test('auto-updater skips a version whose reload previously failed, but picks up 
   assert.equal(applyCalls, 1)
   assert.equal(reloadCalls, 1)
 })
+
+test('a fresh updater sees the failed version during recovery and the old fiber starts enabled', async () => {
+  const { dir, tgz } = setupPackage()
+  try {
+    await applyUpdate('2.1.1', { dir, tarballPath: tgz, retainRollback: true })
+    await assert.rejects(applyUpdate('2.1.1', { dir, tarballPath: tgz }), /already in progress/)
+    let cleanup = 0, starts = 0
+    const entry = {
+      options: { id: 'dsh-remote' },
+      fiber: { dispose() {} },
+      async init() {
+        if (++starts === 1) {
+          entry.fiber = {
+            async await() { throw new Error('startup failed') },
+            dispose() { cleanup++; entry.options.disabled = true },
+          }
+          return
+        }
+        const fresh = await import('../lib/update.js?recovered')
+        assert.equal(fresh.lastSelfReload(dir)?.version, '2.1.1')
+        assert.equal(fresh.lastSelfReload(dir)?.ok, false)
+        assert.equal(entry.options.disabled, undefined)
+        entry.fiber = { async await() {} }
+      },
+    }
+    const result = await reloadSelf({ entries: () => [entry] }, { dir })
+    assert.equal(result.recovered, true, JSON.stringify(result))
+    assert.equal(cleanup, 1)
+    assert.equal(starts, 2)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('a failed disk restore retains the backup and does not report a successful rollback', async () => {
+  const { dir, tgz } = setupPackage()
+  try {
+    await applyUpdate('2.1.1', { dir, tarballPath: tgz, retainRollback: true,
+      restoreFile() { throw new Error('disk error') } })
+    const entry = { options: { id: 'dsh-remote' }, dispose() {}, init() { throw new Error('broken') } }
+    const result = await reloadSelf({ entries: () => [entry] }, { dir })
+    assert.equal(result.rolledBack, false)
+    assert.equal(result.recovered, false)
+    assert.match(result.rollbackError, /disk error/)
+    assert.ok(readdirSync(dir).some(name => name.startsWith('.dsh-remote-update-')))
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})

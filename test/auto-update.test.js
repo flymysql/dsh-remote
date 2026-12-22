@@ -95,3 +95,19 @@ test('source checkouts never start timers or probe the registry', async () => {
   const f = fixture({ isInstalled: () => false }); await f.updater.start()
   assert.equal(f.calls.probe, 0); assert.equal(f.updater.snapshot().phase, 'unsupported')
 })
+
+test('a failed version still on disk does not block a newer release', async () => {
+  let latest = '1.0.1'
+  const f = fixture({
+    diskVersion: () => '1.0.1',
+    lastReload: () => ({ ok: false, version: '1.0.1', reason: 'failed' }),
+    probe: async () => ({ version: latest }),
+  })
+  await f.updater.start()
+  assert.equal(f.calls.reload, 0)
+  assert.deepEqual(f.calls.apply, [])
+  latest = '1.0.2'
+  await f.updater.check({ force: true })
+  assert.deepEqual(f.calls.apply, ['1.0.2'])
+  assert.equal(f.calls.reload, 1)
+})
