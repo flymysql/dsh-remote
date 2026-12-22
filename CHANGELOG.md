@@ -2,6 +2,12 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### 修复本地非 Git 工作区 listRemoteCheckouts 崩溃及本地 repoPath 前置校验（#491）
+
+- 修复：本地非 Git 工作区（包含子 Git 仓库的目录）调用 `listRemoteCheckouts` 时，此前会调用本地适配器不存在的 `pool.exec()` 导致 HTTP 500 崩溃；现在改用 `sftp.readdir` 在限定深度内跨平台发现子仓库并跳过符号链接。
+- 修复：本地模式下 `inspectRemoteGit` 此前在 `pool.checkPath()` 校验前就对外部 `repoPath` 运行了 `git rev-parse`，现在先校验路径归属再调用 `git`。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
