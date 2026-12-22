@@ -2,6 +2,11 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### 远程指令索引在扫描失败后会重试（#478）
+
+- 修复：note() 只要缓存里有该镜像的条目就直接返回，而扫描失败也会写入一条 negative cache，于是某个镜像只要在组装 prompt 时离线过一次，它的 AGENTS.md / CLAUDE.md 就一直不会被重新扫描，直到用户手动 rw_sync。现在失败项按 RETRY_AFTER_MS（60 秒）重试，成功结果仍然直接复用。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
