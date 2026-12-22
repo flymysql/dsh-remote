@@ -2,6 +2,11 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### 反向转发不再被 host key 提示误判为失败（#480）
+
+- 修复：首次连接一台新主机时 ssh 会输出 Warning: Permanently added ...；此前反向转发的 stderr 判定正则包含 warning，于是把这条正常提示当成转发失败，隧道在真正建立前就被拒绝，错误信息还把它说成 reverse forward failed。现在先过滤 host key 提示行，再判断真正的失败（remote port forwarding failed、Permission denied 等）。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
