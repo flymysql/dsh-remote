@@ -23,6 +23,10 @@ All notable changes to **dsh-remote**.
 
 - 修复：note() 只要缓存里有该镜像的条目就直接返回，而扫描失败也会写入一条 negative cache，于是某个镜像只要在组装 prompt 时离线过一次，它的 AGENTS.md / CLAUDE.md 就一直不会被重新扫描，直到用户手动 rw_sync。现在失败项按 RETRY_AFTER_MS（60 秒）重试，成功结果仍然直接复用。
 
+### 同步状态损坏时 fail-closed 并上报保存失败（#477）
+
+- 修复：`.dsh-remote-sync-state.json` 损坏或无法读取时，此前会静默降级为空状态 `{}`，导致 `rw_sync`、`rw_push` 和后台 `auto-push` 的三方冲突保护全部失效并静默覆盖改动。现在 `readSyncState` 区分首次缺失与损坏/读错：未显式 `force=true` 时 `rw_sync`、`rw_push` 与后台 `auto-push` 均拒绝覆盖并明确报错；`syncInstructionsToMirror` 也不再覆盖已损坏的状态文件；`saveSyncState` 改为唯一临时文件原子写并回报保存失败告警。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
