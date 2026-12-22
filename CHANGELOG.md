@@ -2,6 +2,11 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### rw_upload 补齐本地源路径沙箱、符号链接与大小守卫（#481）
+
+- 修复：`rw_upload` 此前未约束 `localPath`，受限会话可将工作区外文件或符号链接目标上传到远端，且未校验 `maxFileBytes` 与普通文件类型。现在在所有模式下均拒绝符号链接、非普通文件及超出 `maxFileBytes` 的文件；`workspace-write` 模式下将本地源限制在工作区镜像内并以官方沙箱拒绝形态返回（保留 `danger-full-access` 下从镜像外路径上传普通文件的既有能力）。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
