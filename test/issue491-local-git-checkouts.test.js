@@ -34,9 +34,11 @@ test('listRemoteCheckouts discovers nested Git repos in a local non-Git workspac
     const res = await listRemoteCheckouts({ pool, ws: dir, bound: true })
     assert.equal(res.ok, true)
     assert.equal(res.available, true)
-    const norm = (p) => (process.platform === 'win32' ? p.replace(/\//g, '\\').toLowerCase() : p)
+    // Use the same native canonicalization as fs.promises.realpath in the
+    // workspace adapter, including Windows short names in RUNNER_TEMP.
+    const norm = (p) => realpathSync.native(p)
     const found = res.entries.map((e) => norm(e.path)).sort()
-    assert.deepEqual(found, [norm(realpathSync(subA)), norm(realpathSync(subB))].sort())
+    assert.deepEqual(found, [norm(subA), norm(subB)].sort())
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -56,6 +58,10 @@ test('inspectRemoteGit checks pool.checkPath BEFORE invoking git for a local wor
     await assert.rejects(
       () => inspectRemoteGit({ pool, ws: dir, bound: true }, { action: 'status', repoPath: outside }),
       (err) => err.httpStatus === 403 && err.code === 'LOCAL_WORKSPACE_PATH',
+    )
+    await assert.rejects(
+      () => listRemoteCheckouts({ pool, ws: outside, bound: true }),
+      { code: 'LOCAL_WORKSPACE_PATH' },
     )
     assert.equal(gitCalls, 0, 'git must not be spawned on an unchecked foreign repoPath')
   } finally {

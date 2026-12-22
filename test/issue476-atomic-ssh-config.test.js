@@ -80,6 +80,9 @@ test('symlinked ~/.ssh/config preserves the symlink and atomically replaces its 
     assert.equal(lstatSync(link).isSymbolicLink(), true, 'symlink itself must remain a symlink')
     assert.equal(readFileSync(target, 'utf8'), 'Host updated\n', 'target receives the atomic update')
     assert.deepEqual(readdirSync(dir).sort(), ['config', 'dotfiles-config'], 'no temp file left behind')
+    rmSync(target)
+    assert.throws(() => writeSshConfig('Host broken\n', link), { code: 'ENOENT' })
+    assert.equal(lstatSync(link).isSymbolicLink(), true)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

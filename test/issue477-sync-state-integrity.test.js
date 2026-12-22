@@ -39,6 +39,11 @@ test('readSyncState distinguishes missing, ok, corrupt JSON, non-object JSON, an
     assert.equal(nonObj.status, 'corrupt')
     assert.match(nonObj.error, /object/i)
 
+    for (const bad of [null, {}, { size: -1, mtime: 1 }, { size: 2, mtime: 'bad' }]) {
+      writeFileSync(file, JSON.stringify({ 'a.txt': bad }))
+      assert.equal(readSyncState(dir).status, 'corrupt')
+    }
+
     rmSync(file)
     mkdirSync(file)
     const isDir = readSyncState(dir)

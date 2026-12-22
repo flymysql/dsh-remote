@@ -54,3 +54,18 @@ test('a completed scan is still reused without re-scanning', async () => {
   await sleep(40)
   assert.equal(counter.calls, 0, 'a cached index must not trigger a new scan')
 })
+
+test('a failed root listing retries even when opening SFTP succeeded', async () => {
+  const index = createInstructionIndex()
+  let offline = true
+  const pool = { sftp: async () => ({ readdir: async () => {
+    if (offline) throw new Error('offline')
+    return []
+  } }) }
+  const input = { pool, ws: WS, mirrorDir: MIRROR }
+  assert.equal(await index.refresh(input), null)
+  offline = false
+  index._cache.get(MIRROR).failedAt -= 61000
+  index.note(input)
+  assert.deepEqual((await index.refresh(input)).files, [])
+})
