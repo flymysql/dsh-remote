@@ -7,6 +7,10 @@ All notable changes to **dsh-remote**.
 
 - 修复：主机只接受 keyboard-interactive、密码保存在 OS 钥匙串时必定认证失败。ssh2 要求调用方自行应答 `keyboard-interactive`，而应答此前读的是 `config.password`——钥匙串机器该字段恒为空，解析出的密码只赋给了 `opts.password`。现在把解析结果一并用于键盘交互应答。
 
+### 原子写入用户的 ~/.ssh/config（#476）
+
+- 修复：保存机器时写入 `~/.ssh/config` 用的是直接覆盖，写到一半崩溃或磁盘满会把整份配置截断。现在先写同目录临时文件再 `rename` 落位，失败时清理临时文件并保留原配置。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
