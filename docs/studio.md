@@ -1,16 +1,20 @@
-# dsh-remote 2.0 远程工作台
+# dsh-remote 2.1 远程工作台
 
-## 从 1.x 升级
+## 从 1.x 或 2.0.x 升级
 
 沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.0.1
+dsh plugin --profile web add --save-exact dsh-remote@2.1.0
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
 
+如果使用 OpenSSH，请在升级前检查 `<DSH_HOME>/remote-workspaces/known_hosts`。文件存在时，2.1 会同时读取它和 `~/.ssh/known_hosts`，临时覆盖自定义的 `UserKnownHostsFile`。任一文件中的普通密钥匹配都可能通过校验。请核实指纹，确认所需记录都已迁入 SSH 配置指定的文件后，再移走旧文件。原生后端的 JSON 记录不受影响。
+
 ## 从这里开始
+
+2.1 支持在文件树顶部切换 Git 工作树。文件树、搜索和相对链接跟随选择，Agent 仍在原会话目录工作。在 Git 页签选择「提交历史」可逐文件查看差异。合并提交展示相对第一父提交的改动。
 
 在 DSH Web 打开已绑定 SSH 工作目录的会话。对话末尾会自动汇总已记录的编辑和命令。点击「查看过程」回看该轮，或从文件树、文件页和 Git 改动页打开「AI 工作记录」跟随最新一轮。
 
@@ -49,7 +53,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.0.1.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.1.0.tgz
 dsh web
 ```
 
@@ -121,7 +125,11 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-To upgrade from 1.x, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.0.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade from 1.x or 2.0.x, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.1.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+
+If you use OpenSSH, check for `<DSH_HOME>/remote-workspaces/known_hosts`. While that file exists, 2.1 checks both it and `~/.ssh/known_hosts` in place of custom `UserKnownHostsFile` settings. Either file can supply a matching key. Verify fingerprints and migrate the records you need to your configured SSH files before moving the legacy file aside.
+
+Switch worktrees in the file tree to browse a different checkout while the agent keeps its original working directory. In the Git panel, **Commit history** shows per-file diffs against the first parent.
 
 Open **AI activity** from the remote file tree, file view or Git panel. Overview, Impact, Checks, Benchmarks, Artifacts and Architecture use the loaded transcript. Symbol names and diagram edges are inferred from visible edits and simple arrow notation. Only opening or downloading a file reads its contents. The Agents view combines recorded delegations with the host’s live worktree sessions. Resources samples the current SSH host through Python every five seconds while visible and keeps at most 60 samples in memory. GPU reporting requires NVIDIA tools on Linux. Command totals count attempts, including failed retries. File totals cover recorded edits only. **Manual tools** target DSH Web 0.3.0-rc.3 on POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
 
