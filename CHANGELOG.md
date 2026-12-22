@@ -31,6 +31,10 @@ All notable changes to **dsh-remote**.
 
 - 修复：`rw_upload` 此前未约束 `localPath`，受限会话可将工作区外文件或符号链接目标上传到远端，且未校验 `maxFileBytes` 与普通文件类型。现在在所有模式下均拒绝符号链接、非普通文件及超出 `maxFileBytes` 的文件；`workspace-write` 模式下将本地源限制在工作区镜像内并以官方沙箱拒绝形态返回（保留 `danger-full-access` 下从镜像外路径上传普通文件的既有能力）。
 
+### 自更新在依赖或 bundled 包变化时拒绝半更新并提示重装（#474）
+
+- 修复：自更新仅覆盖 `lib/`、`package.json` 和 `cordis.patch.yml`，此前在新版本升级 `dependencies` 或 `bundleDependencies`（如 `ssh2`）时会保留旧依赖树却照常推进 `.dsh-remote-updated` 版本标记。现在 `applyUpdate` 在写入任何文件前先比对依赖声明与 tarball 中 bundled 包的版本，若存在变化则以 `UPDATE_REQUIRES_REINSTALL` 中止并提示通过 `dsh plugin add dsh-remote` 重装，不留下半更新状态。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
