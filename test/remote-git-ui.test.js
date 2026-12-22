@@ -165,3 +165,34 @@ test('Git empty, unavailable, bounded and failed states remain explicit and retr
   state = { ok: false, error: 'remote permission denied' }; await action(ui, tree, '刷新').onClick(); tree = await ui.settleComponent(body, p)
   assert.match(ui.textOf(tree), /remote permission denied/); assert.match(ui.textOf(tree), /上次成功读取/)
 })
+
+test('the 15s background poll keeps the open diff visible while it revalidates', async t => {
+  const requests = []
+  let diffCalls = 0
+  let release = null
+  const ui = mountClient({ effectDependencies: true, fetch: async url => {
+    const q = new URL(String(url), 'http://localhost').searchParams
+    const action = q.get('action'); requests.push(action)
+    if (action === 'diff') { diffCalls++; if (diffCalls > 1) await new Promise((resolve) => { release = resolve }) }
+    return reply(action === 'status' ? status() : { ok: true, available: true, patch: patch('WORKING_CHANGE') })
+  } })
+  t.after(() => ui.dispose())
+  const body = ui.body('dsh-remote/changes'), p = props('a')
+  let tree = await ui.settleComponent(body, p)
+  assert.match(ui.textOf(tree), /WORKING_CHANGE/)
+  assert.ok(ui.intervals().includes(15000), 'the Git tab keeps its 15s status poll')
+
+  // Fire the poll. The second diff request stays pending while we inspect the
+  // screen, so this is exactly the window in which it used to blank out.
+  await ui.fireIntervals()
+  await ui.tick(4)
+  tree = await ui.settleComponent(body, p)
+  assert.ok(diffCalls >= 2, 'the poll revalidated the diff')
+  assert.match(ui.textOf(tree), /WORKING_CHANGE/, 'the open diff stays on screen while the poll is in flight')
+  assert.doesNotMatch(ui.textOf(tree), /正在读取差异/, 'no loading flash replaces the diff')
+  assert.doesNotMatch(ui.textOf(tree), /正在刷新/, 'the silent poll does not show the busy banner')
+  release?.()
+  await ui.tick(6)
+  tree = await ui.settleComponent(body, p)
+  assert.match(ui.textOf(tree), /WORKING_CHANGE/)
+})
