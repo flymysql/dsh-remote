@@ -2,6 +2,11 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### Git 页签的 status 轮询只在内容变化时刷新 diff（#504）
+
+- 修复：15 秒轮询成功后无条件把 `git.revision` 加一，而选中文件的 diff effect 依赖它，于是每轮轮询都会中断在途请求并重新向远端请求一次 `git diff`，即使 status 完全没变。现在先比较 status 的实质内容（分支、工作区、truncated、文件列表的 path/indexStatus/worktreeStatus/previousPath），没有变化就不动 revision，已打开的 diff 不再被反复重取。
+
 ## 2.1.1 — 2026-12-22
 
 ### 远程会话中的本地文件（#458）
