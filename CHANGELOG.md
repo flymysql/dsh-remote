@@ -48,6 +48,12 @@ All notable changes to **dsh-remote**.
 
 - 修复：`POST /dsh-remote/fs { op: 'revealLocal' }` 此前仅用大小写敏感的 `startsWith` 校验路径且未检查符号链接，镜像内指向外部的符号链接可能被直接交给系统文件管理器，且 Windows 上盘符/目录大小写差异会误拒合法路径。现在改用 `path.relative` 并接入 `assertDownloadHasNoSymlinks` 拦截符号链接。
 
+### 修复记忆同步 manifest 并集合并、条目名过滤与 busy() 状态（#493）
+
+- 修复：`peerPush` 写回远端 `manifest.json` 时不再丢弃远端已有条目，真正保持并集合并语义。
+- 修复：`peerPull` 在调用 `sftp.readFile` 读取前先按 `isEntryFile` 过滤远端 `manifest.json` 键名，不再尝试读取或持久化非法/穿越路径。
+- 修复：`createGitSyncer().busy()` 改为追踪在途同步数，空闲时正确返回 `false` 而非恒为 `true`。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
