@@ -2,6 +2,11 @@
 
 All notable changes to **dsh-remote**.
 
+## 未发布
+### 自更新在依赖或 bundled 包变化时拒绝半更新并提示重装（#474）
+
+- 修复：自更新仅覆盖 `lib/`、`package.json` 和 `cordis.patch.yml`，此前在新版本升级 `dependencies` 或 `bundleDependencies`（如 `ssh2`）时会保留旧依赖树却照常推进 `.dsh-remote-updated` 版本标记。现在 `applyUpdate` 在写入任何文件前先比对依赖声明与 tarball 中 bundled 包的版本，若存在变化则以 `UPDATE_REQUIRES_REINSTALL` 中止并提示通过 `dsh plugin add dsh-remote` 重装，不留下半更新状态。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
