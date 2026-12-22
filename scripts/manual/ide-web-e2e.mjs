@@ -274,9 +274,18 @@ try {
   await toolbar.getByRole('button', { name: '打开远程终端', exact: true }).click()
   await page.locator('[data-rw-ide-editor]:not([inert]) .xterm').last().waitFor()
   await page.setViewportSize({ width: 1500, height: 1000 })
+  // #368: both preferences must survive a real reload, even after a narrow
+  // viewport. Exercise a non-default chat width as well as the resized tree.
+  await setChatWidth(360)
   await selectSession('ide-secondary')
   await page.locator('[data-rw-ide-shell="ide-secondary"]').waitFor()
   await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'second-only.txt' }).waitFor()
+  const restoredWidths = await (await page.waitForFunction(expectedLeft => {
+    const tree = document.querySelector('[data-rw-ide-tree]'), chat = document.querySelector('[data-rw-ide-chat]')
+    if (!tree || !chat) return false
+    const left = tree.getBoundingClientRect().width, right = chat.getBoundingClientRect().width
+    return Math.abs(left - expectedLeft) < 2 && Math.abs(right - 360) < 2 && { left, right }
+  }, left.width + 56)).jsonValue()
   assert.equal(await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.txt' }).count(), 0)
   await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'second-only.txt' }).click()
   const secondEditor = page.locator('[data-rw-ide-editor] textarea')
@@ -338,7 +347,7 @@ try {
   fs.writeFileSync(path.join(artifacts, 'agent-artifact-verification.json'), JSON.stringify({ actualAgentSteps: artifactStatus.step, tool: 'rw_write_file', generatedRemoteBytesVerified: true, conflictingMirrorIgnored: true, structuredMissingCode: missing.code, localPreviewReadOnly: true, publicationRevisionChecked: true, publishedRemoteBytesVerified: true, coreLinksClicked: ['generated.html', 'legacy-only.html'] }, null, 2))
 
   assert.deepEqual(errors, []); assert.deepEqual(servedProblems, [])
-  fs.writeFileSync(path.join(artifacts, 'verification.json'), JSON.stringify({ dshVersion: require('@deepseek-ai/dsh/package.json').version, pluginVersion: JSON.parse(fs.readFileSync(path.join(modules, 'dsh-remote/package.json'), 'utf8')).version, packageMode: process.env.IT_IDE_SOURCE === '1' ? 'source-copy' : 'installed', modelMode: 'scripted model with actual SSH/SFTP and GCC process', actualAgentSteps: status.step, actualCompilerArtifact: true, initialAndLastClosedWelcome: true, responsiveHeaderWidths: [280,360,400], compactHeaderAndDisclosure: true, headerOverlapChecks: headerChecks.length, originalChatAndDraftRetained: true, widthAndNarrowPanes: true, remoteSessionIsolation: true, localWorkspace: true, menusAndDialogsOnTop: true, generatedCoreLinksAndLocalRecovery: true, pageErrors: errors }, null, 2))
+  fs.writeFileSync(path.join(artifacts, 'verification.json'), JSON.stringify({ dshVersion: require('@deepseek-ai/dsh/package.json').version, pluginVersion: JSON.parse(fs.readFileSync(path.join(modules, 'dsh-remote/package.json'), 'utf8')).version, packageMode: process.env.IT_IDE_SOURCE === '1' ? 'source-copy' : 'installed', modelMode: 'scripted model with actual SSH/SFTP and GCC process', actualAgentSteps: status.step, actualCompilerArtifact: true, initialAndLastClosedWelcome: true, responsiveHeaderWidths: [280,360,400], compactHeaderAndDisclosure: true, headerOverlapChecks: headerChecks.length, originalChatAndDraftRetained: true, widthAndNarrowPanes: true, widthsAfterReload: restoredWidths, remoteSessionIsolation: true, localWorkspace: true, menusAndDialogsOnTop: true, generatedCoreLinksAndLocalRecovery: true, pageErrors: errors }, null, 2))
   for (const obsolete of ['failure.png', 'ide-failure-state.json', 'ide-header-280.png', 'ide-header-360.png', 'ide-header-400.png']) fs.rmSync(path.join(artifacts, obsolete), { force: true })
   console.log('PASS IDE: actual Agent/GCC task survives switches; one original chat; original native editor and unsaved draft preserved; 3 columns; keyboard/drag persisted width; narrow panes; remote-session identity; local workspace; native menus/settings/dialogs above the IDE; actual Agent core links and explicit local-mirror recovery.')
   console.log('Artifacts:', artifacts)
