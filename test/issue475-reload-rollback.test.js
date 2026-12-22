@@ -194,3 +194,21 @@ test('a failed disk restore retains the backup and does not report a successful 
     assert.ok(readdirSync(dir).some(name => name.startsWith('.dsh-remote-update-')))
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('a loader that logs an import error and resolves init without a live fiber still rolls back', async () => {
+  const { dir, tgz } = setupPackage()
+  try {
+    await applyUpdate('2.1.1', { dir, tarballPath: tgz, retainRollback: true })
+    const entry = {
+      options: { id: 'dsh-remote' },
+      fiber: { uid: 1, dispose() { this.uid = null } },
+      init() {
+        if (readFileSync(path.join(dir, 'lib/index.js'), 'utf8') === OLD_INDEX) entry.fiber = { uid: 2 }
+      },
+    }
+    const result = await reloadSelf({ entries: () => [entry] }, { dir })
+    assert.equal(result.recovered, true)
+    assert.match(result.reason, /replacement plugin fiber/)
+    assert.equal(entry.fiber.uid, 2)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
