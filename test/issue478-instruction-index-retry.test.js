@@ -5,12 +5,15 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 
 import { createInstructionIndex } from '../lib/instructions.js'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const WS = '/home/u/proj'
-const MIRROR = '/tmp/mirror-478'
+// Match keyOfDir()'s path.resolve() on both POSIX and Windows.
+const MIRROR = path.resolve(tmpdir(), 'mirror-478')
 
 function failingPool(counter) {
   return { sftp: async () => { counter.calls += 1; throw new Error('offline') } }
