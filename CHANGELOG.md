@@ -44,6 +44,10 @@ All notable changes to **dsh-remote**.
 - 修复：本地非 Git 工作区（包含子 Git 仓库的目录）调用 `listRemoteCheckouts` 时，此前会调用本地适配器不存在的 `pool.exec()` 导致 HTTP 500 崩溃；现在改用 `sftp.readdir` 在限定深度内跨平台发现子仓库并跳过符号链接。
 - 修复：本地模式下 `inspectRemoteGit` 此前在 `pool.checkPath()` 校验前就对外部 `repoPath` 运行了 `git rev-parse`，现在先校验路径归属再调用 `git`。
 
+### /dsh-remote/fs revealLocal 补齐符号链接与跨平台路径围栏（#492）
+
+- 修复：`POST /dsh-remote/fs { op: 'revealLocal' }` 此前仅用大小写敏感的 `startsWith` 校验路径且未检查符号链接，镜像内指向外部的符号链接可能被直接交给系统文件管理器，且 Windows 上盘符/目录大小写差异会误拒合法路径。现在改用 `path.relative` 并接入 `assertDownloadHasNoSymlinks` 拦截符号链接。
+
 ## 2.1.0 — 2026-12-22
 
 ### Git 工作树和提交历史（#464、#465）
