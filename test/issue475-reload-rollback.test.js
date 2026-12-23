@@ -191,7 +191,16 @@ test('a failed disk restore retains the backup and does not report a successful 
     assert.equal(result.rolledBack, false)
     assert.equal(result.recovered, false)
     assert.match(result.rollbackError, /disk error/)
-    assert.ok(readdirSync(dir).some(name => name.startsWith('.dsh-remote-update-')))
+    const backups = readdirSync(dir).filter(name => name.startsWith('.dsh-remote-update-'))
+    assert.equal(backups.length, 1)
+    const recovery = readFileSync(path.join(dir, '.dsh-remote-recovery'), 'utf8')
+    assert.match(recovery, /backup retained at .*dsh-remote-update-/)
+    await assert.rejects(
+      applyUpdate('2.1.1', { dir, tarballPath: tgz }),
+      /update requires manual recovery; refusing to create another backup/,
+    )
+    assert.deepEqual(readdirSync(dir).filter(name => name.startsWith('.dsh-remote-update-')), backups,
+      'automatic retry must not accumulate another backup after rollbackError')
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

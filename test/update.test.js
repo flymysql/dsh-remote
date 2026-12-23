@@ -9,6 +9,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { gzipSync } from 'node:zlib'
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,6 +28,7 @@ import {
   gtVersion,
   isInstalledCopy,
   LOADED_VERSION,
+  parseTar,
   reloadSelf,
   scheduleSelfReload,
   selfDir,
@@ -36,7 +38,7 @@ import {
 // ── fabricated npm tarball (POSIX ustar, regular files only) ──────────────
 
 /** One 512-byte ustar header for a regular file of `size` bytes. */
-function tarHeader(name, size) {
+function tarHeader(name, size, type = '0', prefix = '') {
   const h = Buffer.alloc(512)
   h.write(name, 0, 100, 'utf8')
   h.write('000644 \0', 100, 8, 'ascii') // mode
@@ -45,9 +47,10 @@ function tarHeader(name, size) {
   h.write(size.toString(8).padStart(11, '0') + '\0', 124, 12, 'ascii')
   h.write('00000000000\0', 136, 12, 'ascii') // mtime
   h.write('        ', 148, 8, 'ascii') // checksum placeholder
-  h.write('0', 156, 1, 'ascii') // typeflag: regular file
+  h.write(type, 156, 1, 'ascii')
   h.write('ustar\0', 257, 6, 'ascii')
   h.write('00', 263, 2, 'ascii')
+  h.write(prefix, 345, 155, 'utf8')
   let sum = 0
   for (const b of h) sum += b
   h.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii')
@@ -213,6 +216,43 @@ test('applyUpdate refuses tarball entries that escape the package directory', as
   }
 })
 
+test('applyUpdate rejects normalized duplicate tar paths instead of silently overwriting', async () => {
+  const dir = makeInstall()
+  try {
+    const tarball = makeTarball({
+      'package.json': NEW_FILES['package.json'],
+      'lib/index.js': NEW_INDEX,
+      'lib/./client.js': 'first path variant must not be overwritten',
+      'lib/client.js': 'second path variant must fail the whole update',
+    })
+    await assert.rejects(
+      () => applyUpdate('0.2.0', { dir, fetchImpl: makeFetch({ version: '0.2.0', tarball }) }),
+      /duplicate tarball path: package\/lib\/client\.js/,
+    )
+    assert.equal(readFileSync(path.join(dir, 'lib', 'client.js'), 'utf8'), 'OLD CLIENT')
+    assert.equal(JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).version, '0.1.0')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('parseTar supports ustar prefixes and fails closed on PAX/GNU long-name records', () => {
+  const data = Buffer.from('long path payload')
+  const prefix = 'package/lib/' + 'nested/'.repeat(18) + 'deep'
+  const header = tarHeader('module.js', data.length, '0', prefix)
+  const padding = Buffer.alloc(512 - data.length)
+  assert.deepEqual(parseTar(Buffer.concat([header, data, padding, Buffer.alloc(1024)])), [{
+    name: prefix + '/module.js', data, type: '0',
+  }])
+  for (const type of ['x', 'g', 'L', 'K']) {
+    const extended = tarHeader('././@LongName', data.length, type)
+    assert.throws(
+      () => parseTar(Buffer.concat([extended, data, padding, Buffer.alloc(1024)])),
+      new RegExp(`unsupported tar long-path metadata \\(${type}\\)`),
+    )
+  }
+})
+
 test('applyUpdate accepts a relative install directory', async () => {
   const dir = makeInstall()
   try {
@@ -337,6 +377,15 @@ test('a rollback failure retains the backup and reports the original failure', a
     const leftovers = readdirSync(dir).filter((n) => n.startsWith('.dsh-remote-update-'))
     assert.equal(leftovers.length, 1, 'the backup directory must be retained when rollback itself fails')
     assert.equal(existsSync(path.join(dir, leftovers[0], 'backup')), true)
+    const marker = path.join(dir, '.dsh-remote-recovery')
+    assert.equal(existsSync(marker), true)
+    assert.match(readFileSync(marker, 'utf8'), /backup retained at .*dsh-remote-update-/)
+    await assert.rejects(
+      () => applyUpdate('0.2.0', { dir, fetchImpl }),
+      /update requires manual recovery; refusing to create another backup/,
+    )
+    assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('.dsh-remote-update-')), leftovers,
+      'a retry must refuse before creating another backup')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -634,6 +683,79 @@ test('clearSelfModuleCache honours an explicit package dir', () => {
     assert.equal(clearSelfModuleCache({ internal: { loadCache } }, dir), 1)
     assert.equal(Map.prototype.has.call(loadCache, url), false)
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function makeInstalledCacheDir(prefix) {
+  const home = mkdtempSync(path.join(tmpdir(), prefix))
+  return { home, dir: path.join(home, 'node_modules', 'dsh-remote') }
+}
+
+test('clearSelfModuleCache evicts bundled CJS dependencies as well as lib files', () => {
+  const { home, dir } = makeInstalledCacheDir('dsh-remote-clear-bundle-')
+  try {
+    mkdirSync(path.join(dir, 'lib'), { recursive: true })
+    mkdirSync(path.join(dir, 'node_modules', 'ssh2', 'lib'), { recursive: true })
+    writeFileSync(path.join(dir, 'lib', 'index.js'), 'export const a = 1\n')
+    writeFileSync(path.join(dir, 'node_modules', 'ssh2', 'lib', 'index.js'), 'module.exports = {}\n')
+    const urls = [
+      pathToFileURL(path.join(dir, 'lib', 'index.js')).href,
+      pathToFileURL(path.join(dir, 'node_modules', 'ssh2', 'lib', 'index.js')).href,
+    ]
+    const loadCache = new Map(urls.map((url) => [url, { stub: true }]))
+    assert.equal(clearSelfModuleCache({ internal: { loadCache } }, dir), 2)
+    for (const url of urls) assert.equal(Map.prototype.has.call(loadCache, url), false)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('clearSelfModuleCache really reloads a changed bundled CJS module through a /tmp realpath', () => {
+  const { home, dir } = makeInstalledCacheDir('dsh-remote-clear-real-cjs-')
+  const req = createRequire(import.meta.url)
+  let cacheKey
+  try {
+    const file = path.join(dir, 'node_modules', 'ssh2', 'index.js')
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, 'module.exports = { version: 1 }\n')
+    assert.equal(req(file).version, 1)
+    cacheKey = req.resolve(file)
+    writeFileSync(file, 'module.exports = { version: 2 }\n')
+    assert.equal(req(file).version, 1, 'the old module must initially be cached')
+    clearSelfModuleCache({ internal: { loadCache: new Map() } }, dir)
+    assert.equal(req(file).version, 2, 'hot reload must execute the changed bytes, not cached ssh2')
+    rmSync(file, { force: true })
+    clearSelfModuleCache({ internal: { loadCache: new Map() } }, dir)
+    assert.equal(req.cache[cacheKey], undefined, 'even a deleted bundled file must leave require.cache')
+  } finally {
+    delete req.cache[cacheKey]
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('clearSelfModuleCache leaves a dev checkout host dependency caches untouched', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-remote-clear-dev-'))
+  const req = createRequire(import.meta.url)
+  let hostCacheKey
+  try {
+    const ownFile = path.join(dir, 'lib', 'index.js')
+    const hostFile = path.join(dir, 'node_modules', 'ssh2', 'index.js')
+    mkdirSync(path.dirname(ownFile), { recursive: true })
+    mkdirSync(path.dirname(hostFile), { recursive: true })
+    writeFileSync(ownFile, 'export const own = 1\n')
+    writeFileSync(hostFile, 'module.exports = { host: true }\n')
+    req(hostFile)
+    hostCacheKey = req.resolve(hostFile)
+    const ownUrl = pathToFileURL(ownFile).href
+    const hostUrl = pathToFileURL(hostFile).href
+    const loadCache = new Map([[ownUrl, { own: true }], [hostUrl, { host: true }]])
+    assert.equal(clearSelfModuleCache({ internal: { loadCache } }, dir), 1)
+    assert.equal(loadCache.has(ownUrl), false)
+    assert.equal(loadCache.has(hostUrl), true, 'dev/link node_modules belongs to the source checkout')
+    assert.ok(req.cache[hostCacheKey], 'the real host CJS cache entry must also survive')
+  } finally {
+    delete req.cache[hostCacheKey]
     rmSync(dir, { recursive: true, force: true })
   }
 })
