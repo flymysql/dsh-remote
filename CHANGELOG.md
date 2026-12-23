@@ -4,6 +4,10 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 持久 PowerShell 会话生命周期保护（#514）
+
+- 修复：为 `PersistentPowerShellSession` 补齐 `child.stdin` `error`（EPIPE）监听与写入容错；命令完成后清理 `AbortSignal` 监听避免后续中止误杀新 worker；忽略已替换旧子进程晚到的 `close` / `error` 事件，防止误清空活跃会话。
+
 ### Git 差异视图（#501、#504、#505）
 
 - 后台轮询或窗口重新获得焦点时，Git 状态未变就保留当前差异和进行中的请求。更新同一文件的差异时保留滚动位置。手动刷新和失败重试仍会重新读取差异。
