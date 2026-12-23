@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 路由校验、IPv6 终端、取消派发与审计读取（#535）
+
+- `askpassHelperSource` 直接向 `http.request(url, ...)` 传入 `URL` 对象，修复 IPv6 回环地址下终端密码登录报 `ENOTFOUND [::1]` 的问题。
+- `execWithOptionalPromotion()` 在启动后台 job 前检查 `signal?.aborted`，已取消调用不再派发远端命令。
+- 修复 `readAuditTail()` 倒序读块恰好落在 `\n`/`\r\n` 边界时误裁掉首条完整日志的问题。
+- 补齐 `/dsh-remote/fs` `rename` 缺参校验、`/dsh-remote/term-secret` 非对象 body 与异步凭据异常处理、以及 `/dsh-remote/forwards` `define` 对无效 `targetPort`（`0`/`'abc'`）的严格 400 校验。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
