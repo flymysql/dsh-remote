@@ -167,14 +167,14 @@ test('Git empty, unavailable, bounded and failed states remain explicit and retr
 })
 
 test('the 15s background poll keeps the open diff visible while it revalidates', async t => {
-  const requests = []
+  let payload = status()
   let diffCalls = 0
   let release = null
   const ui = mountClient({ effectDependencies: true, fetch: async url => {
     const q = new URL(String(url), 'http://localhost').searchParams
-    const action = q.get('action'); requests.push(action)
+    const action = q.get('action')
     if (action === 'diff') { diffCalls++; if (diffCalls > 1) await new Promise((resolve) => { release = resolve }) }
-    return reply(action === 'status' ? status() : { ok: true, available: true, patch: patch('WORKING_CHANGE') })
+    return reply(action === 'status' ? payload : { ok: true, available: true, patch: patch(diffCalls === 1 ? 'WORKING_CHANGE' : 'UPDATED_CHANGE') })
   } })
   t.after(() => ui.dispose())
   const body = ui.body('dsh-remote/changes'), p = props('a')
@@ -184,15 +184,16 @@ test('the 15s background poll keeps the open diff visible while it revalidates',
 
   // Fire the poll. The second diff request stays pending while we inspect the
   // screen, so this is exactly the window in which it used to blank out.
+  payload = status('a', { branch: 'feature' })
   await ui.fireIntervals()
   await ui.tick(4)
   tree = await ui.settleComponent(body, p)
-  assert.ok(diffCalls >= 2, 'the poll revalidated the diff')
+  assert.equal(diffCalls, 2, 'a changed status revalidates the diff once')
   assert.match(ui.textOf(tree), /WORKING_CHANGE/, 'the open diff stays on screen while the poll is in flight')
   assert.doesNotMatch(ui.textOf(tree), /正在读取差异/, 'no loading flash replaces the diff')
   assert.doesNotMatch(ui.textOf(tree), /正在刷新/, 'the silent poll does not show the busy banner')
   release?.()
   await ui.tick(6)
   tree = await ui.settleComponent(body, p)
-  assert.match(ui.textOf(tree), /WORKING_CHANGE/)
+  assert.match(ui.textOf(tree), /UPDATED_CHANGE/)
 })
