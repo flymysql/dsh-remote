@@ -11,6 +11,10 @@ All notable changes to **dsh-remote**.
 
 - 修复：`createTerminalManager().open()` 在等待 `pool.shell()` 期间预占名额，防止并发打开终端绕过 `TERMINAL_MAX_SESSIONS` 上限，并在 `dispose()` 时清理晚到的流。
 - 修复：`TerminalSession` 改用 `StringDecoder('utf8')` 解码 stdout/stderr 并在关闭时 flush，避免中文/Emoji 跨 SSH 分片时出现乱码，同时为 `stderr` 补齐 `error` 监听。
+### 端口转发配置原子写入与反向转发入站保护（#513）
+
+- 修复：`forwards.json` 改用同目录唯一临时文件 + `renameSync` 原子写（POSIX 落位前设 `0600`），避免写入中断截断全部转发配置。
+- 修复：反向转发 `_handleTcpip()` 在 `accept()` 前校验目标端口有效，并对 `net.connect()` 同步异常做兜底关闭通道，避免竞态异常逃逸。
 
 ### Git 差异视图（#501、#504、#505）
 
