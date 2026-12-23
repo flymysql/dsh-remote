@@ -1,7 +1,6 @@
-// Issue #474: applyUpdate() only unpacks package.json, cordis.patch.yml and
-// lib/**. When a newer release upgrades dependencies or bundled node_modules
-// (such as ssh2), silently applying lib/ and advancing .dsh-remote-updated
-// leaves a half-updated dependency tree behind.
+// Issue #474 / PR #512: non-bundled dependency drift and incomplete bundles
+// still fail closed. A complete candidate-owned bundled tree, however, may be
+// transactionally upgraded instead of advancing package.json over stale ssh2.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -64,7 +63,7 @@ function setupInstall({ deps = { ssh2: '^1.16.0' }, bundled = ['ssh2'], installe
   return dir
 }
 
-test('applyUpdate refuses when a bundled package version changed even with the same range', async () => {
+test('applyUpdate installs a complete bundled version change even with the same range', async () => {
   const dir = setupInstall({ installedSsh2: '1.16.0' })
   const tgz = path.join(dir, 'next.tgz')
   try {
@@ -78,12 +77,11 @@ test('applyUpdate refuses when a bundled package version changed even with the s
       'lib/index.js': VALID_INDEX,
       'node_modules/ssh2/package.json': JSON.stringify({ name: 'ssh2', version: '1.16.1' }),
     }))
-    await assert.rejects(
-      () => applyUpdate('2.1.1', { dir, tarballPath: tgz }),
-      (err) => err.code === 'UPDATE_REQUIRES_REINSTALL' && /bundled ssh2: 1\.16\.0 -> 1\.16\.1/.test(err.message),
-    )
-    assert.equal(JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).version, '2.1.0', 'installed package.json must stay untouched')
-    assert.equal(existsSync(path.join(dir, '.dsh-remote-updated')), false, 'version marker must not advance')
+    const result = await applyUpdate('2.1.1', { dir, tarballPath: tgz })
+    assert.equal(result.ok, true)
+    assert.equal(JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).version, '2.1.1')
+    assert.equal(JSON.parse(readFileSync(path.join(dir, 'node_modules', 'ssh2', 'package.json'), 'utf8')).version, '1.16.1')
+    assert.equal(readFileSync(path.join(dir, '.dsh-remote-updated'), 'utf8'), '2.1.1')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

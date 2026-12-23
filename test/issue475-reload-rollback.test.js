@@ -5,8 +5,9 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -59,6 +60,14 @@ function setupPackage() {
   return { dir, tgz }
 }
 
+function makeRetainedBackup(dir) {
+  const root = path.join(dir, `.dsh-remote-update-${randomUUID()}`)
+  mkdirSync(path.join(root, 'backup'), { recursive: true })
+  writeFileSync(path.join(root, 'backup', '0'), OLD_INDEX)
+  writeFileSync(path.join(root, 'backup', '1'), JSON.stringify({ name: 'dsh-remote', version: '2.1.0' }))
+  return root
+}
+
 test('reloadSelf restores the retained backup and re-inits the old version when init fails after dispose', async () => {
   const { dir, tgz } = setupPackage()
   try {
@@ -101,7 +110,8 @@ test('a successful reloadSelf cleans up the retained rollback directory', async 
   const { dir, tgz } = setupPackage()
   try {
     await applyUpdate('2.1.1', { dir, tarballPath: tgz, retainRollback: true })
-    assert.equal(readdirSync(dir).some((n) => n.startsWith('.dsh-remote-update-')), true)
+    const orphan = makeRetainedBackup(dir)
+    assert.equal(readdirSync(dir).filter((n) => n.startsWith('.dsh-remote-update-')).length, 2)
     const entry = {
       options: { id: 'dsh-remote', name: 'dsh-remote' },
       fiber: { dispose: async () => {}, await: async () => {} },
@@ -110,9 +120,80 @@ test('a successful reloadSelf cleans up the retained rollback directory', async 
     const res = await reloadSelf({ entries: () => [entry] }, { dir })
     assert.equal(res.ok, true)
     assert.equal(res.version, '2.1.1')
+    assert.equal(existsSync(orphan), false, 'an older orphan is also reclaimed after a successful swap')
     assert.equal(readdirSync(dir).some((n) => n.startsWith('.dsh-remote-update-')), false, 'backup dir cleaned after successful swap')
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('an early apply failure preserves markerless backup-only recovery material until a successful reload', async () => {
+  const { dir, tgz } = setupPackage()
+  try {
+    const orphan = makeRetainedBackup(dir)
+    assert.equal(existsSync(path.join(dir, '.dsh-remote-recovery')), false)
+    await assert.rejects(
+      applyUpdate('2.1.1', { dir, fetchImpl: async () => { throw new Error('network offline') } }),
+      /update failed:.*network offline/,
+    )
+    assert.equal(existsSync(orphan), true, 'an early retry failure must not delete the last recovery snapshot')
+    assert.equal(readFileSync(path.join(orphan, 'backup', '0'), 'utf8'), OLD_INDEX)
+    assert.equal(readFileSync(path.join(dir, 'lib', 'index.js'), 'utf8'), OLD_INDEX)
+
+    await applyUpdate('2.1.1', { dir, tarballPath: tgz })
+    assert.equal(existsSync(orphan), true, 'successful installation alone does not prove the new version runs')
+    const entry = {
+      options: { id: 'dsh-remote', name: 'dsh-remote' },
+      fiber: { dispose: async () => {}, await: async () => {} },
+      init: async () => {},
+    }
+    const result = await reloadSelf({ entries: () => [entry] }, { dir })
+    assert.equal(result.ok, true)
+    assert.equal(result.version, '2.1.1')
+    assert.equal(existsSync(orphan), false, 'a successful reload may reclaim the historical orphan')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('successful-reload orphan cleanup preserves active staging, recovery sites, unknown directories and symlinks', async () => {
+  const { dir, tgz } = setupPackage()
+  const outside = mkdtempSync(path.join(tmpdir(), 'dsh-upd-475-outside-'))
+  try {
+    const orphan = makeRetainedBackup(dir)
+    const staging = makeRetainedBackup(dir)
+    mkdirSync(path.join(staging, 'package'))
+    writeFileSync(path.join(staging, 'package', 'index.js'), 'active staging\n')
+    const recovery = makeRetainedBackup(dir)
+    writeFileSync(path.join(recovery, '.dsh-remote-recovery'), 'manual recovery\n')
+    const unknown = makeRetainedBackup(dir)
+    writeFileSync(path.join(unknown, 'user.txt'), 'unknown content\n')
+    const nonUuid = path.join(dir, '.dsh-remote-update-user-data')
+    mkdirSync(nonUuid)
+    writeFileSync(path.join(nonUuid, 'keep.txt'), 'keep\n')
+    const linked = path.join(dir, `.dsh-remote-update-${randomUUID()}`)
+    symlinkSync(outside, linked, 'dir')
+    writeFileSync(path.join(outside, 'keep.txt'), 'outside must survive\n')
+
+    await applyUpdate('2.1.1', { dir, tarballPath: tgz })
+    assert.equal(existsSync(orphan), true, 'applyUpdate never reclaims backup-only recovery material')
+    const entry = {
+      options: { id: 'dsh-remote', name: 'dsh-remote' },
+      fiber: { dispose: async () => {}, await: async () => {} },
+      init: async () => {},
+    }
+    const result = await reloadSelf({ entries: () => [entry] }, { dir })
+    assert.equal(result.ok, true)
+    assert.equal(existsSync(orphan), false, 'a recognized orphan is cleaned after a successful reload')
+    for (const retained of [staging, recovery, unknown, nonUuid, linked]) {
+      assert.equal(existsSync(retained), true, `${path.basename(retained)} must be retained`)
+    }
+    assert.equal(readFileSync(path.join(staging, 'package', 'index.js'), 'utf8'), 'active staging\n')
+    assert.equal(lstatSync(linked).isSymbolicLink(), true, 'a symlink is not followed or unlinked')
+    assert.equal(readFileSync(path.join(outside, 'keep.txt'), 'utf8'), 'outside must survive\n')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+    rmSync(outside, { recursive: true, force: true })
   }
 })
 
@@ -191,7 +272,16 @@ test('a failed disk restore retains the backup and does not report a successful 
     assert.equal(result.rolledBack, false)
     assert.equal(result.recovered, false)
     assert.match(result.rollbackError, /disk error/)
-    assert.ok(readdirSync(dir).some(name => name.startsWith('.dsh-remote-update-')))
+    const backups = readdirSync(dir).filter(name => name.startsWith('.dsh-remote-update-'))
+    assert.equal(backups.length, 1)
+    const recovery = readFileSync(path.join(dir, '.dsh-remote-recovery'), 'utf8')
+    assert.match(recovery, /backup retained at .*dsh-remote-update-/)
+    await assert.rejects(
+      applyUpdate('2.1.1', { dir, tarballPath: tgz }),
+      /update requires manual recovery; refusing to create another backup/,
+    )
+    assert.deepEqual(readdirSync(dir).filter(name => name.startsWith('.dsh-remote-update-')), backups,
+      'automatic retry must not accumulate another backup after rollbackError')
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
