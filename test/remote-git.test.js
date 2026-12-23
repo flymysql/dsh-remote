@@ -132,6 +132,50 @@ test('an aliased workspace root permits canonical Git preview paths within the s
   }
 })
 
+test('Git polling distinguishes repeated edits and re-staging even when both status flags stay M', { skip: process.platform === 'win32' }, async t => {
+  const { root, binding } = await setup(t)
+  const read = () => inspectRemoteGit(binding, { path: 'main.c' })
+  const main = state => state.files.find(file => file.path === 'main.c')
+  const before = await read()
+  const diff = await inspectRemoteGit(binding, { action: 'diff', path: 'main.c' })
+  assert.ok(diff.worktreeStamp)
+  assert.equal(before.worktreeStamp, diff.worktreeStamp)
+  assert.equal(before.oid, git(root, 'rev-parse', 'HEAD').trim())
+  // Equal size and timestamp are common with two edits in one SFTP second.
+  const file = path.join(root, 'main.c')
+  const previous = fs.statSync(file)
+  fs.writeFileSync(file, 'int working = 4;\n')
+  fs.utimesSync(file, previous.atime, previous.mtime)
+  assert.equal(fs.statSync(file).size, previous.size)
+  const changed = await read()
+  assert.notEqual(changed.worktreeStamp, before.worktreeStamp)
+  assert.equal(main(changed).indexRevision, main(before).indexRevision)
+  git(root, 'add', '--', 'main.c')
+  fs.writeFileSync(path.join(root, 'main.c'), 'int another = 50;\n')
+  const restaged = await read()
+  assert.notEqual(main(restaged).indexRevision, main(before).indexRevision)
+  for (const state of [before, changed, restaged]) {
+    assert.equal(main(state).indexStatus + main(state).worktreeStatus, 'MM')
+  }
+  assert.equal((await inspectRemoteGit(binding, { path: 'outside.txt' })).worktreeStamp, undefined)
+})
+
+test('v2 status preserves a path starting with spaces and consumes renamed and unmerged entries', () => {
+  const fields = 'N... 100644 100644 100644 aaaa bbbb'
+  const result = parseGitStatus([
+    '# branch.head (detached)', '1 .M ' + fields + '  leading space',
+    '2 R. ' + fields + ' R100 new name', 'old name',
+    'u UU N... 100644 100644 100644 100644 aaaa bbbb cccc merge.txt',
+    '? new.txt', '1 .M clipped',
+  ].join('\0'), { repo: '/repo' })
+  assert.equal(result.detached, true)
+  assert.equal(result.truncated, true)
+  assert.deepEqual(result.files.map(f => f.path), [' leading space', 'new name', 'merge.txt', 'new.txt'])
+  assert.equal(result.files[1].previousPath, 'old name')
+  assert.equal(result.files[2].conflict, true)
+  assert.equal(result.files[3].untracked, true)
+})
+
 test('subdirectory workspaces only expose their files and reject a parent repository file', { skip: process.platform === 'win32' }, async t => {
   const { root, binding } = await setup(t); binding.ws = path.join(root, 'src')
   const status = await inspectRemoteGit(binding)

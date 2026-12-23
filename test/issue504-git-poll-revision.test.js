@@ -27,7 +27,7 @@ test('an unchanged status poll does not refetch the open diff (#504)', async t =
   const body = ui.body('dsh-remote/changes')
   const p = props()
   let tree = await ui.settleComponent(body, p)
-  assert.match(ui.textOf(tree), /WORKING_CHANGE/);
+  assert.match(ui.textOf(tree), /WORKING_CHANGE/)
   assert.equal(diffRequests.length, 1, 'the initial selection loads the diff exactly once')
   assert.ok(ui.intervals().includes(15000), 'the Git tab keeps its 15s status poll')
 
@@ -45,4 +45,71 @@ test('an unchanged status poll does not refetch the open diff (#504)', async t =
   tree = await ui.settleComponent(body, p)
   assert.equal(diffRequests.length, 2, 'a changed status must revalidate the diff')
   assert.match(ui.textOf(tree), /WORKING_CHANGE/)
+})
+
+test('an unchanged poll and focus leave a slow diff in flight, and retry bypasses deduplication', async t => {
+  let calls = 0, release, firstSignal
+  const ui = mountClient({ effectDependencies: true, fetch: async (url, init) => {
+    const action = new URL(String(url), 'http://localhost').searchParams.get('action')
+    if (action === 'status') return reply(status())
+    if (action !== 'diff') return reply({ ok: true, entries: [] })
+    if (++calls === 1) {
+      firstSignal = init.signal
+      await new Promise(resolve => { release = resolve })
+      return reply({ ok: false, error: 'diff interrupted' })
+    }
+    return reply({ ok: true, patch: PATCH })
+  } })
+  t.after(() => ui.dispose())
+  const body = ui.body('dsh-remote/changes'), p = props()
+  await ui.settleComponent(body, p)
+  await ui.fireIntervals()
+  await ui.settleComponent(body, p)
+  ui.dispatchWindowEvent('focus')
+  await ui.tick()
+  await ui.settleComponent(body, p)
+  assert.equal(calls, 1)
+  assert.equal(firstSignal.aborted, false)
+  release()
+  await ui.tick()
+  let tree = await ui.settleComponent(body, p)
+  assert.match(ui.textOf(tree), /diff interrupted/)
+  await ui.buttons(tree).find(b => b.label === '重试').el.props.onClick()
+  tree = await ui.settleComponent(body, p)
+  assert.equal(calls, 2)
+  assert.match(ui.textOf(tree), /WORKING_CHANGE/)
+})
+
+test('a second edit, a changed index and a manual refresh each revalidate the same file', async t => {
+  let stamp = '1:10:644', indexRevision = '100644:abc', calls = 0
+  const ui = mountClient({ effectDependencies: true, fetch: async url => {
+    const q = new URL(String(url), 'http://localhost').searchParams
+    if (q.get('action') === 'status') return reply(status({
+      files: [{ ...MAIN, indexRevision }],
+      worktreeStamp: q.get('path') === MAIN.path ? stamp : null,
+    }))
+    if (q.get('action') === 'diff') {
+      calls++
+      return reply({ ok: true, patch: PATCH, worktreeStamp: stamp })
+    }
+    return reply({ ok: true, entries: [] })
+  } })
+  t.after(() => ui.dispose())
+  const body = ui.body('dsh-remote/changes'), p = props()
+  const poll = async () => { await ui.fireIntervals(); return ui.settleComponent(body, p) }
+  await ui.settleComponent(body, p)
+  await poll()
+  assert.equal(calls, 1)
+  stamp = '2:10:644'
+  await poll()
+  assert.equal(calls, 2)
+  await poll()
+  assert.equal(calls, 2)
+  indexRevision = '100644:def'
+  const tree = await poll()
+  assert.equal(calls, 3)
+  ui.components(tree).find(c => c.type.name === 'WorkbenchAction' && c.props.label === '刷新').props.onClick()
+  await ui.tick()
+  await ui.settleComponent(body, p)
+  assert.equal(calls, 4)
 })

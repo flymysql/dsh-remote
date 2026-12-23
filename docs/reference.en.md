@@ -90,7 +90,9 @@ DSH 0.2.0-rc.2 does not persist presentation metadata for PTC subcalls, so edit 
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-search-results.png" alt="Remote recursive name search results containing a nested directory and file" width="675"/>
 
-**Remote Git** — inspect working-tree and staged changes and navigate from a diff to source:
+**Remote Git** shows working-tree and staged changes separately. Click a line in the diff to open the source file.
+
+The visible tab checks for changes every 15 seconds and when the window regains focus. Unchanged polls leave the current diff and scroll position in place. For working files over 192 KiB, the check uses file metadata. Use **Refresh** to force a new diff if an edit preserves that metadata or file details are unavailable.
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-git.png" alt="Read-only remote Git changes and working-tree diff" width="675"/>
 

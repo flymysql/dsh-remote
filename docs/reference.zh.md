@@ -91,7 +91,9 @@ DSH 0.2.0-rc.2 的 PTC 子调用不保存展示元数据，编辑卡仅显示请
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-search-results.png" alt="远程工作区递归名称搜索结果，包含嵌套目录和文件" width="675"/>
 
-**远端 Git** —— 分开查看工作区与已暂存改动，并从 diff 定位源码：
+**远端 Git** 分开显示工作区与已暂存改动。点击差异中的行号可以打开对应源码。
+
+Git 页签可见时，每 15 秒以及窗口重新获得焦点时检查一次。没有变化时保留当前差异和滚动位置。超过 192 KiB 的工作区文件只检查文件元数据。如果修改前后元数据相同，或文件信息不可用，点击**刷新**可以强制重新读取差异。
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-git.png" alt="只读远端 Git 改动与工作区 diff" width="675"/>
 
