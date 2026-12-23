@@ -121,6 +121,8 @@ The package gate rejects platform-specific `.node` build output, application cre
 
 ### Two-stage release for bundled dependency changes
 
+For the #512 rollout, **2.1.2 is the intermediate release**: it contains the #522 updater while keeping the 2.1.1 runtime dependencies and ranges unchanged. It does not include an ssh2 2.x upgrade; that belongs to the later dependency-changing stage.
+
 Whenever any bundled dependency version changes, first publish an intermediate release containing the new updater but **unchanged dependencies**. Keep that intermediate release on npm `latest` for at least one complete automatic update-check cycle before considering promotion of the dependency-changing release; do not publish or promote the two stages back to back.
 
 One check cycle is only a risk reduction, not evidence that every user has migrated. Offline installations, installations with automatic updates disabled, and installations whose update failed can all miss the intermediate release. Updaters in **2.1.0 and earlier do not have the #474 dependency-drift guard**. If they skip the intermediate release and directly auto-apply a dependency-changing `latest`, they can leave a mixed dependency tree. The two-stage process does not make that direct jump mechanically safe.
