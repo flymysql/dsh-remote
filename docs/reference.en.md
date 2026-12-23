@@ -129,9 +129,24 @@ Automatic mode starts checking immediately when enabled, checks every 30 minutes
 
 ## Install
 
+### Two-stage self-update migration (2.1.2)
+
+2.1.2 delivers the #522 transactional updater with runtime dependencies and ranges unchanged from 2.1.1. It is the intermediate stage before #512, not an ssh2 2.x release. Keep 2.1.2 on npm `latest` for at least one complete automatic update-check cycle before a maintainer evaluates promotion of a dependency-changing release.
+
+One cycle does not prove that every installation migrated. Offline installations and installations with automatic updates disabled or failed can miss 2.1.2. Updaters in **2.1.0 and earlier lack the #474 dependency-drift guard**; a direct automatic jump to a dependency-changing `latest` can leave a mixed dependency tree. Two stages reduce this risk but do not make that jump mechanically safe.
+
+When a later dependency-changing `latest` has explicitly been approved, users who missed 2.1.2 must stop DSH and keep automatic updates disabled **before starting DSH or enabling automatic updates**. Explicitly install 2.1.2, then explicitly upgrade through the host-managed install path. Verify the installation before restarting DSH and re-enabling automatic updates:
+
+```sh
+dsh plugin --profile web add --save-exact dsh-remote@2.1.2
+dsh plugin --profile web add --save-exact dsh-remote@latest
+```
+
+This manual migration is a required mitigation, not a guarantee that skipping releases is safe. See [self-update recovery](self-heal.md) if an update reports `update requires manual recovery`.
+
 ### DSH version compatibility
 
-**DSH 0.3.0-rc.4 rejects 2.0.0 ([#461](https://github.com/flymysql/dsh-remote/issues/461)).** In Desktop, open **Plugins → Add plugin** and enter `dsh-remote@2.1.1`. For Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.1.1`. Restart DSH after installation. Version 2.0.1 adds rc.4 support, so no compatibility exemption is needed.
+**DSH 0.3.0-rc.4 rejects 2.0.0 ([#461](https://github.com/flymysql/dsh-remote/issues/461)).** In Desktop, open **Plugins → Add plugin** and enter `dsh-remote@2.1.2`. For Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.1.2`. Restart DSH after installation. Version 2.0.1 adds rc.4 support, so no compatibility exemption is needed.
 
 **DSH 0.3.0-rc.3 rejects 1.6.11 ([#453](https://github.com/flymysql/dsh-remote/issues/453)).** During pnpm’s [default 24-hour waiting period](https://pnpm.io/settings/dependency-resolution#minimumreleaseage), both a bare package name and `@latest` can select an older release. Use `dsh-remote@2` to request the 2.x line or enter `dsh-remote@2.0.0` in the **Package name or address** field under **Add plugin**. `dsh-remote@1.6.12` also supports rc.3. The plugin’s automatic updater is enabled by default and may upgrade it to 2.x. If your environment strictly enforces the waiting period, retry once the release is old enough. Leave compatibility checks enabled.
 

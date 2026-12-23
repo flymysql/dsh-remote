@@ -129,9 +129,24 @@ Git 页签可见时，每 15 秒以及窗口重新获得焦点时检查一次。
 
 ## 安装
 
+### 两阶段自更新迁移（2.1.2）
+
+2.1.2 提供 #522 的事务性更新器，运行依赖及其版本范围与 2.1.1 相同。它是 #512 前的中间阶段，不是 ssh2 2.x 版本。维护者评估放行后续依赖变更版之前，2.1.2 应先在 npm `latest` 保留至少一个完整的自动更新检查周期。
+
+一个检查周期不能证明所有安装都已迁移。离线、关闭自动更新或更新失败的安装都可能错过 2.1.2。**2.1.0 及更早版本的更新器缺少 #474 依赖漂移 guard**；直接自动跳到依赖发生变化的 `latest` 可能留下混合依赖树。两阶段只能降低风险，不能保证这种跳版在机制上安全。
+
+当维护者明确放行后续的依赖变更版 `latest` 后，错过 2.1.2 的用户必须停止 DSH，并在**启动 DSH 或启用自动更新之前**保持自动更新关闭。先显式安装 2.1.2，再通过宿主管理的安装路径显式升级。验证安装后，才能重启 DSH 并重新启用自动更新：
+
+```sh
+dsh plugin --profile web add --save-exact dsh-remote@2.1.2
+dsh plugin --profile web add --save-exact dsh-remote@latest
+```
+
+这项手动迁移是必要的风险缓解措施，不是跳版安全保证。如果更新报告 `update requires manual recovery`，请查阅[自更新修复](self-heal.md)。
+
 ### DSH 版本兼容性
 
-**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.1.1`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.1.1`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
+**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.1.2`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.1.2`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
 
 **DSH 0.3.0-rc.3 提示 1.6.11 不兼容（[#453](https://github.com/flymysql/dsh-remote/issues/453)）**。pnpm 默认有 [24 小时的发布等待期](https://pnpm.io/settings/dependency-resolution#minimumreleaseage)。在此期间，只填包名或加 `@latest` 都可能选到旧版。用 `dsh-remote@2` 将范围限定在 2.x，或在「添加插件」的「包名或地址」中指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持 rc.3，但默认开启的插件自动更新可能将其升级到 2.x。若环境严格执行等待期，请等所选版本满足要求后重试，无需关闭兼容性检查。
 

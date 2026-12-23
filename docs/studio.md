@@ -1,11 +1,11 @@
 # dsh-remote 2.1 远程工作台
 
-## 升级到 2.1.1
+## 升级到 2.1.2
 
 沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.1.1
+dsh plugin --profile web add --save-exact dsh-remote@2.1.2
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -13,6 +13,21 @@ dsh plugin --profile web add --save-exact dsh-remote@2.1.1
 如果使用 OpenSSH，请在升级前检查 `<DSH_HOME>/remote-workspaces/known_hosts`。文件存在时，2.1 会同时读取它和 `~/.ssh/known_hosts`，临时覆盖自定义的 `UserKnownHostsFile`。任一文件中的普通密钥匹配都可能通过校验。请核实指纹，确认所需记录都已迁入 SSH 配置指定的文件后，再移走旧文件。原生后端的 JSON 记录不受影响。
 
 在 Windows 上连接 POSIX 远端时，可以直接打开会话中指向本地报告的盘符和 UNC 链接。镜像内文件仍从远端读取。如果同步状态损坏，自动推送会暂停。请先对比本地和远端文件，确认要保留的改动，再手动推送。
+
+### #512 前的两阶段迁移
+
+2.1.2 包含 #522 的事务性 bundled 更新器，运行依赖及其版本范围与 2.1.1 相同，不包含 ssh2 2.x 升级。维护者评估后续依赖变更版之前，应让 2.1.2 在 npm `latest` 至少保留一个完整的自动更新检查周期，不要将两个阶段背靠背发布或放量。
+
+离线、关闭自动更新或更新失败的安装都可能错过中间版；**2.1.0 及更早版本还缺少 #474 依赖漂移 guard**。如果这些安装直接自动跳到依赖发生变化的 `latest`，可能留下混合依赖树。两阶段迁移只降低风险，不保证直接跳版安全。
+
+维护者明确放行后续依赖变更版后，错过 2.1.2 的用户必须在启动 DSH 或启用自动更新之前完成手动迁移。先停止 DSH 并保持自动更新关闭，依次执行：
+
+```sh
+dsh plugin --profile web add --save-exact dsh-remote@2.1.2
+dsh plugin --profile web add --save-exact dsh-remote@latest
+```
+
+第二条命令只用于维护者已经放行的依赖变更版 `latest`。验证安装后，才能重启 DSH 并重新启用自动更新。这项手动迁移是必要的风险缓解措施，不是跳版安全保证；恢复 marker 的处理见[自更新修复](self-heal.md)。
 
 ## 从这里开始
 
@@ -55,7 +70,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.1.1.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.1.2.tgz
 dsh web
 ```
 
@@ -127,11 +142,26 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-To upgrade to 2.1.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.1.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.1.2, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.1.2` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 If you use OpenSSH, check for `<DSH_HOME>/remote-workspaces/known_hosts`. While that file exists, 2.1 checks both it and `~/.ssh/known_hosts` in place of custom `UserKnownHostsFile` settings. Either file can supply a matching key. Verify fingerprints and migrate the records you need to your configured SSH files before moving the legacy file aside.
 
 On Windows with a POSIX remote, drive and UNC links outside the mirror open local reports. Files inside the mirror still come from the remote. If sync state is corrupt, automatic pushes pause. Compare both copies and decide which changes to keep before pushing manually.
+
+### Staged migration before #512
+
+2.1.2 contains the #522 transactional bundled updater, with runtime dependencies and ranges unchanged from 2.1.1; it does not include an ssh2 2.x upgrade. Before a maintainer evaluates the later dependency-changing release, keep 2.1.2 on npm `latest` for at least one complete automatic update-check cycle. Do not publish or promote the two stages back to back.
+
+Offline installations and installations with automatic updates disabled or failed can miss the intermediate release. Updaters in **2.1.0 and earlier also lack the #474 dependency-drift guard**. If they directly auto-apply a dependency-changing `latest`, they can leave a mixed dependency tree. Two stages reduce this risk but do not make a direct jump safe.
+
+Once a maintainer has explicitly approved the later dependency-changing release, users who missed 2.1.2 must complete manual migration before starting DSH or enabling automatic updates. Stop DSH, keep automatic updates disabled, and run:
+
+```sh
+dsh plugin --profile web add --save-exact dsh-remote@2.1.2
+dsh plugin --profile web add --save-exact dsh-remote@latest
+```
+
+Use the second command only for the dependency-changing `latest` approved by the maintainer. Verify the installation before restarting DSH and re-enabling automatic updates. This migration is a required mitigation, not a guarantee that skipping releases is safe. See [self-update recovery](self-heal.md) for recovery-marker handling.
 
 Switch worktrees in the file tree to browse a different checkout while the agent keeps its original working directory. In the Git panel, **Commit history** shows per-file diffs against the first parent.
 

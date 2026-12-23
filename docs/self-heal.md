@@ -24,6 +24,8 @@ When an update reports `update requires manual recovery`, `.dsh-remote-recovery`
 
 Stop DSH, then either restore and delete files according to this persisted mapping and verify the installation, or perform a complete reinstall through the host-managed package path and verify that installation. Only after completing and verifying one of these recovery paths may you remove `.dsh-remote-recovery` and re-enable automatic updates. Do not remove the marker first merely to bypass the block; recovery must come first.
 
+For the #512 rollout, **2.1.2 is the intermediate release**. It keeps the 2.1.1 runtime dependencies and ranges unchanged and does not include an ssh2 2.x upgrade.
+
 For a two-stage update caused by a bundled dependency change, keeping the intermediate release on npm `latest` for at least one automatic update-check cycle does **not** mean all users have migrated. Offline installations, installations with automatic updates disabled, and installations whose update failed can all skip it. Updaters in **2.1.0 and earlier lack the #474 dependency-drift guard**; if they skip the intermediate release and directly auto-apply a dependency-changing `latest`, they can leave a mixed dependency tree. Two stages reduce this risk but do not guarantee that a direct jump is safe.
 
 Users who missed the intermediate release must complete manual migration **before starting DSH or enabling automatic updates**. Stop DSH and keep automatic updates disabled, explicitly install the intermediate version named in the release record, then explicitly upgrade to `latest` through the host-managed install path. Only then restart DSH and re-enable automatic updates:
@@ -60,6 +62,8 @@ dsh plugin --profile <profile> add dsh-remote@latest
 当更新报告 `update requires manual recovery` 时，`.dsh-remote-recovery` 表示回滚失败。marker 存在期间，self-heal 和自动更新都会 fail-closed（拒绝继续）：不会创建另一份备份，也不会重试更新。marker JSON 记录了 `backupRoot` 和 `files` 映射，每个文件条目包含 `dest`、`backup`、`existed` 和 `action`，路径均相对于已安装包根目录。对于 `action: "restore"`，将指定的 `backup` 复制回 `dest`；对于 `action: "delete"`，则应删除 `dest`，因为该文件在更新前不存在（`existed: false`），也没有备份，不能按恢复旧文件处理。
 
 先停止 DSH，然后按照这份持久化映射恢复、删除文件并验证安装；或者通过宿主管理的包安装路径完整重装并验证。只有完成其中一种恢复方式并验证安装后，才能删除 `.dsh-remote-recovery` 并重新启用自动更新。不要为了绕过阻断而在恢复前先删除 marker；必须先完成恢复。
+
+在 #512 的发布流程中，**2.1.2 是中间版**。它的运行依赖及其版本范围与 2.1.1 相同，不包含 ssh2 2.x 升级。
 
 如果 bundled dependency 变化采用两阶段更新，中间版在 npm `latest` 上至少保留一个完整的自动更新检查周期，也**不代表**所有用户都已迁移。离线、关闭自动更新或更新失败的安装都可能跳过中间版。**2.1.0 及更早版本的更新器没有 #474 dependency drift guard**；如果这些安装跳过中间版，直接自动应用依赖发生变化的 `latest`，可能留下混合依赖树。两阶段发布只能降低风险，不能保证直接跳版安全。
 
