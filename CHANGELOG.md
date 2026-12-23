@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### SSH 连接池与 OpenSSH 后端（#528）
+
+- 修复 `SshPool` 跳板机连接在目标断连重连后未关闭旧 `proxyPool` 导致的连接与保活定时器泄漏。
+- `SshPool._sftp()` 在 `client.sftp()` 同步或异步报 `Not connected` 时自动 `invalidate()` 并重试一次。
+- 修复 `SystemOpenSshPool` 持久 PowerShell 会话硬编码 `BatchMode=yes` 且忽略 askpass/密码凭据的问题。
+- 修复 `SystemOpenSshPool._openSftpChannel()` 在异步读取密钥后未校验 `epoch` 导致覆盖或泄漏 `ssh -s sftp` 子进程的竞态。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
