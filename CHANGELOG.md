@@ -4,6 +4,11 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 记忆库召回与同步冲突副本（#534）
+
+- `createMemoryStore().recall()` 在各作用域内先过滤已被 `supersedes` 取代的旧记忆，避免过期记忆继续注入新会话并挤占召回配额。
+- `adoptPeerFile()` 处理同名不同内容冲突时生成合法条目 ID 与文件名并同步更新 frontmatter `id`，确保对端副本对 `list()`/`search()`/`recall()` 正常可见。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
