@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### Studio Worker 与工作流（#525）
+
+- 修复 `containers` 操作因 `STATE` 为 `None` 在访问 `STATE / "jobs"` 时必然抛出 `TypeError` 的崩溃。
+- 修复在 Studio worktree 中执行 `checkpoint` 时因 `STATE.parent` 校验误跳过全部文件的问题（同时保留主目录下拒绝读取私有状态目录的保护）。
+- 非交互 Git 执行显式设置 `GIT_EDITOR=:`，修复 `cherryContinue` 与 `revertContinue` 拉起交互编辑器导致失败或超时的问题。
+- 修复 `StudioFlows` 在停止期间目标会话失效或切换工作区时永久卡在 `stopping` 且无法删除的问题。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
