@@ -89,7 +89,7 @@ test('the stop command reaps a real dsh-named process group without blocking for
   const dir = mkdtempSync(path.join(tmpdir(), 'dsh-stop-'))
   const bin = path.join(dir, 'dsh')
   const pidFile = path.join(dir, 'pid')
-  writeFileSync(bin, '#!/bin/sh\nsleep 30\n')
+  writeFileSync(bin, '#!/bin/sh\n: > "$0.ready"\nsleep 30\n')
   chmodSync(bin, 0o755)
   let pid = 0
   t.after(() => {
@@ -111,7 +111,11 @@ test('the stop command reaps a real dsh-named process group without blocking for
   for (let i = 0; i < 50 && !existsSync(pidFile); i++) await new Promise((resolve) => setTimeout(resolve, 20))
   pid = Number(readFileSync(pidFile, 'utf8').trim())
   assert.ok(pid > 0, 'the fake dsh pid must be readable')
-  for (let i = 0; i < 25 && !existsSync(`/proc/${pid}/cmdline`); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+  // /proc exists before setsid finishes exec. During that transition cmdline
+  // can still be empty. Wait for the script to run before timing the stop.
+  const ready = bin + '.ready'
+  for (let i = 0; i < 100 && !existsSync(ready); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.ok(existsSync(ready), 'the fake dsh script must reach its ready marker')
   assert.match(readFileSync(`/proc/${pid}/cmdline`, 'utf8'), /dsh/, 'the argv must look like dsh for the kill to be allowed')
 
   const started = Date.now()
