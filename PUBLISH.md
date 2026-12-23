@@ -119,6 +119,23 @@ node scripts/verify-self-update.mjs --tarball dsh-remote-<version>.tgz
 
 The package gate rejects platform-specific `.node` build output, application credentials and local/test fixtures. Known public protocol keys bundled by upstream ssh2 are permitted. The update gate checks both upgrade from npm latest and rollback to it. In a proxy-restricted Node 24 cloud session, use its inherited proxy settings and `NODE_USE_ENV_PROXY=1` for standalone network checks.
 
+### Two-stage release for bundled dependency changes
+
+Whenever any bundled dependency version changes, first publish an intermediate release containing the new updater but **unchanged dependencies**. Keep that intermediate release on npm `latest` for at least one complete automatic update-check cycle before considering promotion of the dependency-changing release; do not publish or promote the two stages back to back.
+
+One check cycle is only a risk reduction, not evidence that every user has migrated. Offline installations, installations with automatic updates disabled, and installations whose update failed can all miss the intermediate release. Updaters in **2.1.0 and earlier do not have the #474 dependency-drift guard**. If they skip the intermediate release and directly auto-apply a dependency-changing `latest`, they can leave a mixed dependency tree. The two-stage process does not make that direct jump mechanically safe.
+
+Before promoting the dependency-changing release, a maintainer must explicitly evaluate and record this residual risk. If that risk is unacceptable, keep npm `latest` on the intermediate release and distribute the dependency-changing version only through an explicit full reinstall or a clearly opt-in channel until a safe host-managed migration path exists; do not offer it to ordinary automatic updates.
+
+If the maintainer accepts the risk and promotes `latest`, the release record must prominently name the intermediate version, the maintainer's go/no-go decision, and the affected old versions, including **2.1.0 and earlier** and any other versions that can miss the intermediate release. It must also display the manual migration warning. Users who missed the intermediate release must complete these steps **before starting DSH or enabling automatic updates**: stop DSH, explicitly install the intermediate version, then explicitly upgrade to `latest` through the host-managed install path. Only then may they restart DSH and re-enable automatic updates:
+
+```sh
+dsh plugin --profile <profile> add dsh-remote@<intermediate-version>
+dsh plugin --profile <profile> add dsh-remote@latest
+```
+
+This manual migration is a required mitigation, not a guarantee that skipping releases is safe. Keep the dependency-consistency guard strict; it must not be weakened or bypassed to accommodate old updaters.
+
 Before stable publication, update the bilingual READMEs, changelog, migration guide, homepage and rendered cover/feature images. README images use absolute raw GitHub URLs so npm renders the same assets. Publish repository content before npm, then verify those public URLs, the npm README/version and the release artifact. Follow [SUPPORT.md](SUPPORT.md) and the contributor guide for community routes; discussion templates only apply after matching categories are enabled on GitHub.
 
 `package.json.readme` is body text, not a filename. npm may also select a localized README when multiple files exist. The workflow fills the complete canonical `README.md` body in its disposable publish tree before packing; do not hand-maintain a duplicate body in the source manifest. Verify the public registry README after publication.

@@ -358,16 +358,17 @@ test('applyUpdate detects a silent content mismatch and restores the old tree', 
   }
 })
 
-test('a rollback failure retains the backup and reports the original failure', async () => {
+test('a rollback failure retains one backup, persists its recovery map and blocks retries', async () => {
   const dir = makeInstall()
+  const files = { ...NEW_FILES, 'lib/added.js': '// NEW FILE\n' }
   try {
-    const fetchImpl = makeFetch({ version: '0.2.0', tarball: makeTarball(NEW_FILES) })
+    const fetchImpl = makeFetch({ version: '0.2.0', tarball: makeTarball(files) })
     await assert.rejects(
       () => applyUpdate('0.2.0', {
         dir,
         fetchImpl,
         writeFileAtomic(dest, bytes) {
-          if (dest.endsWith('client.js')) throw new Error('injected write failure')
+          if (dest.endsWith('package.json')) throw new Error('injected write failure')
           writeFileAtomic(dest, bytes)
         },
         restoreFile() { throw new Error('restore blocked') },
@@ -379,7 +380,30 @@ test('a rollback failure retains the backup and reports the original failure', a
     assert.equal(existsSync(path.join(dir, leftovers[0], 'backup')), true)
     const marker = path.join(dir, '.dsh-remote-recovery')
     assert.equal(existsSync(marker), true)
-    assert.match(readFileSync(marker, 'utf8'), /backup retained at .*dsh-remote-update-/)
+    const recovery = JSON.parse(readFileSync(marker, 'utf8'))
+    assert.match(recovery.detail, /backup retained at .*dsh-remote-update-/)
+    assert.equal(recovery.backupRoot, `${leftovers[0]}/backup`)
+    assert.equal(recovery.files.length, 4)
+
+    const oldFiles = {
+      'lib/index.js': 'OLD INDEX',
+      'lib/client.js': 'OLD CLIENT',
+      'package.json': JSON.stringify({ name: 'dsh-remote', version: '0.1.0' }, null, 2),
+    }
+    for (const [dest, content] of Object.entries(oldFiles)) {
+      const entry = recovery.files.find((file) => file.dest === dest)
+      assert.ok(entry, `recovery must name ${dest}`)
+      assert.equal(entry.existed, true)
+      assert.equal(entry.action, 'restore')
+      assert.equal(entry.backup.startsWith(`${recovery.backupRoot}/`), true)
+      assert.match(path.basename(entry.backup), /^(0|[1-9]\d*)$/)
+      assert.equal(readFileSync(path.join(dir, entry.backup), 'utf8'), content,
+        `${dest} must map to its own retained backup`)
+    }
+    assert.deepEqual(recovery.files.find((file) => file.dest === 'lib/added.js'), {
+      dest: 'lib/added.js', backup: null, existed: false, action: 'delete',
+    }, 'a newly added file must be deleted rather than restored')
+
     await assert.rejects(
       () => applyUpdate('0.2.0', { dir, fetchImpl }),
       /update requires manual recovery; refusing to create another backup/,

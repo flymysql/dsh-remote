@@ -262,6 +262,37 @@ test('a post-install bundled mismatch restores every old file, including stale f
   }
 })
 
+test('successful reload cleans a bundled retained backup orphaned by a process restart', async () => {
+  const dir = setupInstall()
+  const tgz = path.join(dir, 'next.tgz')
+  try {
+    writeFileSync(tgz, makeTarball(candidateFiles(NEW_PKG, NEW_BUNDLE)))
+    await applyUpdate('2.1.3', { dir, tarballPath: tgz, retainRollback: true })
+    const [orphanName] = noTempDirs(dir)
+    assert.ok(orphanName, 'the pre-update backup must be retained until reload')
+    const orphan = path.join(dir, orphanName)
+    const snapshots = readdirSync(path.join(orphan, 'backup')).map((name) => readFileSync(path.join(orphan, 'backup', name), 'utf8'))
+    assert.ok(snapshots.includes(OLD_BUNDLE['node_modules/ssh2/package.json']), 'the retained snapshot includes the bundled tree')
+
+    // A process restart loses only this in-memory entry; the on-disk snapshot
+    // has exactly the same shape and is reclaimed once the new version reloads.
+    const state = globalThis[Symbol.for('dsh-remote.updateState.v1')]
+    assert.equal(state.pending.delete(path.resolve(dir)), true)
+    const entry = {
+      options: { id: 'dsh-remote', name: 'dsh-remote' },
+      fiber: { dispose: async () => {}, await: async () => {} },
+      init: async () => {},
+    }
+    const result = await reloadSelf({ entries: () => [entry] }, { dir })
+    assert.equal(result.ok, true)
+    assert.equal(existsSync(orphan), false, 'the successful reload cleans the orphaned retained backup')
+    assert.deepEqual(noTempDirs(dir), [])
+    assert.deepEqual(listManaged(dir), expectedTree(NEW_PKG, NEW_BUNDLE))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('retained reload rollback restores the bundled tree and cleans its backup', async () => {
   const dir = setupInstall()
   const tgz = path.join(dir, 'next.tgz')
