@@ -15,6 +15,9 @@ All notable changes to **dsh-remote**.
 
 - 修复：`forwards.json` 改用同目录唯一临时文件 + `renameSync` 原子写（POSIX 落位前设 `0600`），避免写入中断截断全部转发配置。
 - 修复：反向转发 `_handleTcpip()` 在 `accept()` 前校验目标端口有效，并对 `net.connect()` 同步异常做兜底关闭通道，避免竞态异常逃逸。
+### 持久 PowerShell 会话生命周期保护（#514）
+
+- 修复：为 `PersistentPowerShellSession` 补齐 `child.stdin` `error`（EPIPE）监听与写入容错；命令完成后清理 `AbortSignal` 监听避免后续中止误杀新 worker；忽略已替换旧子进程晚到的 `close` / `error` 事件，防止误清空活跃会话。
 
 ### Git 差异视图（#501、#504、#505）
 
