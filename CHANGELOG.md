@@ -4,6 +4,10 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### `/dsh-remote/local-list` 改用标准 URLSearchParams 解析 path（#516）
+
+- 修复：`GET /dsh-remote/local-list` 此前用手写正则 `/path=([^&]*)/` 加裸 `decodeURIComponent` 解析参数，前置参数名以 `path` 结尾（如 `subpath=...`）会被误匹配，且非法百分号编码会触发 `URIError` 返回 500。现在统一使用 `URL.searchParams.get('path')`。
+
 ### Git 差异视图（#501、#504、#505）
 
 - 后台轮询或窗口重新获得焦点时，Git 状态未变就保留当前差异和进行中的请求。更新同一文件的差异时保留滚动位置。手动刷新和失败重试仍会重新读取差异。
