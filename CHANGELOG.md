@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### Web Attach 生命周期与并发保护（#529）
+
+- 修复 `/dsh-remote/web-attach` 在异步关闭期间与并发 `open` 竞态导致误删新隧道映射的问题，并透传 400/413 HTTP 状态码。
+- 修复 `WebAttach._restartRemote()` 丢失 `dshHome`/`profile` 参数以及启动超时未清理新建远端进程的问题。
+- `WebAttach.close()` 入口即标记 `closed = true`，避免关闭过程中与 `_refreshRemotePort()` 竞态误拉起新实例。
+- 修复 `localPortStart: 0` 记录端口 `0` 导致生成无效 `:0` URL 的问题，以及 `existingUrl`/复用常驻实例重连后 `lastError` 残留 `'ssh connection closed'` 的问题。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
