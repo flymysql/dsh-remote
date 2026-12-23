@@ -5,7 +5,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import fs, { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -20,7 +21,48 @@ test('ForwardManager._save writes forwards.json atomically and leaves no temp fi
     const saved = JSON.parse(readFileSync(file, 'utf8'))
     assert.equal(saved.defs.length, 1)
     assert.equal(saved.defs[0].listenPort, 8080)
+    if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
     assert.deepEqual(readdirSync(dir), ['forwards.json'], 'no temp file may remain')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('failed replacement leaves the previous forwards file intact and removes the staging file', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-fwd-save-'))
+  const file = path.join(dir, 'forwards.json')
+  const original = '{"defs":[]}'
+  writeFileSync(file, original)
+  const mgr = new ForwardManager({}, { file })
+  let staged
+  const rename = t.mock.method(fs, 'renameSync', (tmp) => {
+    staged = JSON.parse(readFileSync(tmp, 'utf8'))
+    throw new Error('replacement failed')
+  })
+  try {
+    syncBuiltinESMExports()
+    mgr.define({ direction: 'local', listenPort: 8080, targetHost: '127.0.0.1', targetPort: 80 })
+    assert.equal(staged.defs[0].listenPort, 8080)
+    assert.equal(readFileSync(file, 'utf8'), original)
+    assert.deepEqual(readdirSync(dir), ['forwards.json'])
+  } finally {
+    rename.mock.restore()
+    syncBuiltinESMExports()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('atomic saves preserve a symlinked forwards file', { skip: process.platform === 'win32' }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-fwd-link-'))
+  try {
+    const target = path.join(dir, 'target.json')
+    const file = path.join(dir, 'forwards.json')
+    writeFileSync(target, '{"defs":[]}')
+    symlinkSync('target.json', file)
+    const mgr = new ForwardManager({}, { file })
+    mgr.define({ direction: 'local', listenPort: 8080, targetHost: '127.0.0.1', targetPort: 80 })
+    assert.ok(lstatSync(file).isSymbolicLink())
+    assert.equal(JSON.parse(readFileSync(target, 'utf8')).defs[0].listenPort, 8080)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -57,4 +99,16 @@ test('_handleTcpip closes the accepted channel when net.connect throws synchrono
     mgr._handleTcpip({ destPort: 9001 }, () => channel, () => {})
   })
   assert.equal(channelClosed, true, 'accepted channel must be closed when net.connect throws')
+  channel.emit('error', new Error('late channel error'))
+  assert.equal(mgr.servers.get(def.id).connections.size, 0)
+})
+
+test('_handleTcpip does not connect when the inbound channel disappeared before accept', () => {
+  let attempts = 0
+  const mgr = new ForwardManager({}, { net: { connect: () => { attempts++ } } })
+  const def = mgr.define({ direction: 'reverse', listenPort: 9001, targetHost: '127.0.0.1', targetPort: 3000 })
+  mgr.servers.set(def.id, { kind: 'reverse', listenPort: 9001, connections: new Set(), client: {} })
+  mgr._handleTcpip({ destPort: 9001 }, () => { throw new Error('gone') }, () => {})
+  mgr._handleTcpip({ destPort: 9001 }, () => undefined, () => {})
+  assert.equal(attempts, 0)
 })

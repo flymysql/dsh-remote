@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, getEventListeners } from 'node:events'
 
 import { PersistentPowerShellSession } from '../lib/powershell-session.js'
 
@@ -53,6 +53,7 @@ test('a late abort on an already-settled command signal never kills a later live
   const c1 = children[0]
   c1.emitResult(c1.writes[0].id, { stdout: 'first\n' })
   assert.equal((await p1).stdout, 'first\n')
+  assert.equal(getEventListeners(ac1.signal, 'abort').length, 0)
 
   // Start a second command on the same live worker, then abort the OLD signal.
   const p2 = session.exec('echo second', { timeoutMs: 5000 })
@@ -90,4 +91,38 @@ test('a replaced old child emitting close late never wipes or fails the new work
   assert.equal(r2.code, 0)
   assert.equal(r2.stdout, 'alive\n')
   session.close()
+})
+
+test('synchronous write failure retires the worker and releases all listeners', async () => {
+  const child = makeFakeChild()
+  const session = new PersistentPowerShellSession({ spawn: () => child })
+  const ac = new AbortController()
+  const first = session.exec('first', { signal: ac.signal })
+  child.stdin.write = () => { throw new Error('broken pipe') }
+  const second = session.exec('second', { signal: ac.signal })
+  assert.equal((await first).signal, 'CLOSED')
+  assert.match((await second).stderr, /broken pipe/)
+  assert.equal(session.child, null)
+  assert.equal(getEventListeners(ac.signal, 'abort').length, 0)
+})
+
+test('an immediate retry in the failure callback belongs to the next worker', async () => {
+  const old = makeFakeChild()
+  const fresh = makeFakeChild()
+  const children = [old, fresh]
+  const session = new PersistentPowerShellSession({ spawn: () => children.shift() })
+  let retry
+  try {
+    const first = session.exec('first', { onData: () => { retry = session.exec('retry') } })
+    old.emit('error', new Error('worker stopped'))
+    assert.equal((await first).signal, 'CLOSED')
+    assert.equal(session.child, fresh)
+    const id = fresh.writes[0].id
+    old.emitResult(id, { stdout: 'obsolete' })
+    old.emit('close', 1)
+    fresh.emitResult(id, { stdout: 'ok' })
+    assert.equal((await retry).stdout, 'ok')
+  } finally {
+    session.close()
+  }
 })

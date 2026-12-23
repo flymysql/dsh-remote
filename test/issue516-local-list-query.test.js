@@ -12,30 +12,11 @@ function makeHarness() {
   let reply = null
   const routes = createWorkspaceRoutes({
     sendJson: (_res, status, json) => { reply = { status, json } },
-    readBody: async () => '',
-    parseJsonObject: (s) => JSON.parse(s || '{}'),
-    config: {},
-    pool: {},
-    backendFor: () => 'native',
-    status: () => ({}),
-    isRemoteDir: async () => true,
-    persistWorkspace: () => {},
-    ensureMirror: () => '',
-    aliasOf: () => '',
-    activeMachine: () => null,
-    activeMirrorOrigin: () => ({}),
-    startAutoPush: () => {},
-    applyRequestedMachine: async () => true,
-    registerMirroredWorkspace: async () => {},
     localPickCapability: async () => ({
       kind: 'browse',
       list: async (dir) => { seen.push(dir); return { path: dir || '/home/user', entries: [] } },
     }),
-    pickLocalNative: async () => ({ cancelled: true }),
     listLocalDrives: () => [],
-    probeMachineRecord: async () => ({ ok: true }),
-    setCurrent: async () => true,
-    knownHostsFile: () => '',
   })
   const route = routes.find((r) => r.path === '/dsh-remote/local-list')
   return {
@@ -54,6 +35,14 @@ test('local-list reads exact `path` query parameter and ignores earlier *path pa
   assert.equal(r.status, 200)
   assert.equal(r.json.ok, true)
   assert.deepEqual(h.seen, ['/real/dir+a'])
+})
+
+test('local-list round trips spaces, plus signs and non-ASCII directory names', async () => {
+  const h = makeHarness()
+  const path = '/项目 A/C++ & JS/#1'
+  const r = await h.get('/dsh-remote/local-list?' + new URLSearchParams({ path }))
+  assert.equal(r.status, 200)
+  assert.deepEqual(h.seen, [path])
 })
 
 test('local-list handles malformed percent-encoding without throwing 500 URIError', async () => {

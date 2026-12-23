@@ -80,5 +80,44 @@ test('dispose() during an in-flight open() closes the late stream instead of lea
   const res = await p
   assert.equal(res.ok, false)
   assert.equal(lateStream.closed, true)
+  lateStream.emit('error', new Error('channel already closed'))
+  lateStream.stderr.emit('error', new Error('stderr already closed'))
   assert.equal(mgr.size(), 0)
+})
+
+test('a failed open returns its slot to the manager', async () => {
+  const mgr = createTerminalManager()
+  try {
+    const bad = await mgr.open({ pool: { shell: async () => { throw new Error('failed') } } })
+    assert.equal(bad.ok, false)
+    const pool = { shell: async () => makeStream() }
+    const opened = await Promise.all(Array.from({ length: TERMINAL_MAX_SESSIONS }, () => mgr.open({ pool })))
+    assert.ok(opened.every(r => r.ok))
+  } finally {
+    mgr.dispose()
+  }
+})
+
+test('stdout and stderr decode independently, and close freezes the final byte offset', async () => {
+  const mgr = createTerminalManager()
+  const stream = makeStream()
+  try {
+    const { id } = await mgr.open({ pool: { shell: async () => stream }, machine: 'm1' })
+    const { session } = mgr.owned(id, 'm1')
+    const out = Buffer.from('语')
+    const err = Buffer.from('🚀')
+    stream.emit('data', out.subarray(0, 1))
+    stream.stderr.emit('data', err.subarray(0, 2))
+    stream.emit('data', out.subarray(1))
+    stream.stderr.emit('data', err.subarray(2))
+    stream.emit('data', out.subarray(0, 1))
+    stream.emit('close')
+    const result = session.readFrom(0)
+    assert.equal(result.chunks.join(''), '语🚀\uFFFD')
+    assert.equal(result.next, Buffer.byteLength('语🚀\uFFFD'))
+    stream.emit('data', Buffer.from('late'))
+    assert.deepEqual(session.readFrom(0), result)
+  } finally {
+    mgr.dispose()
+  }
 })

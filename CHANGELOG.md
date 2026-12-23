@@ -4,20 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
-### `/dsh-remote/local-list` 改用标准 URLSearchParams 解析 path（#516）
+### 本地目录、终端与端口转发（#513–#516）
 
-- 修复：`GET /dsh-remote/local-list` 此前用手写正则 `/path=([^&]*)/` 加裸 `decodeURIComponent` 解析参数，前置参数名以 `path` 结尾（如 `subpath=...`）会被误匹配，且非法百分号编码会触发 `URIError` 返回 500。现在统一使用 `URL.searchParams.get('path')`。
-### 终端并发上限预占与流式 UTF-8 解码（#515）
-
-- 修复：`createTerminalManager().open()` 在等待 `pool.shell()` 期间预占名额，防止并发打开终端绕过 `TERMINAL_MAX_SESSIONS` 上限，并在 `dispose()` 时清理晚到的流。
-- 修复：`TerminalSession` 改用 `StringDecoder('utf8')` 解码 stdout/stderr 并在关闭时 flush，避免中文/Emoji 跨 SSH 分片时出现乱码，同时为 `stderr` 补齐 `error` 监听。
-### 端口转发配置原子写入与反向转发入站保护（#513）
-
-- 修复：`forwards.json` 改用同目录唯一临时文件 + `renameSync` 原子写（POSIX 落位前设 `0600`），避免写入中断截断全部转发配置。
-- 修复：反向转发 `_handleTcpip()` 在 `accept()` 前校验目标端口有效，并对 `net.connect()` 同步异常做兜底关闭通道，避免竞态异常逃逸。
-### 持久 PowerShell 会话生命周期保护（#514）
-
-- 修复：为 `PersistentPowerShellSession` 补齐 `child.stdin` `error`（EPIPE）监听与写入容错；命令完成后清理 `AbortSignal` 监听避免后续中止误杀新 worker；忽略已替换旧子进程晚到的 `close` / `error` 事件，防止误清空活跃会话。
+- 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
+- 同时打开多个终端时，正在连接的终端也计入 8 个会话的上限。修复中文和表情符号跨 SSH 数据包时出现乱码的问题。
+- PowerShell 子进程退出或写入失败后可以重试。旧进程的退出通知和已完成命令的取消信号不会中断后续命令。
+- 保存端口转发配置时，写完临时文件再替换原文件，并保留已有的符号链接。反向转发找不到有效目标时会拒绝连接，连接失败时会清理通道。
 
 ### Git 差异视图（#501、#504、#505）
 
