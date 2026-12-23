@@ -7,6 +7,10 @@ All notable changes to **dsh-remote**.
 ### `/dsh-remote/local-list` 改用标准 URLSearchParams 解析 path（#516）
 
 - 修复：`GET /dsh-remote/local-list` 此前用手写正则 `/path=([^&]*)/` 加裸 `decodeURIComponent` 解析参数，前置参数名以 `path` 结尾（如 `subpath=...`）会被误匹配，且非法百分号编码会触发 `URIError` 返回 500。现在统一使用 `URL.searchParams.get('path')`。
+### 终端并发上限预占与流式 UTF-8 解码（#515）
+
+- 修复：`createTerminalManager().open()` 在等待 `pool.shell()` 期间预占名额，防止并发打开终端绕过 `TERMINAL_MAX_SESSIONS` 上限，并在 `dispose()` 时清理晚到的流。
+- 修复：`TerminalSession` 改用 `StringDecoder('utf8')` 解码 stdout/stderr 并在关闭时 flush，避免中文/Emoji 跨 SSH 分片时出现乱码，同时为 `stderr` 补齐 `error` 监听。
 
 ### Git 差异视图（#501、#504、#505）
 
