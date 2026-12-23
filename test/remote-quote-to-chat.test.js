@@ -1,4 +1,4 @@
-// Trial feature: the remote file editor can quote the current selection into
+// The remote file editor can quote the current selection into
 // the Conversation composer through the session-scope slot's inputActions.
 //
 // The floating pill is only a builder: the selected code + path + line range
@@ -87,6 +87,33 @@ test('a refused quote keeps the selection pill so the reader can try again', asy
     'a refused insertQuote (busy composer, blocked input, ...) leaves the pill up')
 })
 
+test('a full-line selection ends on its last quoted line and preserves nested fences', async t => {
+  const ctx = await mountFile(t)
+  const editor = ctx.ui.components(ctx.tree()).find(c => c.type.name === 'HighlightedEditor')
+  const value = 'alpha\n```js\nbeta\n```\n'
+  editor.props.onSelect({ currentTarget: { value, selectionStart: 6, selectionEnd: value.length } })
+  const tree = await ctx.ui.settleComponent(ctx.body, ctx.props)
+  ctx.ui.elements(tree).find(el => el.props['data-rw-quote-selection']).props.onClick()
+  assert.equal(ctx.quotes[0].summary.detail, 'L2–L4')
+  assert.equal(ctx.quotes[0].text, '`/srv/app/main.c:2-4`\n\n````mocklang\n```js\nbeta\n```\n````')
+})
+
+test('the quote button does not follow a hidden tab or remain after the editor loses focus', async t => {
+  const ctx = await mountFile(t)
+  const button = tree => ctx.ui.elements(tree).find(el => el.props['data-rw-quote-selection'])
+  const editor = ctx.ui.components(ctx.tree()).find(c => c.type.name === 'HighlightedEditor')
+  const select = () => editor.props.onSelect({ currentTarget: { value: CONTENT, selectionStart: 6, selectionEnd: 11 } })
+  select()
+  assert.ok(button(await ctx.ui.settleComponent(ctx.body, ctx.props)))
+  editor.props.onBlur({ relatedTarget: null })
+  assert.ok(!button(await ctx.ui.settleComponent(ctx.body, ctx.props)))
+  select()
+  const { tab } = ctx.props.useTabInfo()
+  const hidden = { ...ctx.props, useTabInfo: () => ({ tab: { ...tab, visible: false } }) }
+  assert.ok(!button(await ctx.ui.settleComponent(ctx.body, hidden)))
+  assert.equal(ctx.quotes.length, 0)
+})
+
 test('a collapsed selection hides the pill again', async (t) => {
   const ctx = await mountFile(t)
   const editor = ctx.ui.components(ctx.tree()).find((component) => component.type.name === 'HighlightedEditor')
@@ -123,12 +150,14 @@ test('the read-only code view quotes a selection using its data-line rows', asyn
   // A truncated file is read-only: the CodeView rows (data-line) are the selection DOM.
   const area = ui.elements(tree).find((el) => el.props && el.props['data-rw-code-area'] !== undefined)
   assert.ok(area, 'the read-only code area is rendered')
+  const inside = {}
+  area.props.ref.current = { contains: node => node === inside }
   const lineNode = (line) => ({ nodeType: 3, parentElement: { closest: () => ({ getAttribute: () => String(line) }) } })
   selection = {
     isCollapsed: false, rangeCount: 1, toString: () => 'beta\ngamma',
     getRangeAt: () => ({
       startContainer: lineNode(2), endContainer: lineNode(3), endOffset: 6,
-      commonAncestorContainer: lineNode(2), getBoundingClientRect: () => ({ left: 20, bottom: 80 }),
+      commonAncestorContainer: inside, getBoundingClientRect: () => ({ left: 20, bottom: 80 }),
     }),
   }
   area.props.onMouseUp({ clientX: 320, clientY: 220 })
@@ -145,4 +174,8 @@ test('the read-only code view quotes a selection using its data-line rows', asyn
   assert.match(quotes[0].text, /`\/srv\/app\/main\.c:2-3`/)
   assert.match(quotes[0].text, /```mocklang\nbeta\ngamma\n```/)
   assert.equal(quotes[0].summary.detail, 'L2–L3')
+  area.props.ref.current = { contains: () => false }
+  area.props.onMouseUp({})
+  tree = await ui.settleComponent(body, props)
+  assert.ok(!ui.elements(tree).some(el => el.props['data-rw-quote-selection']), 'ignore selections outside this code view')
 })
