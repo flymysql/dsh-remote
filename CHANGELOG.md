@@ -4,6 +4,10 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 自动更新回滚锁清理（#533）
+
+- 修复自动更新执行 `applyUpdate(..., { retainRollback: true })` 期间切换更新模式或停止自动更新后跳过 `reload()` 却未清理 `pendingRollbacks`，导致后续更新永久报 `update already in progress` 的问题。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
