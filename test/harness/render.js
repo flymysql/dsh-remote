@@ -79,6 +79,7 @@ export function mountClient(opts = {}) {
       setTimeout: timers.setTimeout,
       clearTimeout: timers.clearTimeout,
       __ModuleLoader__: { load: (m) => { loaded = m } },
+      ...opts.window,
     },
     document: {
       head: { appendChild: () => {} },
