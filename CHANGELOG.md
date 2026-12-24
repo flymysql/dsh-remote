@@ -4,6 +4,10 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### SFTP 分段读取（#526）
+
+- `readPartial()` 循环读取直至读满请求字节数或遇到 EOF，修复在单包上限较小的 SFTP 服务端上大文件编辑、预览与搜索被提前截断或误报 409 冲突的问题；同时保护 `length <= 0` 与异步回调内同步异常，确保句柄正确关闭。
+
 ### SSH 连接池与 OpenSSH 后端（#528）
 
 - 修复 `SshPool` 跳板机连接在目标断连重连后未关闭旧 `proxyPool` 导致的连接与保活定时器泄漏。
