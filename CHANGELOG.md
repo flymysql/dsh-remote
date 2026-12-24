@@ -4,6 +4,108 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 远程工作区选择器（#566）
+
+- 添加工作区时可以在当前远程目录下新建文件夹。创建成功后自动填入路径，确认后再打开。重名、权限不足或切换主机时会显示错误。
+
+### HTTP 路由健壮性与官方环境生命周期修复（#556）
+
+- `/dsh-remote/status` 移除对 `URLSearchParams.get('sessionId')` 的二次 `decodeURIComponent()`，避免含 `%` 的会话 ID 抛出未捕获 `URIError` 或查找失配。
+- `/dsh-remote/environment` 改用 `parseJsonObject` 校验请求体并透传 `readBody` 的 HTTP 状态码（如 413），修复 POST `null` 触发未捕获 `TypeError` 的问题。
+- `syncOfficialToolRestriction()` 返回异步清理 Promise 以消除与 `system-prompt/assemble` 的竞态；`officialSelections` 改用 `WeakMap` 并在 `agent/disposed` 时移除，避免长期持有已销毁的 `Agent` 实例。
+
+### 远端执行、取消信号与跨平台桌面调用修复（#550）
+
+- `rw_exec` 在无 Git Bash 的 Windows 远端上按实际默认壳使用 `cd /d` 或 `Set-Location -LiteralPath` 切换工作目录，并在 OpenSSH 启用 `persistentPowerShell` 时不再拼装 Git Bash `/c/...` 挂载路径。
+- `rw_dsh_install` 向 `pool.exec()` 透传 `exec.signal`，使取消工具调用能及时中止远端安装命令。
+- `openLocalPath` 仅在 Windows（`explorer.exe`）上忽略非零退出码，Linux/macOS 退出非零时正确回报失败；`runPick` 在 Linux 下识别 `zenity`/`kdialog` 取消退出码 `1` 并返回 `{ cancelled: true }`。
+
+### 沙箱门禁加固（#551）
+
+- `sandboxModeFor()` 在宿主已挂载 `sandboxPolicy` 但 `resolve()` 抛错或返回未识别模式时严格 fail-closed 为 `read-only`，不再回退到 `danger-full-access`。
+- `rw_sync` 增加 `requireRemoteSandbox(exec, 'write', ...)` 检查，阻止 `read-only` 会话批量改写本地镜像文件。
+
+### 凭据加密切换与 `rw_connect` 持久化修复（#553）
+
+- 修复 `upsertMachineRecord()` 在开启加密但未重输密码时把明文留在 `machines.json`、前端传 `encryptPassword: false` 无法关闭加密、以及钥匙串→明文迁移失败时把 `credentialBackend` 改写为 `plain` 导致凭据孤立的问题。
+- 修复 `rw_connect` 未传 `privateKeyPath` 时覆盖清空已有私钥路径的问题，并在更新钥匙串机器密码时经由 `persistPassword()` 持久化而非明文覆写。
+
+### 端口转发与断开会话隔离及校验（#554）
+
+- `rw_forward` 与 `rw_disconnect` 拦截本地会话，阻止误操作其他会话的活动连接池与转发；`rw_forward` 亦拒绝跨机绑定会话操作非当前激活机。
+- `rw_forward` 按 `machineId` 隔离端口转发查重与删除，目标变化时替换已停止的旧定义，并严格校验 `listenPort` 与 `targetPort` 为 `1..65535` 整数。
+
+### 同步、记忆导出与动态远端指令修复（#555）
+
+- `rw_memory_export` 在写入 `.dsh/MEMORY.md` 前调用 `mkdirRemoteDirs()` 创建远端 `.dsh/` 目录，修复首次导出报 SFTP `ENOENT` 的问题。
+- 动态远端指令注入（`tools/result`）改用 `resolveRemoteWorkspacePath()` 解析工作区相对路径与本地镜像路径，并在确认存在子目录候选且取得 SFTP 会话后才记录 30s 节流。
+- `rw_sync` 执行期间挂起并排空对应镜像目录的 `autoPush` 监听事件与回传，消除长耗时同步与 `flushAutoPush` 并发反向回传竞态。
+
+### 路由校验、IPv6 终端、取消派发与审计读取（#535）
+
+- `askpassHelperSource` 直接向 `http.request(url, ...)` 传入 `URL` 对象，修复 IPv6 回环地址下终端密码登录报 `ENOTFOUND [::1]` 的问题。
+- `execWithOptionalPromotion()` 在启动后台 job 前检查 `signal?.aborted`，已取消调用不再派发远端命令。
+- 修复 `readAuditTail()` 倒序读块恰好落在 `\n`/`\r\n` 边界时误裁掉首条完整日志的问题。
+- 补齐 `/dsh-remote/fs` `rename` 缺参校验、`/dsh-remote/term-secret` 非对象 body 与异步凭据异常处理、以及 `/dsh-remote/forwards` `define` 对无效 `targetPort`（`0`/`'abc'`）的严格 400 校验。
+
+### 凭据读取（#530）
+
+- 修复 Windows 读取旧版无前缀 DPAPI `.bin` 密码文件时返回原始 Base64 而非明文的回归问题。
+- macOS/Linux 系统钥匙串读取仅去除命令末尾换行符，不再裁剪密码自身的首尾空白字符。
+
+### 自动更新回滚锁清理（#533）
+
+- 修复自动更新执行 `applyUpdate(..., { retainRollback: true })` 期间切换更新模式或停止自动更新后跳过 `reload()` 却未清理 `pendingRollbacks`，导致后续更新永久报 `update already in progress` 的问题。
+
+### 前端界面交互修复（#531）
+
+- `PromptDialog` 仅在无宿主 `Modal` 回退路径注册 `document` 键盘监听，且忽略 IME 组合输入与已消费事件，修复按回车双重提交与中文输入法选词回车误提交。
+- 修复 `DirPicker.goUp()` 在顶层目录返回上级时传入 `toIndex = 1` 导致在两层目录间死循环来回跳的问题。
+- `fwdAction()` 返回 Promise，修复“切换主机并启动转发”提前解除忙碌态的问题。
+- 修复 `better-sidebar` 下全部折叠与搜索定位展开多级父目录时因读取过期 `props.tab` 导致展开状态持久化被覆盖的问题。
+
+### 远端搜索上下文行（#532）
+
+- 修复 `rw_grep` 在 POSIX `rg`/`grep` 快速路径下 `contextLines > 0` 时丢弃 `-<行号>-` 上下文行（及上下文正文含 `:数字:` 时错解析路径与行号）的问题。
+
+### SFTP 分段读取（#526）
+
+- `readPartial()` 循环读取直至读满请求字节数或遇到 EOF，修复在单包上限较小的 SFTP 服务端上大文件编辑、预览与搜索被提前截断或误报 409 冲突的问题；同时保护 `length <= 0` 与异步回调内同步异常，确保句柄正确关闭。
+
+### SSH 连接池与 OpenSSH 后端（#528）
+
+- 修复 `SshPool` 跳板机连接在目标断连重连后未关闭旧 `proxyPool` 导致的连接与保活定时器泄漏。
+- `SshPool._sftp()` 在 `client.sftp()` 同步或异步报 `Not connected` 时自动 `invalidate()` 并重试一次。
+- 修复 `SystemOpenSshPool` 持久 PowerShell 会话硬编码 `BatchMode=yes` 且忽略 askpass/密码凭据的问题。
+- 修复 `SystemOpenSshPool._openSftpChannel()` 在异步读取密钥后未校验 `epoch` 导致覆盖或泄漏 `ssh -s sftp` 子进程的竞态。
+
+### Web Attach 生命周期与并发保护（#529）
+
+- 修复 `/dsh-remote/web-attach` 在异步关闭期间与并发 `open` 竞态导致误删新隧道映射的问题，并透传 400/413 HTTP 状态码。
+- 修复 `WebAttach._restartRemote()` 丢失 `dshHome`/`profile` 参数以及启动超时未清理新建远端进程的问题。
+- `WebAttach.close()` 入口即标记 `closed = true`，避免关闭过程中与 `_refreshRemotePort()` 竞态误拉起新实例。
+- 修复 `localPortStart: 0` 记录端口 `0` 导致生成无效 `:0` URL 的问题，以及 `existingUrl`/复用常驻实例重连后 `lastError` 残留 `'ssh connection closed'` 的问题。
+
+### SSH 配置解析与托管块（#527）
+
+- 修复托管块定位、冲突检测与更新未识别 `Host=`/`Match=`/`Port=` 等号写法，导致紧随其后的用户未托管块被吞并、篡改或误删的问题。
+- 修复 `parseProxyJump` 无法解析带方括号的 IPv6 跳板地址（如 `alice@[2001:db8::1]:2222`）的问题。
+- 修复自定义目录配置中非 glob 相对 `Include` 未在 `~/.ssh` 缺失时回退到 `callerDir` 的问题，以及 `%l` 误展开为短主机名的问题。
+
+### Studio Worker 与工作流（#525）
+
+- 修复 `containers` 操作因 `STATE` 为 `None` 在访问 `STATE / "jobs"` 时必然抛出 `TypeError` 的崩溃。
+- 修复在 Studio worktree 中执行 `checkpoint` 时因 `STATE.parent` 校验误跳过全部文件的问题（同时保留主目录下拒绝读取私有状态目录的保护）。
+- 非交互 Git 执行显式设置 `GIT_EDITOR=:`，修复 `cherryContinue` 与 `revertContinue` 拉起交互编辑器导致失败或超时的问题。
+- 修复 `StudioFlows` 在停止期间目标会话失效或切换工作区时永久卡在 `stopping` 且无法删除的问题。
+
+### 多机连接池隔离与目标同步（#552）
+
+- 启动时保留插件级默认策略基线，`applyActiveMachine()` / `clearActiveMachine()` 不再将当前激活机的 `hostKeyMode`、`shell`、`backend`、`proxy` 等污染给其他会话绑定连接池；`poolForMachine()` 正确传递每机 `shell`。
+- `poolForMachine()` 的 `passwordResolver` 改为动态读取最新机器记录，修改凭据/策略/跳板机/shell 时统一经由 `setTarget()` 刷新连接与清理缓存密钥。
+- `SshPool.setTarget()` 与 `SystemOpenSshPool.setTarget()` 支持显式清除 `proxy`；`rw_connect(save: false)` 不再残留上一台机器的跳板机或工作区，并正确解析字面主机在 `~/.ssh/config` 中的配置。
+- `setCurrent()` 指纹纳入 `~/.ssh/config` 解析结果，并在写入 `~/.ssh/config` 后失效旧指纹。
+
 ### DSH 0.4.0-alpha.1 兼容
 
 - 在 `engines.dsh`、`dsh.engines.dsh` 与 `@deepseek-ai/dsh-*` peerDependencies 中声明支持 DSH `0.4.0-alpha.1`，并将 `@deepseek-ai/cordis` peer 范围扩展以兼容 `~4.2.2-alpha.3`，同时补充兼容性单测与 Agent 验收矩阵。

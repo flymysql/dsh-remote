@@ -210,18 +210,26 @@ test('#51: the promptisified sftp surface is shared, so both backends behave ali
 })
 
 test('#51: readPartial never downloads the whole file', async () => {
-  let readArgs = null
+  const readCalls = []
   const fake = new EventEmitter()
   fake.open = (p, flags, cb) => cb(null, 'handle')
   fake.read = (h, buf, off, len, pos, cb) => {
-    readArgs = { h, len, pos }
-    buf.fill(65, 0, Math.min(len, 8))
-    cb(null, 8, buf)
+    readCalls.push({ h, len, pos })
+    if (readCalls.length === 1) {
+      const n = Math.min(len, 8)
+      buf.fill(65, off, off + n)
+      cb(null, n, buf)
+      return
+    }
+    cb(null, 0, buf)
   }
   fake.close = (h, cb) => cb && cb()
   const surface = buildSftpSurface(fake, { commandTimeoutMs: 1000 })
   const out = await surface.readPartial('/big', 4096, 64)
-  assert.deepEqual(readArgs, { h: 'handle', len: 64, pos: 4096 }, 'the read must be bounded to the requested range')
+  assert.deepEqual(readCalls[0], { h: 'handle', len: 64, pos: 4096 }, 'the read must be bounded to the requested range')
+  for (const call of readCalls) {
+    assert.ok(call.pos >= 4096 && call.pos + call.len <= 4096 + 64, 'every short-read continuation must stay inside the requested range')
+  }
   assert.equal(out.length, 8)
   assert.equal(out.toString(), 'AAAAAAAA')
 })

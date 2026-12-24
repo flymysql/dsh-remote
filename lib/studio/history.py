@@ -20,13 +20,18 @@ def inventory():
 
 def checkpoint(label):
     objects = private(STATE / "objects")
+    in_worktree = STATE.parent in ROOT.parents
     files = {}
     total = 0
     skipped = []
     for name in inventory():
         try:
             target = rel(name)
-            require(STATE.parent not in target.parents, "Private state")
+            require(
+                target != STATE and STATE not in target.parents
+                and (in_worktree or (target != STATE.parent and STATE.parent not in target.parents)),
+                "Private state",
+            )
             version, data = read_version(target)
         except (OSError, ValueError):
             skipped.append(name)
