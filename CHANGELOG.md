@@ -4,6 +4,10 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 自动更新回滚锁清理（#533）
+
+- 修复自动更新执行 `applyUpdate(..., { retainRollback: true })` 期间切换更新模式或停止自动更新后跳过 `reload()` 却未清理 `pendingRollbacks`，导致后续更新永久报 `update already in progress` 的问题。
+
 ### 前端界面交互修复（#531）
 
 - `PromptDialog` 仅在无宿主 `Modal` 回退路径注册 `document` 键盘监听，且忽略 IME 组合输入与已消费事件，修复按回车双重提交与中文输入法选词回车误提交。
