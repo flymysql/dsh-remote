@@ -4,6 +4,11 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 沙箱门禁加固（#551）
+
+- `sandboxModeFor()` 在宿主已挂载 `sandboxPolicy` 但 `resolve()` 抛错或返回未识别模式时严格 fail-closed 为 `read-only`，不再回退到 `danger-full-access`。
+- `rw_sync` 增加 `requireRemoteSandbox(exec, 'write', ...)` 检查，阻止 `read-only` 会话批量改写本地镜像文件。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
