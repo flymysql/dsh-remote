@@ -4,6 +4,15 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 路径与 HTTP 路由安全边界修复（#573）
+
+- 全平台以大小写不敏感方式拦截镜像根目录的 `.dsh-remote-meta.json`（macOS 默认大小写不敏感，远端可借此覆盖本地机器绑定记录），并在复用旧镜像时同时收紧镜像根目录与机器目录的 `0700` 权限。
+- `/dsh-remote/fs` 的 `remove` 与 `rename` 一致改用 `remoteDirname(p) === p` 判定文件系统根，拒绝递归删除 Windows 盘符根与 UNC 共享根。
+- `/dsh-remote/download` 在客户端已中断（`res` 已销毁/关闭）时立即失败，不再永久挂起并泄漏分块缓冲；远端文件变小时中止响应，避免静默截断。
+- `/dsh-remote/ls` 在 `detect()`/`sftp()` 之后回填主机身份，并发切机时不再把新主机列表标记为旧主机；`revealLocal` 兼容软链/junction 形态的 `$DSH_HOME`。
+- `/dsh-remote/home` 仅裁剪换行与首尾空白，保留含空格的家目录；Desktop Fetch 传输向 `/dsh-remote/local-pick` 透传请求头，恢复 #384 的远端浏览器判定。
+- `encodeSegmentSafe` 对齐 DSH 的 `~XXXX` 会话目录编码，`lookupSessionCwd` 改用 `lstatSync` 并校验日志头的 `id`，避免会话目录编码失配与跨会话绑错主机（#573）。
+
 ### 远程工作区选择器（#566）
 
 - 添加工作区时可以在当前远程目录下新建文件夹。创建成功后自动填入路径，确认后再打开。重名、权限不足或切换主机时会显示错误。
