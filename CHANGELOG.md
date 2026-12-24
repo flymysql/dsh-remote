@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 双向同步与记忆库同步修复（#576）
+
+- `lib/ignore.js` 为无尾部斜杠的规则同样生成「祖先目录」匹配：`.dsh-remote-ignore` 写 `secrets`（不带 `/`）时，`pushOneFile`/autoPush 不再把 `secrets/prod.key` 上传；`.dsh-remote-meta.json` 按大小写不敏感跳过，避免大小写变体覆盖镜像的机器绑定记录。
+- `pushOneFile` 统一用规范 POSIX 相对路径查询/写入同步快照（Windows 反斜杠与 `./` 前缀不再绕过 `both-modified`/`remote-modified` 冲突保护，也不再写入重复键），并在远端文件缺失时先 `mkdirRemoteDirs()` 创建父目录，修复 autoPush 监听本地新建子目录时上传失败的问题。
+- `syncTree`/`pushTree` 记录本轮 `seen` 集合，只在完整无错扫描后清理已删除条目的旧快照并准确统计 `staleRemote`/`staleLocal`，同名文件重建时不再因残留快照产生假冲突。
+- 记忆库 git 同步不再用 `git add -A` 提交可变的 `manifest.json` 与 `*.tmp-*`，rebase 冲突时自动 `git rebase --abort` 并清理残留 rebase 状态（不再永久阻塞后续同步）；`ensureRemoteDir`/`peerPush`/`peerPull` 改用 `paths.js` 跨平台路径助手，Windows 远端不再拼出以 `/C:` 开头的盘符路径（#576）。
+
 ### 远程工作区选择器（#566）
 
 - 添加工作区时可以在当前远程目录下新建文件夹。创建成功后自动填入路径，确认后再打开。重名、权限不足或切换主机时会显示错误。
