@@ -4,6 +4,10 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### DSH 0.3.0-rc.5 兼容
+
+- 在 `engines.dsh`、`dsh.engines.dsh` 与 `@deepseek-ai/dsh-*` peerDependencies 中声明支持 DSH `0.3.0-rc.5`，并同步补充兼容性单测与 Agent 验收矩阵。
+
 ### 记忆库召回与同步冲突副本（#534）
 
 - `createMemoryStore().recall()` 在各作用域内先过滤已被 `supersedes` 取代的旧记忆，避免过期记忆继续注入新会话并挤占召回配额。
