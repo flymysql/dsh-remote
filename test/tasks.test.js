@@ -51,3 +51,18 @@ test('queued + running tasks can be cancelled', async () => {
   assert.equal(tm.get(t1.id).status, 'cancelled')
   assert.equal(tm.get(t2.id).status, 'cancelled')
 })
+
+test('finished tasks expire and the retained registry stays bounded', async () => {
+  const tm = new TaskManager({ retentionMs: 60_000, maxRetained: 2 })
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const first = tm.start('x', 'x', async () => ({ text: 'one' }))
+  await wait(10)
+  tm.start('x', 'x', async () => ({ text: 'two' }))
+  await wait(10)
+  tm.start('x', 'x', async () => ({ text: 'three' }))
+  await wait(30)
+  assert.equal(tm.tasks.size, 2, 'the completed history is capped while running tasks stay visible')
+  assert.equal(tm.get(first.id), null, 'the oldest finished task is the one dropped')
+  tm.prune(Date.now() + 61_000)
+  assert.equal(tm.tasks.size, 0, 'finished tasks expire after the retention window')
+})
