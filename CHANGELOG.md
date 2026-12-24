@@ -4,6 +4,11 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### DSH 0.4.0-alpha.1 兼容
+
+- 在 `engines.dsh`、`dsh.engines.dsh` 与 `@deepseek-ai/dsh-*` peerDependencies 中声明支持 DSH `0.4.0-alpha.1`，并将 `@deepseek-ai/cordis` peer 范围扩展以兼容 `~4.2.2-alpha.3`，同时补充兼容性单测与 Agent 验收矩阵。
+- 适配 DSH `0.4.0-alpha.1` 的官方远程执行宿主服务变更（`execHostPolicy` + `execHosts` 取代 `toolExecHosts`），保留对 `0.3.0`（`toolExecHosts`）与 `0.2.3-alpha.4`（`toolEnvironments`）的兼容。
+
 ## 2.1.2 — 2026-12-24
 
 ### DSH 0.3.0-rc.5 兼容
