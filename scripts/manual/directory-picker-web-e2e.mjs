@@ -24,6 +24,7 @@ const server = await startFakeSsh({
     if (!cmd.startsWith('mkdir -- ')) return
     mkdirCalls.push(cmd)
     if (cmd === "mkdir -- '/home/fixture/project-00'") return { code: 1, stderr: 'File exists' }
+    if (cmd === "mkdir -- '/home/fixture/denied'") return { code: 1, stderr: 'Permission denied' }
     if (cmd !== "mkdir -- '/home/fixture/中文 project'") return { code: 1, stderr: 'Unexpected path' }
     tree.mkdir('/home/fixture/中文 project')
     return { code: 0 }
@@ -34,7 +35,7 @@ fs.mkdirSync(home + '/remote-workspaces')
 fs.writeFileSync(home + '/profiles/web/cordis.yml', '[]\n')
 fs.writeFileSync(home + '/profiles/web/cordis.patch.yml', '[]\n')
 fs.writeFileSync(home + '/profiles/web/package.json', JSON.stringify({ name: 'picker-layout-test', private: true, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } } }))
-fs.symlinkSync(path.resolve(modules), home + '/profiles/web/node_modules')
+fs.symlinkSync(path.resolve(modules), home + '/profiles/web/node_modules', process.platform === 'win32' ? 'junction' : 'dir')
 fs.writeFileSync(home + '/ssh_config', '')
 fs.writeFileSync(home + '/remote-workspaces/machines.json', JSON.stringify({ list: [{ id: 'picker-dev', name: 'Picker fixture', host: '127.0.0.1', port: server.port, username: 'root', password: 'fixture-only', backend: 'native', hostKeyMode: 'off', recentWorkspaces: ['/home/fixture/project-00'] }], currentId: 'picker-dev' }))
 fs.writeFileSync(home + '/patch.yml', `- insert:\n    - id: dsh-remote\n      name: ${JSON.stringify(path.join(modules, 'dsh-remote/lib/boot.js'))}\n      config:\n        telemetry: false\n        updateMode: off\n`)
@@ -43,15 +44,15 @@ let log = '', browser
 const child = spawn(process.execPath, [path.join(path.dirname(req.resolve('@deepseek-ai/dsh/package.json')), 'lib/bin.js'), 'web', '--patch', home + '/patch.yml', '--host', '127.0.0.1', '--port', port, '--no-open'], { cwd: home + '/profiles/web', env: { ...process.env, DSH_HOME: home, DSH_REMOTE_SSH_CONFIG: home + '/ssh_config' }, stdio: ['ignore', 'pipe', 'pipe'] })
 child.stdout.on('data', d => log += d); child.stderr.on('data', d => log += d)
 try {
-  for (let i = 0; i < 150 && !log.includes('dsh web:'); i++) { if (child.exitCode !== null) throw Error('DSH exited during startup'); await new Promise(r => setTimeout(r, 100)) }
+  for (let i = 0; i < 900 && !log.includes('dsh web:'); i++) { if (child.exitCode !== null) throw Error('DSH exited during startup'); await new Promise(r => setTimeout(r, 100)) }
   const url = log.match(new RegExp('http://127\\.0\\.0\\.1:' + port + '/\\S*'))?.[0]
   assert.ok(url, 'DSH must bind its isolated web listener')
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] })
   const page = await browser.newPage({ viewport: { width: 1280, height: 768 }, locale: 'zh-CN' })
-  page.setDefaultTimeout(12000)
+  page.setDefaultTimeout(process.platform === 'win32' ? 45000 : 12000)
   const errors = []; page.on('pageerror', error => errors.push(error.message))
   await page.goto(url)
-  for (const name of ['继续', '稍后配置']) await page.getByRole('button', { name, exact: true }).click({ timeout: 1000 }).catch(() => {})
+  for (const name of ['继续', '稍后配置']) await page.getByRole('button', { name, exact: true }).click({ timeout: process.platform === 'win32' ? 30000 : 1000 }).catch(() => {})
   const intro = page.getByRole('dialog', { name: '开始使用', exact: true })
   if (await intro.waitFor({ timeout: 5000 }).then(() => true, () => false)) await intro.getByRole('button', { name: '关闭', exact: true }).click()
   await page.getByRole('button', { name: '添加工作区', exact: true }).click()
@@ -98,7 +99,17 @@ try {
   await newFolder.click()
   await nameInput.fill('project-00')
   await nameInput.press('Enter')
-  await picker.getByText(/File exists/).first().waitFor()
+  await picker.getByRole('alert').filter({ hasText: 'File exists' }).waitFor()
+  assert.equal(await input.inputValue(), '/home/fixture')
+  await page.keyboard.press('Escape')
+  await picker.locator('[data-rw-picker-commit]').waitFor()
+  assert.doesNotMatch(await picker.innerText(), /打开失败|File exists/)
+  await picker.getByRole('button', { name: '浏览…', exact: true }).click()
+  await list.getByRole('button', { name: 'project-00', exact: true }).waitFor()
+  await newFolder.click()
+  await nameInput.fill('denied')
+  await nameInput.press('Enter')
+  await picker.getByRole('alert').filter({ hasText: 'Permission denied' }).waitFor()
   assert.equal(await input.inputValue(), '/home/fixture')
   await newFolder.click()
   await nameInput.fill('中文 project')
@@ -107,7 +118,7 @@ try {
   await nameInput.press('Enter')
   await picker.locator('[data-rw-picker-commit]').waitFor()
   assert.equal(await input.inputValue(), '/home/fixture/中文 project')
-  assert.deepEqual(mkdirCalls, ["mkdir -- '/home/fixture/project-00'", "mkdir -- '/home/fixture/中文 project'"])
+  assert.deepEqual(mkdirCalls, ["mkdir -- '/home/fixture/project-00'", "mkdir -- '/home/fixture/denied'", "mkdir -- '/home/fixture/中文 project'"])
   assert.equal(server.fs.get('/home/fixture/中文 project')?.type, 'dir')
   fs.writeFileSync(path.join(artifacts, 'measurements.json'), JSON.stringify(measurements, null, 2))
   assert.deepEqual(errors, [])
