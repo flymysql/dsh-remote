@@ -1,11 +1,11 @@
 # dsh-remote 2.1 远程工作台
 
-## 升级到 2.1.1
+## 升级到 2.1.2
 
 沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.1.1
+dsh plugin --profile web add --save-exact dsh-remote@2.1.2
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -55,7 +55,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.1.1.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.1.2.tgz
 dsh web
 ```
 
@@ -127,7 +127,7 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-To upgrade to 2.1.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.1.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.1.2, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.1.2` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 If you use OpenSSH, check for `<DSH_HOME>/remote-workspaces/known_hosts`. While that file exists, 2.1 checks both it and `~/.ssh/known_hosts` in place of custom `UserKnownHostsFile` settings. Either file can supply a matching key. Verify fingerprints and migrate the records you need to your configured SSH files before moving the legacy file aside.
 

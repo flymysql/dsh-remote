@@ -131,7 +131,7 @@ Git 页签可见时，每 15 秒以及窗口重新获得焦点时检查一次。
 
 ### DSH 版本兼容性
 
-**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.1.1`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.1.1`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
+**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.1.2`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.1.2`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
 
 **DSH 0.3.0-rc.3 提示 1.6.11 不兼容（[#453](https://github.com/flymysql/dsh-remote/issues/453)）**。pnpm 默认有 [24 小时的发布等待期](https://pnpm.io/settings/dependency-resolution#minimumreleaseage)。在此期间，只填包名或加 `@latest` 都可能选到旧版。用 `dsh-remote@2` 将范围限定在 2.x，或在「添加插件」的「包名或地址」中指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持 rc.3，但默认开启的插件自动更新可能将其升级到 2.x。若环境严格执行等待期，请等所选版本满足要求后重试，无需关闭兼容性检查。
 
