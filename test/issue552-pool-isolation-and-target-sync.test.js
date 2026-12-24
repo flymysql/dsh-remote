@@ -9,7 +9,7 @@ import path from 'node:path'
 import { SshPool, ActivePool } from '../lib/pool.js'
 import { SystemOpenSshPool } from '../lib/openssh.js'
 import { createHost, machine } from './harness/plugin-host.js'
-import { startDiskWorkspace } from './harness/disk-workspace.js'
+import { startFakeSsh } from './harness/fake-ssh.js'
 
 test('#552: SshPool.setTarget() clears proxy and closes live connection when proxy is explicitly undefined/null', () => {
   const pool = new SshPool({
@@ -117,18 +117,13 @@ test('#552: setCurrent() re-applies an ssh-config alias machine after ~/.ssh/con
 
 test('#552: existing mirror pool keeps native backend & password when a sibling same-host port overwrites ~/.ssh/config', async (t) => {
   const base = path.join(tmpdir(), `dsh-552-dual-${Date.now()}-${Math.random().toString(36).slice(2)}`)
-  const proj1 = path.join(base, 'p1')
-  const proj2 = path.join(base, 'p2')
   const sshCfg = path.join(base, 'ssh_config')
-  mkdirSync(proj1, { recursive: true })
-  mkdirSync(proj2, { recursive: true })
-  writeFileSync(path.join(proj1, 'notes.txt'), 'PRIMARY\n')
-  writeFileSync(path.join(proj2, 'second.txt'), 'SECONDARY\n')
+  mkdirSync(base, { recursive: true })
   writeFileSync(sshCfg, '')
   process.env.DSH_REMOTE_SSH_CONFIG = sshCfg
 
-  const srv1 = await startDiskWorkspace(proj1)
-  const srv2 = await startDiskWorkspace(proj2)
+  const srv1 = await startFakeSsh({ users: { root: { password: 'test-only' } }, cwd: '/srv/p1', fs: { '/srv/p1/notes.txt': 'PRIMARY\n' } })
+  const srv2 = await startFakeSsh({ users: { root: { password: 'test-only' } }, cwd: '/srv/p2', fs: { '/srv/p2/second.txt': 'SECONDARY\n' } })
   const host = await createHost({ machines: [] })
   t.after(async () => {
     delete process.env.DSH_REMOTE_SSH_CONFIG
@@ -143,7 +138,7 @@ test('#552: existing mirror pool keeps native backend & password when a sibling 
     body: { host: '127.0.0.1', port: srv1.port, username: 'root', password: 'test-only', backend: 'native', hostKeyMode: 'off', name: 'Primary' },
   })
   assert.equal(m1.status, 200)
-  const mir1 = await host.call('/dsh-remote/mirror', { body: { path: proj1, machineId: m1.json.machine.id } })
+  const mir1 = await host.call('/dsh-remote/mirror', { body: { path: '/srv/p1', machineId: m1.json.machine.id } })
   assert.equal(mir1.status, 200)
 
   // Create secondary machine on same host, different port (overwrites `Host 127.0.0.1` to `Port srv2.port`).
@@ -151,7 +146,7 @@ test('#552: existing mirror pool keeps native backend & password when a sibling 
     body: { host: '127.0.0.1', port: srv2.port, username: 'root', password: 'test-only', backend: 'native', hostKeyMode: 'off', name: 'Secondary' },
   })
   assert.equal(m2.status, 200)
-  const mir2 = await host.call('/dsh-remote/mirror', { body: { path: proj2, machineId: m2.json.machine.id } })
+  const mir2 = await host.call('/dsh-remote/mirror', { body: { path: '/srv/p2', machineId: m2.json.machine.id } })
   assert.equal(mir2.status, 200)
 
   // Listing the primary mirror must STILL use the live native pool with its password,
