@@ -4,6 +4,11 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 端口转发与断开会话隔离及校验（#554）
+
+- `rw_forward` 与 `rw_disconnect` 拦截本地会话，阻止误操作其他会话的活动连接池与转发；`rw_forward` 亦拒绝跨机绑定会话操作非当前激活机。
+- `rw_forward` 按 `machineId` 隔离端口转发查重与删除，目标变化时替换已停止的旧定义，并严格校验 `listenPort` 与 `targetPort` 为 `1..65535` 整数。
+
 ### 同步、记忆导出与动态远端指令修复（#555）
 
 - `rw_memory_export` 在写入 `.dsh/MEMORY.md` 前调用 `mkdirRemoteDirs()` 创建远端 `.dsh/` 目录，修复首次导出报 SFTP `ENOENT` 的问题。
