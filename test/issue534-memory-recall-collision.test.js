@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { createMemoryStore, isEntryFile } from '../lib/memory-store.js'
+import { peerPull } from '../lib/memory-sync.js'
 
 test('recall() hides superseded entries and does not waste recall slots on them', (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'dsh-mem-534-'))
@@ -31,7 +32,7 @@ test('recall() hides superseded entries and does not waste recall slots on them'
   assert.equal(recalled.some((e) => e.id === oldEntry.id), false)
 })
 
-test('adoptPeerFile() collision copy uses a valid entry filename and is visible to list/search/recall', (t) => {
+test('adoptPeerFile() and peerPull() converge on one readable collision copy', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'dsh-mem-534-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const store = createMemoryStore({ hubDir: dir })
@@ -44,6 +45,26 @@ test('adoptPeerFile() collision copy uses a valid entry filename and is visible 
   const adopted = store.adoptPeerFile('global', name, diverged)
   assert.equal(adopted.collision, true)
   assert.equal(isEntryFile(adopted.stored), true, `collision filename ${adopted.stored} must satisfy isEntryFile`)
+  assert.deepEqual(store.adoptPeerFile('global', name, diverged), adopted, 'direct retries must reuse the same collision copy')
+
+  const sftp = {
+    async readdir(remoteDir) {
+      if (remoteDir === '/remote/global') return [{ filename: name, attrs: { isDirectory: () => false } }]
+      throw new Error('ENOENT')
+    },
+    async readFile(filePath) {
+      if (filePath.endsWith('/manifest.json')) throw new Error('ENOENT')
+      assert.equal(filePath, `/remote/global/${name}`)
+      return diverged
+    },
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const pulled = await peerPull({ store, sftp, remoteDir: '/remote' })
+    assert.equal(pulled.pulled, 1)
+    assert.equal(pulled.collisions, 1)
+    assert.deepEqual(store.adoptPeerFile('global', name, diverged), adopted, 'peerPull retries must not create another id')
+  }
+  assert.equal(store.entryFiles('global').length, 2, 'push must see only the original and one adopted copy')
 
   const listed = store.list({ scope: 'global' }).entries
   assert.equal(listed.length, 2, 'list() must include both local and adopted peer copies')
@@ -56,4 +77,42 @@ test('adoptPeerFile() collision copy uses a valid entry filename and is visible 
 
   const recalled = store.recall({ globalLimit: 5, projectLimit: 0, machineLimit: 0 })
   assert.equal(recalled.length, 2, 'recall() must not deduplicate local and peer collision copies')
+})
+
+test('adoptPeerFile() preserves unknown frontmatter, metadata, and body bytes', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-mem-534-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = createMemoryStore({ hubDir: dir })
+  const first = store.write({ content: 'local', scope: 'global', now: new Date(Date.UTC(2026, 10, 1)) })
+  const supersedes = '20261030-101010-abcdef'
+  const raw = `---\nid: ${first.id}\nscope: global\ntags: [build, peer]\ncreated: 2026-11-01T00:00:00.000Z\nsupersedes: ${supersedes}\norigin:\n  machine: builder\n  details:\n    attempt: 2\nx-future: keep-this\nx-nested:\n  unknown: also-keep\n---\n\nPeer body with trailing spaces  \n\n  indented body stays indented\n\n`
+  const diverged = Buffer.from(raw, 'utf8')
+
+  const adopted = store.adoptPeerFile('global', first.id + '.md', diverged)
+  const peerId = adopted.stored.replace(/\.md$/, '')
+  const storedRaw = readFileSync(path.join(dir, 'global', adopted.stored), 'utf8')
+  assert.equal(storedRaw, raw.replace(`id: ${first.id}`, `id: ${peerId}`), 'only the original frontmatter id may change')
+  assert.equal(isEntryFile(adopted.stored), true)
+  assert.match(storedRaw, new RegExp(`^id: ${peerId}$`, 'm'), 'frontmatter id must match the collision filename')
+
+  const copy = store.list({ scope: 'global' }).entries.find((entry) => entry.id === peerId)
+  assert.ok(copy)
+  assert.deepEqual(copy.tags, ['build', 'peer'])
+  assert.equal(copy.supersedes, supersedes)
+  assert.deepEqual(copy.origin, { machine: 'builder', details: { attempt: 2 } })
+  assert.match(storedRaw, /^x-future: keep-this$/m)
+  assert.match(storedRaw, /^  indented body stays indented$/m)
+})
+
+test('adoptPeerFile() does not store an unreadable collision copy', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-mem-534-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = createMemoryStore({ hubDir: dir })
+  const first = store.write({ content: 'local', scope: 'global', now: new Date(Date.UTC(2026, 10, 1)) })
+  const name = first.id + '.md'
+  const unreadable = Buffer.from('---\nscope: global\n---\nmissing id\n', 'utf8')
+
+  assert.deepEqual(store.adoptPeerFile('global', name, unreadable), { stored: name, collision: false })
+  assert.deepEqual(store.entryFiles('global').map((file) => file.name), [name])
+  assert.equal(store.list({ scope: 'global' }).total, 1)
 })

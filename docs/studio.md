@@ -119,7 +119,7 @@ fixtures | 为边界条件补上回归样例
 - Agent 可用 `rw_studio` 查看任务和日志、等待任务、查看快照差异、工作树或调用语言查询。它不能提交新的工作台任务、创建 PR 或撤销文件。
 - 仅在信任的项目中运行构建、Git、语言服务器和调试器。远端程序使用已登录账户的权限。工作台没有额外的远程操作系统隔离层。
 
-以下回退命令适用于 DSH 0.3.0-rc.3 等仍兼容 1.6.12 的宿主。DSH 0.3.0-rc.4 需要保留 2.0.1 或其他明确支持 rc.4 的版本。
+以下回退命令适用于 DSH 0.3.0-rc.3 等仍兼容 1.6.12 的宿主。DSH 0.3.0-rc.4 和 0.3.0-rc.5 需要保留 2.0.1 或其他明确支持对应版本的版本。
 
 ```sh
 dsh plugin --profile web add --save-exact dsh-remote@1.6.12
@@ -142,4 +142,4 @@ Open **AI activity** from the remote file tree, file view or Git panel. Overview
 - **Git** supports staging, committing, branches, stash, conflicts, pushes and draft PRs or MRs through configured gh or glab clients. **Agents** creates up to six independent worktrees and sessions per batch. Commit before merging, stop running tasks and remove only clean, merged worktrees.
 - **Language** queries saved files through clangd, Pyright, gopls, rust-analyzer or TypeScript. Breakpoint runs launch a fresh program with LLDB or GDB.
 - **Workflows** use the current session or another session ID per step. Review targets and commands. Schedule intervals start at five minutes. The DSH host and referenced sessions must be available. Arrange code and artifact transport explicitly. **Preview** opens a loopback-only SSH tunnel for a browser on the DSH host.
-- Plans under `$DSH_HOME/studio-flows/` contain commands. Keep secrets out. Remote data lives under `~/.dsh-remote-studio/`. Stop schedules and jobs before rolling back. DSH 0.3.0-rc.4 cannot load 1.6.12 or 2.0.0. Do not delete active worktrees.
+- Plans under `$DSH_HOME/studio-flows/` contain commands. Keep secrets out. Remote data lives under `~/.dsh-remote-studio/`. Stop schedules and jobs before rolling back. DSH 0.3.0-rc.4 and 0.3.0-rc.5 cannot load 1.6.12 or 2.0.0. Do not delete active worktrees.
