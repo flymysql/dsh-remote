@@ -4,6 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### HTTP 路由健壮性与官方环境生命周期修复（#556）
+
+- `/dsh-remote/status` 移除对 `URLSearchParams.get('sessionId')` 的二次 `decodeURIComponent()`，避免含 `%` 的会话 ID 抛出未捕获 `URIError` 或查找失配。
+- `/dsh-remote/environment` 改用 `parseJsonObject` 校验请求体并透传 `readBody` 的 HTTP 状态码（如 413），修复 POST `null` 触发未捕获 `TypeError` 的问题。
+- `syncOfficialToolRestriction()` 返回异步清理 Promise 以消除与 `system-prompt/assemble` 的竞态；`officialSelections` 改用 `WeakMap` 并在 `agent/disposed` 时移除，避免长期持有已销毁的 `Agent` 实例。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
