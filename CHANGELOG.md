@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 多机连接池隔离与目标同步（#552）
+
+- 启动时保留插件级默认策略基线，`applyActiveMachine()` / `clearActiveMachine()` 不再将当前激活机的 `hostKeyMode`、`shell`、`backend`、`proxy` 等污染给其他会话绑定连接池；`poolForMachine()` 正确传递每机 `shell`。
+- `poolForMachine()` 的 `passwordResolver` 改为动态读取最新机器记录，修改凭据/策略/跳板机/shell 时统一经由 `setTarget()` 刷新连接与清理缓存密钥。
+- `SshPool.setTarget()` 与 `SystemOpenSshPool.setTarget()` 支持显式清除 `proxy`；`rw_connect(save: false)` 不再残留上一台机器的跳板机或工作区，并正确解析字面主机在 `~/.ssh/config` 中的配置。
+- `setCurrent()` 指纹纳入 `~/.ssh/config` 解析结果，并在写入 `~/.ssh/config` 后失效旧指纹。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
