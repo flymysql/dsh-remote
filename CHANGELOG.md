@@ -11,6 +11,19 @@ All notable changes to **dsh-remote**.
 - `SshPool.setTarget()` 与 `SystemOpenSshPool.setTarget()` 支持显式清除 `proxy`；`rw_connect(save: false)` 不再残留上一台机器的跳板机或工作区，并正确解析字面主机在 `~/.ssh/config` 中的配置。
 - `setCurrent()` 指纹纳入 `~/.ssh/config` 解析结果，并在写入 `~/.ssh/config` 后失效旧指纹。
 
+## 2.1.2 — 2026-12-24
+
+### DSH 0.3.0-rc.5 兼容
+
+- 在 `engines.dsh`、`dsh.engines.dsh` 与 `@deepseek-ai/dsh-*` peerDependencies 中声明支持 DSH `0.3.0-rc.5`，并同步补充兼容性单测与 Agent 验收矩阵。
+
+### 记忆库召回与同步冲突副本（#534）
+
+- `createMemoryStore().recall()` 在各作用域内先过滤已被 `supersedes` 取代的旧记忆，避免过期记忆继续注入新会话并挤占召回配额。
+- `adoptPeerFile()` 处理同名不同内容冲突时生成合法条目 ID 与文件名并同步更新 frontmatter `id`，确保对端副本对 `list()`/`search()`/`recall()` 正常可见。
+- 同名分歧的重复 `adoptPeerFile()`/`peerPull()` 会按内容复用已生成的合法副本，不再持续增加重复文件或扩散到 `list()`/`search()`/`recall()`/push。
+- 冲突副本换新 ID 时仅改写原始 frontmatter 的 `id`，保留未知字段、正文及既有 `supersedes`/`tags`/`origin`；无法解析的同名对端文件不再落盘占用池容量。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
