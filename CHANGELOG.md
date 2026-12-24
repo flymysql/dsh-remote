@@ -4,6 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 同步、记忆导出与动态远端指令修复（#555）
+
+- `rw_memory_export` 在写入 `.dsh/MEMORY.md` 前调用 `mkdirRemoteDirs()` 创建远端 `.dsh/` 目录，修复首次导出报 SFTP `ENOENT` 的问题。
+- 动态远端指令注入（`tools/result`）改用 `resolveRemoteWorkspacePath()` 解析工作区相对路径与本地镜像路径，并在确认存在子目录候选且取得 SFTP 会话后才记录 30s 节流。
+- `rw_sync` 执行期间挂起并排空对应镜像目录的 `autoPush` 监听事件与回传，消除长耗时同步与 `flushAutoPush` 并发反向回传竞态。
+
 ### 路由校验、IPv6 终端、取消派发与审计读取（#535）
 
 - `askpassHelperSource` 直接向 `http.request(url, ...)` 传入 `URL` 对象，修复 IPv6 回环地址下终端密码登录报 `ENOTFOUND [::1]` 的问题。
