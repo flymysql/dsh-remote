@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { createBuildAdapter, createOfficialBuildAdapter, createOfficialFailureAdapter, createMismatchAdapter } from '../../../test/harness/agent-build-model.js'
+import { resolveOfficialService } from '../../../lib/official-environment.js'
 
 const require = createRequire(path.join(process.env.IT_DSH_MODULES, '__environment_fixture__.cjs'))
 const llm = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')))
@@ -17,14 +18,14 @@ export function apply(ctx) {
     return true
   }
   const ptc = process.env.IT_AGENT_PTC === '1'
-  // 0.3.0: ctx.toolExecHosts; older lines: ctx.get('toolEnvironments').
-  const toolEnvironments = () => ctx.get('toolExecHosts') ?? ctx.get('toolEnvironments')
+  // 0.4.0: ctx.execHostPolicy + ctx.execHosts; 0.3.0: ctx.toolExecHosts; older lines: ctx.toolEnvironments.
+  const toolEnvironments = () => resolveOfficialService(ctx)
   const pluginProject = process.env.DSH_E2E_PLUGIN_PROJECT
   const officialProject = process.env.DSH_E2E_OFFICIAL_PROJECT
   const handle = process.env.DSH_E2E_OFFICIAL_HANDLE
   const adapters = {
     plugin: pluginProject ? createBuildAdapter(llm, { project: pluginProject }) : null,
-    official: officialProject ? createOfficialBuildAdapter(llm, { project: officialProject, ptc, hostPrompt: () => ctx.get('toolExecHosts')?.allowHostSwitch !== false, expectSwitch: process.env.IT_ENV_INTEGRATED === '1' && process.env.DSH_E2E_PROFILE === 'both' }) : null,
+    official: officialProject ? createOfficialBuildAdapter(llm, { project: officialProject, ptc, hostPrompt: () => ctx.get('execHostPolicy') ? false : ctx.get('toolExecHosts')?.allowHostSwitch !== false, expectSwitch: process.env.IT_ENV_INTEGRATED === '1' && process.env.DSH_E2E_PROFILE === 'both' }) : null,
     failure: officialProject ? createOfficialFailureAdapter(llm, { project: officialProject, ptc }) : null,
     mismatch: createMismatchAdapter(llm, { ptc }),
   }
@@ -66,7 +67,7 @@ export function apply(ctx) {
     const agent = await create(kind, input.cwd)
     let selection = null
     if (kind !== 'plugin' && !input.defer) {
-      selection = await toolEnvironments().set(agent.session, { host: handle, cwd: officialProject })
+      selection = await toolEnvironments().set(agent.session, { host: handle, cwd: officialProject }, agent)
     }
     const run = { agent, adapter: adapters[kind], selection }
     runs.set(kind, run)
