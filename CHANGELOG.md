@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 前端界面交互修复（#531）
+
+- `PromptDialog` 仅在无宿主 `Modal` 回退路径注册 `document` 键盘监听，且忽略 IME 组合输入与已消费事件，修复按回车双重提交与中文输入法选词回车误提交。
+- 修复 `DirPicker.goUp()` 在顶层目录返回上级时传入 `toIndex = 1` 导致在两层目录间死循环来回跳的问题。
+- `fwdAction()` 返回 Promise，修复“切换主机并启动转发”提前解除忙碌态的问题。
+- 修复 `better-sidebar` 下全部折叠与搜索定位展开多级父目录时因读取过期 `props.tab` 导致展开状态持久化被覆盖的问题。
+
 ### 远端搜索上下文行（#532）
 
 - 修复 `rw_grep` 在 POSIX `rg`/`grep` 快速路径下 `contextLines > 0` 时丢弃 `-<行号>-` 上下文行（及上下文正文含 `:数字:` 时错解析路径与行号）的问题。
