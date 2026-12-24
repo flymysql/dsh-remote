@@ -4,6 +4,11 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 凭据读取（#530）
+
+- 修复 Windows 读取旧版无前缀 DPAPI `.bin` 密码文件时返回原始 Base64 而非明文的回归问题。
+- macOS/Linux 系统钥匙串读取仅去除命令末尾换行符，不再裁剪密码自身的首尾空白字符。
+
 ### 自动更新回滚锁清理（#533）
 
 - 修复自动更新执行 `applyUpdate(..., { retainRollback: true })` 期间切换更新模式或停止自动更新后跳过 `reload()` 却未清理 `pendingRollbacks`，导致后续更新永久报 `update already in progress` 的问题。
