@@ -82,6 +82,24 @@ test('IDE docking restores host attributes, original inert state and custom-prop
   assert.deepEqual(element.properties, initialStyle)
 })
 
+test('IDE docking publishes every geometry variable before the marker activates fixed positioning', () => {
+  const element = new Element()
+  const adapter = dock(element, 'chat')
+  assert.equal(element.getAttribute('data-rw-ide-chat'), null, 'no fixed styles before the dock has geometry')
+  const markerSeenAt = []
+  const setProperty = element.style.setProperty
+  element.style.setProperty = (key, value, priority) => {
+    setProperty(key, value, priority)
+    if (key === '--rw-ide-h') markerSeenAt.push(element.getAttribute('data-rw-ide-chat'))
+  }
+  adapter.position({ left: 0, top: 38, width: 420, height: 800 }, true)
+  assert.deepEqual(markerSeenAt, [null], 'all four geometry variables exist before the fixed-position marker does')
+  assert.equal(element.getAttribute('data-rw-ide-chat'), '')
+  assert.equal(element.style.getPropertyValue('--rw-ide-h'), '800px')
+  adapter.dispose()
+  assert.equal(element.getAttribute('data-rw-ide-chat'), null)
+})
+
 test('hidden narrow IDE panes become inert and the original conversation is fully restored', () => {
   const element = new Element()
   element.setAttribute('data-conversation-session', 'remote-one')
