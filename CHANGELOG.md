@@ -4,6 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### HTTP 路由健壮性与官方环境生命周期修复（#556）
+
+- `/dsh-remote/status` 移除对 `URLSearchParams.get('sessionId')` 的二次 `decodeURIComponent()`，避免含 `%` 的会话 ID 抛出未捕获 `URIError` 或查找失配。
+- `/dsh-remote/environment` 改用 `parseJsonObject` 校验请求体并透传 `readBody` 的 HTTP 状态码（如 413），修复 POST `null` 触发未捕获 `TypeError` 的问题。
+- `syncOfficialToolRestriction()` 返回异步清理 Promise 以消除与 `system-prompt/assemble` 的竞态；`officialSelections` 改用 `WeakMap` 并在 `agent/disposed` 时移除，避免长期持有已销毁的 `Agent` 实例。
+
 ### 远端执行、取消信号与跨平台桌面调用修复（#550）
 
 - `rw_exec` 在无 Git Bash 的 Windows 远端上按实际默认壳使用 `cd /d` 或 `Set-Location -LiteralPath` 切换工作目录，并在 OpenSSH 启用 `persistentPowerShell` 时不再拼装 Git Bash `/c/...` 挂载路径。
