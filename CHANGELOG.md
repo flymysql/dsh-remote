@@ -4,6 +4,11 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 沙箱门禁加固（#551）
+
+- `sandboxModeFor()` 在宿主已挂载 `sandboxPolicy` 但 `resolve()` 抛错或返回未识别模式时严格 fail-closed 为 `read-only`，不再回退到 `danger-full-access`。
+- `rw_sync` 增加 `requireRemoteSandbox(exec, 'write', ...)` 检查，阻止 `read-only` 会话批量改写本地镜像文件。
+
 ### 凭据加密切换与 `rw_connect` 持久化修复（#553）
 
 - 修复 `upsertMachineRecord()` 在开启加密但未重输密码时把明文留在 `machines.json`、前端传 `encryptPassword: false` 无法关闭加密、以及钥匙串→明文迁移失败时把 `credentialBackend` 改写为 `plain` 导致凭据孤立的问题。
