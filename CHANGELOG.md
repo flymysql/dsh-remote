@@ -4,6 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 远端执行、取消信号与跨平台桌面调用修复（#550）
+
+- `rw_exec` 在无 Git Bash 的 Windows 远端上按实际默认壳使用 `cd /d` 或 `Set-Location -LiteralPath` 切换工作目录，并在 OpenSSH 启用 `persistentPowerShell` 时不再拼装 Git Bash `/c/...` 挂载路径。
+- `rw_dsh_install` 向 `pool.exec()` 透传 `exec.signal`，使取消工具调用能及时中止远端安装命令。
+- `openLocalPath` 仅在 Windows（`explorer.exe`）上忽略非零退出码，Linux/macOS 退出非零时正确回报失败；`runPick` 在 Linux 下识别 `zenity`/`kdialog` 取消退出码 `1` 并返回 `{ cancelled: true }`。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
