@@ -67,6 +67,29 @@ function extractConst(name) {
   assert.fail(`const ${name}: closing brace not found`)
 }
 
+test('picker mkdir fills the path only after success and ignores cancelled responses', async () => {
+  const machine = { host: 'example.test', port: 22, username: 'dev' }
+  const calls = []
+  const confirm = new Function('mkdirPrompt', 'api', 'acceptBrowserPick', 'current', `
+    const setMkdirPrompt = () => {}, resetPickerFetchState = () => {}
+    const runPickerOperation = (_, task) => task(undefined, current)
+    ${extractConst('confirmMkdirHere')}
+    return confirmMkdirHere
+  `)
+  const submit = (api, current = () => true) => confirm({ base: '/srv', machine }, api, path => calls.push(path), current)('project')
+  const success = async (method, route, body) => {
+    assert.equal(method, 'POST')
+    assert.equal(route, '/dsh-remote/fs')
+    assert.deepEqual(body, { op: 'pickerMkdir', parent: '/srv', name: 'project', machine })
+    return { ok: true, path: '/srv/project' }
+  }
+  await assert.rejects(submit(async () => { throw new Error('Permission denied') }), /Permission denied/)
+  await submit(success, () => false)
+  assert.deepEqual(calls, [])
+  await submit(success)
+  assert.deepEqual(calls, ['/srv/project'])
+})
+
 const LS_TTL = (src.match(/const LS_TTL_MS = \d+/) || [])[0]
 assert.ok(LS_TTL, 'lib/client.js must define LS_TTL_MS')
 
