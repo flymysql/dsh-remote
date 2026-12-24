@@ -9,6 +9,19 @@ All notable changes to **dsh-remote**.
 - 在 `engines.dsh`、`dsh.engines.dsh` 与 `@deepseek-ai/dsh-*` peerDependencies 中声明支持 DSH `0.4.0-alpha.1`，并将 `@deepseek-ai/cordis` peer 范围扩展以兼容 `~4.2.2-alpha.3`，同时补充兼容性单测与 Agent 验收矩阵。
 - 适配 DSH `0.4.0-alpha.1` 的官方远程执行宿主服务变更（`execHostPolicy` + `execHosts` 取代 `toolExecHosts`），保留对 `0.3.0`（`toolExecHosts`）与 `0.2.3-alpha.4`（`toolEnvironments`）的兼容。
 
+## 2.1.2 — 2026-12-24
+
+### DSH 0.3.0-rc.5 兼容
+
+- 在 `engines.dsh`、`dsh.engines.dsh` 与 `@deepseek-ai/dsh-*` peerDependencies 中声明支持 DSH `0.3.0-rc.5`，并同步补充兼容性单测与 Agent 验收矩阵。
+
+### 记忆库召回与同步冲突副本（#534）
+
+- `createMemoryStore().recall()` 在各作用域内先过滤已被 `supersedes` 取代的旧记忆，避免过期记忆继续注入新会话并挤占召回配额。
+- `adoptPeerFile()` 处理同名不同内容冲突时生成合法条目 ID 与文件名并同步更新 frontmatter `id`，确保对端副本对 `list()`/`search()`/`recall()` 正常可见。
+- 同名分歧的重复 `adoptPeerFile()`/`peerPull()` 会按内容复用已生成的合法副本，不再持续增加重复文件或扩散到 `list()`/`search()`/`recall()`/push。
+- 冲突副本换新 ID 时仅改写原始 frontmatter 的 `id`，保留未知字段、正文及既有 `supersedes`/`tags`/`origin`；无法解析的同名对端文件不再落盘占用池容量。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。

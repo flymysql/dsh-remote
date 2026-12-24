@@ -219,7 +219,7 @@ try {
    assert.equal(await applied.locator('.dsh-rw-change-hunk').count(),0,'this host must render its shared native DiffBlock, not the fallback details preview')
    await applied.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(artifactDir,'agent-applied-diff.png')})
   }
-  if (['0.3.0-rc.3', '0.3.0-rc.4', '0.4.0-alpha.1'].includes(hostToolsVersion)) {
+  if (['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1'].includes(hostToolsVersion)) {
    const summary = page.locator('[data-rw-turn-changes]').last()
    await summary.waitFor()
    assert.match(await summary.innerText(), /已编辑 1 个远程文件/)
