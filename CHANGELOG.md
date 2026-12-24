@@ -4,6 +4,15 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 远程 Git、远端文件与本地工作区安全修复（#574）
+
+- 修复 Windows 远端启用 `persistentPowerShell` 时 Git 接口把 POSIX 引号脚本直接交给 PowerShell 执行的问题（所有 Git 接口返回 500，工作区路径含 `'` 可注入语句）：`listRemoteCheckouts` 与 `inspectRemoteGit` 现在按“不支持的 Shell”降级，不再下发命令。
+- 修复工作区为外层 Git 仓库子目录时 `action=graph`/`action=commit` 泄露兄弟目录提交与 diff 的问题：本地工作区先校验 `pool.checkPath(repo)`，存在 `prefix` 时用 pathspec 裁剪 `log`/`diff-tree`/`diff`。
+- 修复 `listRemoteDrives` 从英文 `Drives:` 标签误造 `S:\`、不检查退出码就解析失败输出，以及 Git Bash 下 `cmd /c` 被 MSYS2 路径转换、探测输出被误当成盘符导致其余盘符缺失的问题（改为先探测已挂载盘符，且只在退出码为 0 时解析输出）。
+- 修复远端预览把无后缀文件名（如 `png`、`svg`）误判为图片，以及 `previewRemoteFile`/`captureRemoteFile` 未拒绝 FIFO/设备文件、小文件走无界 `readFile` 的问题：现在检查 `isFile()` 并优先使用有界 `readPartial(0, cap + 1)`。
+- 修复本地工作区 `readdir` 中单个临时文件消失（或不可读）就让整份列表误报 `missing: true`，以及 `rename` 在 exFAT/SMB 等无硬链文件系统和纯大小写改名时失败的问题。
+- 修复 `planLiteralReplacement` 把裸 `\r` 当换行归一化、静默改写文件字节并造成匹配混淆的问题（现在只归一化 `\r\n`）。
+
 ### 远程工作区选择器（#566）
 
 - 添加工作区时可以在当前远程目录下新建文件夹。创建成功后自动填入路径，确认后再打开。重名、权限不足或切换主机时会显示错误。
