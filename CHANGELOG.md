@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### Studio Worker 与工作流（#525）
+
+- 修复 `containers` 操作因 `STATE` 为 `None` 在访问 `STATE / "jobs"` 时必然抛出 `TypeError` 的崩溃。
+- 修复在 Studio worktree 中执行 `checkpoint` 时因 `STATE.parent` 校验误跳过全部文件的问题（同时保留主目录下拒绝读取私有状态目录的保护）。
+- 非交互 Git 执行显式设置 `GIT_EDITOR=:`，修复 `cherryContinue` 与 `revertContinue` 拉起交互编辑器导致失败或超时的问题。
+- 修复 `StudioFlows` 在停止期间目标会话失效或切换工作区时永久卡在 `stopping` 且无法删除的问题。
+
 ### 多机连接池隔离与目标同步（#552）
 
 - 启动时保留插件级默认策略基线，`applyActiveMachine()` / `clearActiveMachine()` 不再将当前激活机的 `hostKeyMode`、`shell`、`backend`、`proxy` 等污染给其他会话绑定连接池；`poolForMachine()` 正确传递每机 `shell`。

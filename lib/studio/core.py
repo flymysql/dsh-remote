@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path.cwd().resolve()
 os.umask(0o077)
-os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1", GIT_OPTIONAL_LOCKS="0")
+os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_LITERAL_PATHSPECS="1", GIT_OPTIONAL_LOCKS="0", GIT_EDITOR=":")
 MAX = 1024 * 1024
 
 

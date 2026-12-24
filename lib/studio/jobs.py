@@ -9,10 +9,10 @@ def summary(path):
 
 
 def jobs(req):
-    folder = private(STATE / "jobs")
     op = req["op"]
     if op == "containers":
         return dict(containers=run(["docker", "ps", "--format", "{{.Names}}"]).decode().splitlines())
+    folder = private(STATE / "jobs")
     if op == "jobs":
         rows = [summary(d) for d in folder.iterdir() if (d / "meta").is_file()]
         return dict(jobs=sorted(rows, key=lambda item: item["created"], reverse=True)[:100])
