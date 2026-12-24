@@ -194,6 +194,7 @@ test('execHostPolicy + execHosts (DSH 0.4.0): explicit switch updates allowed/cu
   const initial = await host.call('/dsh-remote/environment?sessionId=remote', { method: 'GET' })
   assert.equal(initial.json.mode, 'plugin')
   assert.equal(initial.json.canUseOfficial, true, initial.raw)
+  assert.match(host.tool('rw_environment').description, /\b0\.4\.0-alpha\.1\b/)
 
   // Failed setCurrentHost must roll back allowedHosts so the session stays usable locally.
   failNextSetCurrent = true
