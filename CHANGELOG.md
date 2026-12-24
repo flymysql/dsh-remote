@@ -4,6 +4,13 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 多机连接池隔离与目标同步（#552）
+
+- 启动时保留插件级默认策略基线，`applyActiveMachine()` / `clearActiveMachine()` 不再将当前激活机的 `hostKeyMode`、`shell`、`backend`、`proxy` 等污染给其他会话绑定连接池；`poolForMachine()` 正确传递每机 `shell`。
+- `poolForMachine()` 的 `passwordResolver` 改为动态读取最新机器记录，修改凭据/策略/跳板机/shell 时统一经由 `setTarget()` 刷新连接与清理缓存密钥。
+- `SshPool.setTarget()` 与 `SystemOpenSshPool.setTarget()` 支持显式清除 `proxy`；`rw_connect(save: false)` 不再残留上一台机器的跳板机或工作区，并正确解析字面主机在 `~/.ssh/config` 中的配置。
+- `setCurrent()` 指纹纳入 `~/.ssh/config` 解析结果，并在写入 `~/.ssh/config` 后失效旧指纹。
+
 ### DSH 0.4.0-alpha.1 兼容
 
 - 在 `engines.dsh`、`dsh.engines.dsh` 与 `@deepseek-ai/dsh-*` peerDependencies 中声明支持 DSH `0.4.0-alpha.1`，并将 `@deepseek-ai/cordis` peer 范围扩展以兼容 `~4.2.2-alpha.3`，同时补充兼容性单测与 Agent 验收矩阵。
