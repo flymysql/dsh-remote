@@ -4,6 +4,15 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 前端交互状态、竞态与窄屏修复（#580）
+
+- `RemoteExplorerTab` 的 `pickedRoot` 改为按会话记录：切换到本地或未绑定会话后不再沿用上一会话的远端路径请求 `/dsh-remote/ls?workspace=local`（#580）。
+- 资源管理器搜索定位 `revealDirectory` 先校验结果路径在当前 root 之下，不再按 `root.length` 盲切出损坏目录并请求不存在的路径（#580）。
+- `DirPicker` 的本机选择在关闭弹窗或切到远程页签后丢弃迟到的 `local-pick`/`local-list`/`local-mkdir` 回复；`Esc` 先关闭本机浏览浮层，`Ctrl/⌘+Enter` 不再越过浮层提交背景输入（#580）。
+- `ManualStudio` 的诊断跳转不再为绝对路径重复拼接工作区前缀，修复打开文件 404（#580）。
+- 聊天文件链接的 `canOpen` 改用 `MIRRORS.known` 判断，`refreshMirrors()` 刷新期间不再把远端链接误判成本地文件（#580）。
+- `RemoteIdeShell` 的 dock 生命周期 effect 不再依赖 `mobilePane`/`sizes.narrow`，窄屏切换「文件/编辑器/会话」页签不再反复拆装 dock 并折叠右侧栏（#580）。
+- `legacySettingsIcon` 清理已卸载的设置页按钮引用，反复开关设置页不再泄漏游离 DOM 节点（#580）。
 ### 远程工作区选择器（#566）
 
 - 添加工作区时可以在当前远程目录下新建文件夹。创建成功后自动填入路径，确认后再打开。重名、权限不足或切换主机时会显示错误。
