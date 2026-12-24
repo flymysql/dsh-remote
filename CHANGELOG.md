@@ -4,6 +4,11 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 凭据加密切换与 `rw_connect` 持久化修复（#553）
+
+- 修复 `upsertMachineRecord()` 在开启加密但未重输密码时把明文留在 `machines.json`、前端传 `encryptPassword: false` 无法关闭加密、以及钥匙串→明文迁移失败时把 `credentialBackend` 改写为 `plain` 导致凭据孤立的问题。
+- 修复 `rw_connect` 未传 `privateKeyPath` 时覆盖清空已有私钥路径的问题，并在更新钥匙串机器密码时经由 `persistPassword()` 持久化而非明文覆写。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
