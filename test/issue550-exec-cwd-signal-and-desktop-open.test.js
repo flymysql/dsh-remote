@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { POWERSHELL_WORKER_SCRIPT } from '../lib/powershell-session.js'
 import { wrapRemoteExecCwd } from '../lib/paths.js'
 import { startFakeSsh } from './harness/fake-ssh.js'
 import { createHost, machine } from './harness/plugin-host.js'
@@ -16,12 +18,12 @@ test('#550: wrapRemoteExecCwd formats cwd for Windows cmd, PowerShell, persisten
   )
   assert.equal(
     wrapRemoteExecCwd('Get-Location', "C:\\Users\\o'connor\\proj", { platform: 'windows', gitBashPath: '', defaultShell: 'powershell' }),
-    "Set-Location -LiteralPath 'C:\\Users\\o''connor\\proj'; Get-Location",
+    "Set-Location -LiteralPath 'C:\\Users\\o''connor\\proj' -ErrorAction Stop; Get-Location",
   )
   // persistentPowerShell takes precedence over gitBashPath on OpenSSH Windows remotes.
   assert.equal(
     wrapRemoteExecCwd('pwd', 'C:\\Users\\dev\\proj', { platform: 'windows', gitBashPath: 'C:\\Program Files\\Git\\bin\\bash.exe', defaultShell: 'cmd', persistentPowerShell: true }),
-    "Set-Location -LiteralPath 'C:\\Users\\dev\\proj'; pwd",
+    "Set-Location -LiteralPath 'C:\\Users\\dev\\proj' -ErrorAction Stop; pwd",
   )
   assert.equal(
     wrapRemoteExecCwd('ls', 'C:\\Users\\dev\\proj', { platform: 'windows', gitBashPath: 'C:\\Program Files\\Git\\bin\\bash.exe', defaultShell: 'cmd', persistentPowerShell: false }),
@@ -93,4 +95,26 @@ test('#550: openLocalPath reports non-zero xdg-open exit as failure and runPick 
   const pickRes = await host.call('/dsh-remote/local-pick', { body: {} })
   assert.equal(pickRes.status, 200)
   assert.equal(pickRes.json.cancelled, true)
+})
+
+test('#550: the PowerShell worker applies a compound cwd command and stops on a failed directory change', (t) => {
+  const cwd = path.join(tmpdir(), "dsh worker's " + process.pid + '-' + Date.now())
+  mkdirSync(cwd)
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const command = (dir, script) => wrapRemoteExecCwd(script, dir, { platform: 'windows', persistentPowerShell: true })
+  const jobs = [
+    { id: 1, command: command(cwd, '(Get-Location).Path') },
+    { id: 2, command: command(path.join(cwd, 'missing'), "Write-Output 'wrong-directory'") },
+  ]
+  const worker = spawnSync('pwsh', ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(POWERSHELL_WORKER_SCRIPT, 'utf16le').toString('base64')], {
+    input: jobs.map(job => JSON.stringify(job)).join('\n') + '\n', encoding: 'utf8', timeout: 15000,
+  })
+  if (worker.error?.code === 'ENOENT') return t.skip('pwsh unavailable')
+  assert.equal(worker.status, 0, worker.stderr)
+  const results = [...worker.stdout.matchAll(/__DSH_PWSH_RESULT__([A-Za-z0-9+/=]+)/g)].map(m => JSON.parse(Buffer.from(m[1], 'base64').toString('utf8')))
+  assert.equal(results.length, 2)
+  assert.equal(results[0].code, 0)
+  assert.equal(path.basename(results[0].stdout.trim()), path.basename(cwd))
+  assert.notEqual(results[1].code, 0)
+  assert.doesNotMatch(results[1].stdout, /wrong-directory/)
 })

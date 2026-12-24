@@ -17,7 +17,18 @@ fs.mkdirSync(artifacts, { recursive: true })
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-picker-layout-'))
 const tree = { '/home/fixture/readme.txt': 'Fixture project' }
 for (let i = 0; i < 24; i++) tree['/home/fixture/project-' + String(i).padStart(2, '0') + '/README.md'] = '# Project\n'
-const server = await startFakeSsh({ users: { root: { password: 'fixture-only' } }, fs: tree, cwd: '/home/fixture' })
+const mkdirCalls = []
+const server = await startFakeSsh({
+  users: { root: { password: 'fixture-only' } }, fs: tree, cwd: '/home/fixture',
+  onExec(cmd, { tree }) {
+    if (!cmd.startsWith('mkdir -- ')) return
+    mkdirCalls.push(cmd)
+    if (cmd === "mkdir -- '/home/fixture/project-00'") return { code: 1, stderr: 'File exists' }
+    if (cmd !== "mkdir -- '/home/fixture/中文 project'") return { code: 1, stderr: 'Unexpected path' }
+    tree.mkdir('/home/fixture/中文 project')
+    return { code: 0 }
+  },
+})
 fs.mkdirSync(home + '/profiles/web', { recursive: true })
 fs.mkdirSync(home + '/remote-workspaces')
 fs.writeFileSync(home + '/profiles/web/cordis.yml', '[]\n')
@@ -79,6 +90,25 @@ try {
   await list.waitFor(); await page.keyboard.press('Escape')
   await picker.locator('[data-rw-picker-commit]').waitFor()
   assert.equal(await picker.count(), 1)
+  await input.fill('/home/fixture')
+  await picker.getByRole('button', { name: '浏览…', exact: true }).click()
+  await list.getByRole('button', { name: 'project-00', exact: true }).waitFor()
+  const newFolder = picker.getByRole('button', { name: '新建文件夹', exact: true })
+  const nameInput = page.getByPlaceholder('名称', { exact: true })
+  await newFolder.click()
+  await nameInput.fill('project-00')
+  await nameInput.press('Enter')
+  await picker.getByText(/File exists/).first().waitFor()
+  assert.equal(await input.inputValue(), '/home/fixture')
+  await newFolder.click()
+  await nameInput.fill('中文 project')
+  await nameInput.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })
+  assert.ok(await nameInput.isVisible(), 'IME confirmation leaves the dialog open')
+  await nameInput.press('Enter')
+  await picker.locator('[data-rw-picker-commit]').waitFor()
+  assert.equal(await input.inputValue(), '/home/fixture/中文 project')
+  assert.deepEqual(mkdirCalls, ["mkdir -- '/home/fixture/project-00'", "mkdir -- '/home/fixture/中文 project'"])
+  assert.equal(server.fs.get('/home/fixture/中文 project')?.type, 'dir')
   fs.writeFileSync(path.join(artifacts, 'measurements.json'), JSON.stringify(measurements, null, 2))
   assert.deepEqual(errors, [])
   console.log('PASS: actual DSH directory picker has >=8 visible rows at 768/640/mobile heights, one selection footer, keyboard directory entry and safe Escape.')

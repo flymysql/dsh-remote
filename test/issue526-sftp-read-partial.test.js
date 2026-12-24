@@ -93,3 +93,20 @@ test('readPartial closes the handle and rejects cleanly if sftp.read throws sync
   await assert.rejects(() => surface.readPartial('/remote/a.txt', 0, 16), /sync read boom/)
   assert.equal(closed, true)
 })
+
+test('readPartial accepts an entire destination buffer after each short read and handles a throwing close', async () => {
+  const data = Buffer.from('abcdef')
+  let closed = 0
+  const raw = {
+    open(_p, _f, cb) { queueMicrotask(() => cb(null, 'h')) },
+    read(_h, buf, off, len, pos, cb) {
+      const n = data.copy(buf, off, pos, pos + Math.min(len, 2))
+      cb(null, n, buf)
+    },
+    close(_h, cb) { if (++closed > 1) throw new Error('close failed'); cb() },
+  }
+  const surface = buildSftpSurface(raw, { commandTimeoutMs: 1000 })
+  assert.equal((await surface.readPartial('/p', 1, 5)).toString(), 'bcdef')
+  await assert.rejects(surface.readPartial('/p', 0, 6), /close failed/)
+  assert.equal(closed, 2)
+})

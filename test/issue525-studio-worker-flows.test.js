@@ -131,7 +131,8 @@ test('StudioFlows settles from stopping to cancelled and allows deletion when st
 
   const settled = flows.list('owner-1')[0]
   assert.equal(settled.state, 'cancelled')
-  assert.equal(settled.steps[0].status, 'cancelled')
+  assert.equal(settled.steps[0].status, 'unknown')
+  assert.match(settled.steps[0].error, /Remote stop unconfirmed/)
   assert.doesNotThrow(() => flows.change('owner-1', flow.id, true))
   assert.equal(flows.list('owner-1').length, 0)
 })

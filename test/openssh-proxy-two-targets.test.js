@@ -36,6 +36,7 @@ test('system OpenSSH connects two targets through the same bastion', {
   const mkPool = (port) => new SystemOpenSshPool({
     host: '127.0.0.1', port, username: 'root', privateKeyPath,
     proxy: { host: '127.0.0.1', port: bastion.port, username: 'root', privateKeyPath },
+    knownHostsFile: path.join(dir, 'known_hosts'),
     hostKeyMode: 'off', backend: 'openssh', sshBinary: 'ssh',
     connectTimeoutMs: 4000, commandTimeoutMs: 4000, maxOutputChars: 10000,
   })

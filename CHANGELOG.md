@@ -4,6 +4,10 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 远程工作区选择器（#566）
+
+- 添加工作区时可以在当前远程目录下新建文件夹。创建成功后自动填入路径，确认后再打开。重名、权限不足或切换主机时会显示错误。
+
 ### HTTP 路由健壮性与官方环境生命周期修复（#556）
 
 - `/dsh-remote/status` 移除对 `URLSearchParams.get('sessionId')` 的二次 `decodeURIComponent()`，避免含 `%` 的会话 ID 抛出未捕获 `URIError` 或查找失配。

@@ -73,3 +73,16 @@ test('#554: rw_forward rejects non-integer or out-of-range listenPort/targetPort
   assert.equal(list.json.forwards.length, 1, 'mA forward must remain untouched')
   assert.equal(list.json.forwards[0].machineId, mA.id)
 })
+
+test('#554: a stale mirror with no registry match cannot remove the current machine’s forward', async t => {
+  const active = machine({ id: 'current', host: '127.0.0.2', username: 'dev', password: 'pw' })
+  const host = await createHost({ machines: [active], currentId: active.id })
+  t.after(() => host.dispose())
+  const cwd = path.join(host.root, 'old', 'mirror')
+  mkdirSync(cwd, { recursive: true })
+  writeFileSync(path.join(cwd, '.dsh-remote-meta.json'), JSON.stringify({
+    host: '127.0.0.1', port: 22, username: 'dev', remotePath: '/old',
+  }))
+  const exec = { agent: { session: { id: 'removed', header: { cwd } } } }
+  await assert.rejects(host.tool('rw_forward').execute({ listenPort: 9100, remove: true }, exec), /not the currently active machine/)
+})

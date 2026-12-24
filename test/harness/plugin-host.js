@@ -129,7 +129,10 @@ export async function createHost({ machines = [], currentId = null, config = {},
   }
 
   const mod = await import(`../../lib/index.js?host=${Math.random().toString(36).slice(2)}`)
-  await mod.apply(ctx, { ...DEFAULT_CONFIG, ...config })
+  // OpenSSH resolves the real user's home even when a test sets HOME.
+  // Pin loopback fixture keys to this disposable host instead.
+  const testConfig = { ...DEFAULT_CONFIG, knownHostsFile: path.join(home, 'known_hosts'), ...config }
+  await mod.apply(ctx, { ...testConfig })
 
   const readMachines = () => {
     if (!existsSync(registryFile)) return []
@@ -157,7 +160,7 @@ export async function createHost({ machines = [], currentId = null, config = {},
     sections,
     listeners,
     provided,
-    config: { ...DEFAULT_CONFIG, ...config },
+    config: testConfig,
     /** The in-process API the plugin registered as `ctx.dshRemote`, if any. */
     get api() { return provided.get('dshRemote') },
     readMachines,

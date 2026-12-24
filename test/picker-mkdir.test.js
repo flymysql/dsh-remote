@@ -60,3 +60,21 @@ test('Windows SSH uses one non-recursive SFTP mkdir instead of POSIX quoting', a
   assert.deepEqual(paths, ['C:\\project'])
   assert.equal(r.data.path, paths[0])
 })
+
+test('Windows picker checks the target again after opening SFTP and reports status codes', async () => {
+  let writes = 0
+  for (const [code, status] of [[3, 403], [11, 409]]) {
+    const pool = { config: machine, platform: 'windows', sftp: async () => ({
+      async mkdir() { throw Object.assign(new Error('SFTP rejected mkdir'), { code }) },
+    }) }
+    const result = await create({ parent: 'D:\\base' }, undefined, { pool })
+    assert.equal(result.status, status)
+    assert.deepEqual(result.calls, [])
+  }
+  const pool = { config: machine, platform: 'windows', sftp: async () => {
+    pool.config = { ...machine, host: 'changed.test' }
+    return { mkdir() { writes++ } }
+  } }
+  assert.equal((await create({ parent: 'D:\\base' }, undefined, { pool })).status, 409)
+  assert.equal(writes, 0)
+})

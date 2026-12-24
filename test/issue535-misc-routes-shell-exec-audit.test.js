@@ -35,6 +35,10 @@ test('execWithOptionalPromotion does not dispatch pool.exec when signal is alrea
     signal: ac.signal,
     formatResult: (r) => String(r.signal || ''),
   })
+  const noRegistry = await execWithOptionalPromotion({
+    pool: { exec() { execCalls++ } }, signal: ac.signal, formatResult: r => r.signal,
+  })
+  assert.equal(noRegistry.result.signal, 'ABORTED')
   assert.equal(startCalls, 0)
   assert.equal(execCalls, 0)
   assert.equal(res.promoted, false)

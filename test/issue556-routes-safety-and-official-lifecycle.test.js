@@ -89,8 +89,10 @@ test('#556: system-prompt/assemble awaits async official tool restriction dispos
   const first = await host.call('/dsh-remote/environment?sessionId=remote', { method: 'GET' })
   assert.equal(first.json.mode, 'official')
 
-  // Externally clear selection back to plugin mode, then run system-prompt/assemble.
+  // A status read can start async disposal before prompt assembly.
   selections.delete('remote')
+  const second = await host.call('/dsh-remote/environment?sessionId=remote', { method: 'GET' })
+  assert.equal(second.json.mode, 'plugin')
   const assembleListeners = host.listeners.get('system-prompt/assemble') || []
   assert.ok(assembleListeners.length > 0)
   let disposedBeforeNext = false
