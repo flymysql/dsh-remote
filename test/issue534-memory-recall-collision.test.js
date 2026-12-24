@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { createMemoryStore, isEntryFile } from '../lib/memory-store.js'
+import { createMemoryStore, isEntryFile, parseEntry } from '../lib/memory-store.js'
 import { peerPull } from '../lib/memory-sync.js'
 
 test('recall() hides superseded entries and does not waste recall slots on them', (t) => {
@@ -102,6 +102,59 @@ test('adoptPeerFile() preserves unknown frontmatter, metadata, and body bytes', 
   assert.deepEqual(copy.origin, { machine: 'builder', details: { attempt: 2 } })
   assert.match(storedRaw, /^x-future: keep-this$/m)
   assert.match(storedRaw, /^  indented body stays indented$/m)
+})
+
+test('adoptPeerFile() keeps a readable folded-id collision copy and deduplicates peer pulls', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-mem-534-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = createMemoryStore({ hubDir: dir })
+  const first = store.write({ content: 'local', scope: 'global', now: new Date(Date.UTC(2026, 10, 1)) })
+  const name = first.id + '.md'
+  const supersedes = '20261030-101010-abcdef'
+  const raw = `---\nid: >-\n  ${first.id}\nscope: global\ntags: [folded, peer]\ncreated: ${first.created}\nsupersedes: ${supersedes}\norigin:\n  machine: builder\n---\n\nPeer folded body\n`
+  const diverged = Buffer.from(raw, 'utf8')
+
+  const parsed = parseEntry(name, raw)
+  assert.ok(parsed, 'the folded scalar fixture must be genuinely parseable')
+  assert.equal(parsed.id, first.id)
+  assert.equal(parsed.content, 'Peer folded body')
+
+  const adopted = store.adoptPeerFile('global', name, diverged)
+  assert.equal(adopted.collision, true)
+  assert.equal(isEntryFile(adopted.stored), true)
+  const peerId = adopted.stored.replace(/\.md$/, '')
+  const storedRaw = readFileSync(path.join(dir, 'global', adopted.stored), 'utf8')
+  const copy = parseEntry(adopted.stored, storedRaw)
+  assert.ok(copy)
+  assert.equal(copy.id, peerId, 'frontmatter id must match the collision filename')
+  assert.equal(copy.scope, 'global')
+  assert.deepEqual(copy.tags, ['folded', 'peer'])
+  assert.equal(copy.created, first.created)
+  assert.equal(copy.supersedes, supersedes)
+  assert.deepEqual(copy.origin, { machine: 'builder' })
+  assert.equal(copy.content, 'Peer folded body')
+
+  const sftp = {
+    async readdir(remoteDir) {
+      if (remoteDir === '/remote/global') return [{ filename: name, attrs: { isDirectory: () => false } }]
+      throw new Error('ENOENT')
+    },
+    async readFile(filePath) {
+      if (filePath.endsWith('/manifest.json')) throw new Error('ENOENT')
+      assert.equal(filePath, `/remote/global/${name}`)
+      return diverged
+    },
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const pulled = await peerPull({ store, sftp, remoteDir: '/remote' })
+    assert.equal(pulled.pulled, 1)
+    assert.equal(pulled.collisions, 1)
+    assert.deepEqual(store.adoptPeerFile('global', name, diverged), adopted)
+  }
+  assert.equal(store.entryFiles('global').length, 2, 'repeated pulls must reuse the folded-id collision copy')
+  const listed = store.list({ scope: 'global' }).entries
+  assert.equal(listed.length, 2)
+  assert.ok(listed.some((entry) => entry.id === peerId && entry.content === 'Peer folded body'))
 })
 
 test('adoptPeerFile() does not store an unreadable collision copy', (t) => {
