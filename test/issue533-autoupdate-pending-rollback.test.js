@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { createAutoUpdater } from '../lib/auto-update.js'
-import { applyUpdate, discardPendingRollback, gtVersion } from '../lib/update.js'
+import { applyUpdate, gtVersion } from '../lib/update.js'
 
 function tarHeader(name, size) {
   const h = Buffer.alloc(512)
@@ -54,6 +54,7 @@ test('switching mode during in-flight applyUpdate discards pendingRollback so la
   writeFileSync(tgz1, makeTarball({ 'package.json': JSON.stringify({ name: 'dsh-remote', version: '2.1.2' }), 'lib/index.js': VALID_INDEX }))
   writeFileSync(tgz2, makeTarball({ 'package.json': JSON.stringify({ name: 'dsh-remote', version: '2.1.3' }), 'lib/index.js': VALID_INDEX }))
 
+  let first
   let mode = 'auto'
   let reloadCalls = 0
   let releaseApply
@@ -63,13 +64,13 @@ test('switching mode during in-flight applyUpdate discards pendingRollback so la
     probe: async () => ({ version: '2.1.2' }),
     apply: async (version) => {
       await new Promise((r) => { releaseApply = r })
-      return applyUpdate(version, { dir, tarballPath: tgz1, retainRollback: true })
+      first = await applyUpdate(version, { dir, tarballPath: tgz1, retainRollback: true })
+      return first
     },
     diskVersion: () => '2.1.1',
     loadedVersion: '2.1.1',
     gtVersion,
     reload: () => { reloadCalls += 1 },
-    discardPendingRollback: () => discardPendingRollback(dir),
   })
 
   const checkPromise = updater.check({ force: true })
@@ -88,7 +89,39 @@ test('switching mode during in-flight applyUpdate discards pendingRollback so la
   )
 
   // A subsequent manual update must NOT fail with "update already in progress".
-  const next = await applyUpdate('2.1.3', { dir, tarballPath: tgz2 })
+  const next = await applyUpdate('2.1.3', { dir, tarballPath: tgz2, retainRollback: true })
+  t.after(() => next.discardPendingRollback())
   assert.equal(next.ok, true)
   assert.equal(next.to, '2.1.3')
+  assert.equal('discardPendingRollback' in { ...next }, false, 'manual API result stays serializable')
+  first.discardPendingRollback()
+  await assert.rejects(applyUpdate('2.1.3', { dir, tarballPath: tgz2 }), /already in progress/)
+})
+
+test('only a scheduled reload keeps the rollback snapshot', async () => {
+  for (const scenario of ['stop', 'disable', 'throw', 'reload']) {
+    let discarded = 0
+    let reloadCalls = 0
+    let enabled = true
+    const updater = createAutoUpdater({
+      mode: () => 'auto', isInstalled: () => true,
+      diskVersion: () => '2.1.1', loadedVersion: '2.1.1', gtVersion,
+      probe: async () => ({ version: '2.1.2' }),
+      apply: async () => {
+        if (scenario === 'stop') updater.stop()
+        if (scenario === 'disable') enabled = false
+        return { discardPendingRollback() { discarded++ } }
+      },
+      autoReload: () => enabled,
+      reload() {
+        reloadCalls++
+        if (scenario === 'throw') throw new Error('could not schedule reload')
+      },
+    })
+    const result = await updater.check()
+    assert.equal(discarded, scenario === 'reload' ? 0 : 1, scenario)
+    assert.equal(reloadCalls, ['stop', 'disable'].includes(scenario) ? 0 : 1, scenario)
+    if (scenario === 'throw') assert.match(result.error, /could not schedule reload/)
+    if (scenario === 'disable') assert.equal(result.phase, 'restart-required')
+  }
 })
