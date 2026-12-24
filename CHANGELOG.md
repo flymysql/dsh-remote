@@ -4,6 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 同步、记忆导出与动态远端指令修复（#555）
+
+- `rw_memory_export` 在写入 `.dsh/MEMORY.md` 前调用 `mkdirRemoteDirs()` 创建远端 `.dsh/` 目录，修复首次导出报 SFTP `ENOENT` 的问题。
+- 动态远端指令注入（`tools/result`）改用 `resolveRemoteWorkspacePath()` 解析工作区相对路径与本地镜像路径，并在确认存在子目录候选且取得 SFTP 会话后才记录 30s 节流。
+- `rw_sync` 执行期间挂起并排空对应镜像目录的 `autoPush` 监听事件与回传，消除长耗时同步与 `flushAutoPush` 并发反向回传竞态。
+
 ### 本地目录、终端与端口转发（#513–#516）
 
 - 本地目录选择器只读取名为 `path` 的参数，能正确处理空格和加号。路径编码不完整时，解析参数不再触发 HTTP 500。
