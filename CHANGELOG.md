@@ -4,6 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### SSH 配置解析与托管块（#527）
+
+- 修复托管块定位、冲突检测与更新未识别 `Host=`/`Match=`/`Port=` 等号写法，导致紧随其后的用户未托管块被吞并、篡改或误删的问题。
+- 修复 `parseProxyJump` 无法解析带方括号的 IPv6 跳板地址（如 `alice@[2001:db8::1]:2222`）的问题。
+- 修复自定义目录配置中非 glob 相对 `Include` 未在 `~/.ssh` 缺失时回退到 `callerDir` 的问题，以及 `%l` 误展开为短主机名的问题。
+
 ### Studio Worker 与工作流（#525）
 
 - 修复 `containers` 操作因 `STATE` 为 `None` 在访问 `STATE / "jobs"` 时必然抛出 `TypeError` 的崩溃。
