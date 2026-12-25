@@ -176,6 +176,7 @@ const DEFAULT_TREE = {
  * @param {string} [opts.platform] - 'posix' (default) or 'windows' (cmd/ver answers).
  * @param {object} [opts.fs] - initial tree `{ '/path': 'content' }`.
  * @param {string} [opts.cwd] - default working directory for relative paths.
+ * @param {number} [opts.readdirDelayMs] - Optional latency per SFTP directory listing.
  * @param {Function} [opts.onExec] - `(cmd, { username }) => { stdout?, stderr?, code?, delayMs? }`.
  *   `delayMs` postpones the response so callers can exercise real client-side
  *   exec deadlines (the issue #125 discover timeout needs this).
@@ -339,7 +340,7 @@ export async function startFakeSsh(opts = {}) {
               return emit(event, ...args)
             }
           }
-          serveSftp(sftp, tree, cwd)
+          serveSftp(sftp, tree, cwd, opts.readdirDelayMs)
         })
       })
     })
@@ -395,7 +396,7 @@ export async function startFakeSsh(opts = {}) {
 }
 
 /** Serve one SFTP channel against the in-memory tree. */
-function serveSftp(sftp, tree, cwd) {
+function serveSftp(sftp, tree, cwd, readdirDelayMs = 0) {
   const handles = new Map()
   let nextHandle = 1
   const abs = (p) => {
@@ -475,8 +476,12 @@ function serveSftp(sftp, tree, cwd) {
     let names
     try { names = tree.list(h.path) } catch { return noSuch(reqid) }
     h.readdirDone = true
-    if (!names.length) return sftp.status(reqid, STATUS_CODE.EOF)
-    sftp.name(reqid, names.map((n) => nameOf(n.filename, n.entry)))
+    const respond = guarded(id => {
+      if (!names.length) return sftp.status(id, STATUS_CODE.EOF)
+      sftp.name(id, names.map(n => nameOf(n.filename, n.entry)))
+    })
+    if (readdirDelayMs > 0) setTimeout(respond, readdirDelayMs, reqid).unref()
+    else respond(reqid)
   }))
   sftp.on('READ', guarded((reqid, buf, offset, length) => {
     const h = entryOf(buf)

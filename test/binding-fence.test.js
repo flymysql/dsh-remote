@@ -12,7 +12,7 @@
 // by the servers' own file systems, not by an assumption.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createHost, machine } from './harness/plugin-host.js'
 import { startFakeSsh } from './harness/fake-ssh.js'
@@ -152,6 +152,8 @@ test('/bindings and /resolve-mirror describe the mirrors that exist', async () =
     const mirrors = bindings.json.mirrors || []
     assert.ok(mirrors.length >= 2, `both mirrors must be listed: ${bindings.raw.slice(0, 300)}`)
 
+    const row = mirrors.find(m => m.dir === mirrorB)
+    assert.equal(row.realDir || row.dir, realpathSync.native(mirrorB))
     const resolved = await host.call(
       '/dsh-remote/resolve-mirror?local=' + encodeURIComponent(mirrorB),
       { method: 'GET' },

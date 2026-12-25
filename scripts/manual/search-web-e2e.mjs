@@ -47,7 +47,9 @@ for (let i = 0; i < 64; i++) {
   const folder = path.join(project, 'filler-' + String(i).padStart(3, '0'))
   fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, 'sample.txt'), 'ordinary remote fixture\n')
 }
-const server = await startDiskWorkspace(project)
+// Keep traversal in flight beyond the first 750 ms poll on fast loopback
+// hosts so progress and cancellation exercise a running search.
+const server = await startDiskWorkspace(project, { readdirDelayMs: 55 })
 const nonce = randomUUID(), port = String(await e2ePort('IT_SEARCH_PORT')), base = 'http://127.0.0.1:' + port
 fs.mkdirSync(home + '/profiles/web', { recursive: true })
 for (const file of ['cordis.yml', 'cordis.patch.yml']) fs.writeFileSync(home + '/profiles/web/' + file, '[]\n')

@@ -50,7 +50,7 @@ export async function startDiskWorkspace(root, options = {}) {
   const commands = []
   const filesystem = new DiskFs(root)
   const server = await startFakeSsh({
-    users: { root: { password: 'test-only' } }, cwd: root, filesystem,
+    users: { root: { password: 'test-only' } }, cwd: root, filesystem, readdirDelayMs: options.readdirDelayMs,
     onPtyExec(command, stream, session) {
       commands.push(command)
       if (options.onPtyExec?.(command, stream, session)) return true

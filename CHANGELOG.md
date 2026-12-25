@@ -4,6 +4,92 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 机器配置与后端选择（#572）
+
+- 机器编辑器保留所选后端，导入别名时填入展开后的 IdentityFile 路径。缺少凭据或需要 ProxyCommand 时，机器卡片会说明使用 OpenSSH 的原因。
+- 连接前重新读取 machines.json。保存时合并其他进程改动的字段，若同一字段有冲突或文件仍在编辑中，保留磁盘内容并提示重新加载。
+- rw_environment 的工具说明已列出支持的 DSH 0.4.0-alpha.1（#589）。
+
+### 远端文件服务、Skills 发现与工作区清理修复（#578）
+
+- `workspaceFiles` 远端接缝在服务重启后重新包装新实例：effect 清理只恢复本实例，不再把「服务卸载」当成永久停用（原来会使镜像会话回落到陈旧的本地镜像）。
+- 远端 `list` 增加物理路径校验（realpath 对比工作区根），工作区内指向外部的目录符号链接不再能枚举工作区外目录；工作区根本身是符号链接时仍可列出自身。
+- 无 Git Bash 或启用 `persistentPowerShell` 的 Windows 远端不再收到 POSIX `rg`/`find` 脚本，改用相同的过滤与上限通过 SFTP 枚举；有 Git Bash 时 `cd` 使用挂载路径形式。
+- `find` 回退达到条目上限中断流时仍保留 `DSH_REMOTE_SEARCH_FALLBACK` 标记，隐藏与排除规则不再被跳过。
+- 远端 `read` 的分块 SFTP 读取透传取消信号，取消后不再继续读取后续分块。
+- 远端 Skills 的 HOME 缓存只缓存成功结果，取消或瞬时失败不再永久毒化为空；HOME 探测失败时绝对路径自定义目录仍会扫描；Windows 远端按实际 shell 探测 HOME（`$env:USERPROFILE` / `%USERPROFILE%`），Git Bash 的 `/c/Users/...` 归一化为 SFTP 可识别的盘符路径。
+- `SKILL.md` 改用 lstat，符号链接或非普通文件不再被跟随或读取。
+- `@` 补全的错误分类先看传输类措辞再看 `ENOENT`/`EACCES` 码，并补充带空格的 `private key`/`public key` 与 `spawn ssh`；密钥或 ssh 二进制缺失会触发熔断回退。子目录扫描的传输错误不再被吞掉并缓存成残缺索引，等待远端 readdir 时响应取消信号。
+- 工作区清理按「最深已存在的祖先 + 缺失尾段」解析会话 cwd：镜像内已删除子目录的会话重新出现在 `listSessionDirs` / `deleteSessionsFor`，`WORKSPACE_BUSY` 活跃会话保护不再漏检。
+
+### 前端交互状态、竞态与窄屏修复（#580）
+
+- 识别宿主返回的镜像真实路径，避免 macOS 下同一会话因 /var 与 /private/var 的路径差异被误判为本地工作区。
+- `RemoteExplorerTab` 的 `pickedRoot` 改为按会话记录：切换到本地或未绑定会话后不再沿用上一会话的远端路径请求 `/dsh-remote/ls?workspace=local`（#580）。
+- 资源管理器搜索随请求携带当前选中的工作树 `root`（服务端 `/dsh-remote/search` 校验其属于绑定工作区或所属 Git worktree），且定位 `revealDirectory` 先校验结果路径在当前 root 之下，不再按 `root.length` 盲切出损坏目录并请求不存在的路径（#580）。
+- `DirPicker` 的本机选择在关闭弹窗、切换页签或并发加载时丢弃迟到的 `local-pick`/`local-list`/`local-mkdir` 回复且不误清当前 `loading` 状态；`Esc` 先关闭本机浏览浮层，`Ctrl/⌘+Enter` 不再越过浮层提交背景输入（#580）。
+- `ManualStudio` 的诊断跳转不再为绝对路径重复拼接工作区前缀，修复打开文件 404（#580）。
+- 聊天文件链接的 `canOpen` 改用 `MIRRORS.known` 判断，`refreshMirrors()` 刷新期间不再把远端链接误判成本地文件（#580）。
+- `RemoteIdeShell` 将 `mobilePane`/`sizes.narrow` 从 dock 生命周期 effect 拆出为独立的轻量重定位 effect，窄屏切换「文件/编辑器/会话」页签立即更新 `inert`/位置而不再反复拆装 dock 并折叠右侧栏（#580）。
+- `legacySettingsIcon` 清理已卸载的设置页按钮引用，反复开关设置页不再泄漏游离 DOM 节点（#580）。
+
+### 多机身份隔离、连接测试与终端脚本修复（#575）
+
+- 修复：「测试连接」只在目标主机/用户名/端口（以及跳板机身份）与已保存记录一致时沿用旧密码，显式 `proxy: null` 与空 `privateKeyPath` 不再静默回退到保存值，编辑 `host` 后不会再把旧密码发往新地址（#575）。
+- 修复：`applyMachine()` 切换到不同主机时清空上一台机器的 `config.workspace`，`workspace` 为空的机器不再继承其他主机的远端路径（#575）。
+- 修复：`poolKey()` 在存在 `~/.ssh/config` 别名时纳入别名，经由不同跳板机连向同一私网地址的两个别名不再共享连接池、终端与 `@` 文件索引（#575）。
+- 修复：删除远程工作区时按机器身份过滤 `recentWorkspaces` 与当前 `workspace`，兼容软链 `$DSH_HOME` 下的注册路径，`listDir` 在活动机中途切换时报错而非返回错机器目录（#575）。
+- 修复：Windows 终端 `.cmd` 生成时转义路径中的 `%` 并拒绝无法安全引用的值，`term-askpass.cmd` 在无独立 node 的 Electron 宿主上回退到 `ELECTRON_RUN_AS_NODE`（#575）。
+- 修复：`appendPathEntry()` 的 undo 增加单次防重，重复调用不再多次扣减引用计数、提前把仍在使用的启动器目录移出 `PATH`（#575）。
+
+### 工作区搜索与动态指令刷新稳定性修复（#579）
+
+- 工作区搜索在任一分支触达 `maxDepth` 时不再中止整场遍历：深度截断只剪掉该分支，同目录其它条目与队列中剩余目录继续扫描（#579）。
+- 内容搜索跳过 FIFO、设备等非普通文件，避免对非普通文件发起读取而阻塞共享 SFTP 通道（#579）。
+- `matchGlob` 改为动态规划匹配通配符，消除多个 `*a` 片段加不匹配后缀引发的正则回溯（ReDoS）阻塞 Node.js 主线程的问题（#579）。
+- 动态远端指令刷新只在明确"路径不存在"（ENOENT/ENOTDIR/SFTP 状态码 2）时判定指令已删除；超时、断连等瞬态错误不再注入虚假的 `Removed on the remote host` 提示（#579）。
+- 动态远端指令刷新只把真正纳入单条消息字节预算的指令标记为已注入，因单轮超预算被裁剪的指令会在后续轮次重新投递（#579）。
+
+### Windows 平台探测与自更新 bundled 校验修复（#577）
+
+- Windows 远端在 `shell: 'native'` 提前返回前先探测 sshd 默认 shell 并一并返回，修复 PowerShell `DefaultShell` 宿主上 `rw_exec` 因回退为 `'cmd'` 生成 `cd /d "…" && …` 而全部失败的问题（#577）。
+- PowerShell `DefaultShell` 宿主改用 `Test-Path -LiteralPath` 探测 Git Bash、展开 `$env:LOCALAPPDATA` 候选路径，并校验 `where bash` 退出码且只接受 Windows 路径行，修复 cmd 括号语法被 PowerShell 先行解析、`%VAR%` 不展开以及 profile banner 被误当 bash 路径的问题（#577）。
+- `prepareBundledUpdate()` 对候选包仍严格校验完整依赖闭包，但已安装旧目录改为宽容收集实际存在的 bundled 包根，修复旧安装缺少 bundled manifest（待自愈）或传递依赖被包管理器提升到上层 `node_modules` 时报 `UPDATE_REQUIRES_REINSTALL` 中止自愈与更新的问题（#577）。
+
+### 双向同步与记忆库同步修复（#576）
+
+- `lib/ignore.js` 为无尾部斜杠的规则同样生成「祖先目录」匹配：`.dsh-remote-ignore` 写 `secrets`（不带 `/`）时，`pushOneFile`/autoPush 不再把 `secrets/prod.key` 上传；`.dsh-remote-meta.json` 按大小写不敏感跳过，避免大小写变体覆盖镜像的机器绑定记录。
+- `pushOneFile` 统一用规范 POSIX 相对路径查询/写入同步快照（Windows 反斜杠与 `./` 前缀不再绕过 `both-modified`/`remote-modified` 冲突保护，也不再写入重复键），并在远端文件缺失时先 `mkdirRemoteDirs()` 创建父目录，修复 autoPush 监听本地新建子目录时上传失败的问题。
+- `syncTree`/`pushTree` 记录本轮 `seen` 集合，只在完整无错扫描后清理已删除条目的旧快照并准确统计 `staleRemote`/`staleLocal`，同名文件重建时不再因残留快照产生假冲突。
+- 记忆库 git 同步不再用 `git add -A` 提交可变的 `manifest.json` 与 `*.tmp-*`，遇到冲突时只中止同步自身发起的 rebase，保留用户手动操作的状态；`ensureRemoteDir`/`peerPush`/`peerPull` 改用 `paths.js` 跨平台路径助手，Windows 远端不再拼出以 `/C:` 开头的盘符路径（#576）。
+
+### 远程 Git、远端文件与本地工作区安全修复（#574）
+
+- 修复 Windows 远端启用 `persistentPowerShell` 时 Git 接口把 POSIX 引号脚本直接交给 PowerShell 执行的问题（所有 Git 接口返回 500，工作区路径含 `'` 可注入语句）：`listRemoteCheckouts` 与 `inspectRemoteGit` 现在按“不支持的 Shell”降级，不再下发命令。
+- 修复工作区为外层 Git 仓库子目录时 `action=graph`/`action=commit` 泄露兄弟目录提交与 diff 的问题：本地工作区先校验 `pool.checkPath(repo)`，存在 `prefix` 时用 pathspec 裁剪 `log`/`diff-tree`/`diff`。
+- 修复 `listRemoteDrives` 从英文 `Drives:` 标签误造 `S:\`、不检查退出码就解析失败输出，以及 Git Bash 下 `cmd /c` 被 MSYS2 路径转换、探测输出被误当成盘符导致其余盘符缺失的问题（改为先探测已挂载盘符，且只在退出码为 0 时解析输出）。
+- 修复远端预览把无后缀文件名（如 `png`、`svg`）误判为图片，以及 `previewRemoteFile`/`captureRemoteFile` 未拒绝 FIFO/设备文件、小文件走无界 `readFile` 的问题：现在检查 `isFile()` 并优先使用有界 `readPartial(0, cap + 1)`。
+- 修复本地工作区 `readdir` 中单个临时文件消失（或不可读）就让整份列表误报 `missing: true`，以及 `rename` 在 exFAT/SMB 等无硬链文件系统和纯大小写改名时失败的问题。
+- 修复 `planLiteralReplacement` 把裸 `\r` 当换行归一化、静默改写文件字节并造成匹配混淆的问题（现在只归一化 `\r\n`）。
+
+### 路径与 HTTP 路由安全边界修复（#573）
+
+- 全平台以大小写不敏感方式拦截镜像根目录的 `.dsh-remote-meta.json`（macOS 默认大小写不敏感，远端可借此覆盖本地机器绑定记录），并在复用旧镜像时同时收紧镜像根目录与机器目录的 `0700` 权限。
+- `/dsh-remote/fs` 的 `remove` 与 `rename` 一致改用 `remoteDirname(p) === p` 判定文件系统根，拒绝递归删除 Windows 盘符根与 UNC 共享根。
+- `/dsh-remote/download` 在客户端已中断（`res` 已销毁/关闭）时立即失败，不再永久挂起并泄漏分块缓冲；远端文件变小时中止响应，避免静默截断。
+- `/dsh-remote/ls` 在 `detect()`/`sftp()` 之后回填主机身份，并发切机时不再把新主机列表标记为旧主机；`revealLocal` 兼容软链/junction 形态的 `$DSH_HOME`。
+- `/dsh-remote/home` 仅裁剪换行与首尾空白，保留含空格的家目录；Desktop Fetch 传输向 `/dsh-remote/local-pick` 透传请求头，恢复 #384 的远端浏览器判定。
+- `encodeSegmentSafe` 对齐 DSH 的 `~XXXX` 会话目录编码，`lookupSessionCwd` 改用 `lstatSync` 并校验日志头的 `id`，避免会话目录编码失配与跨会话绑错主机（#573）。
+
+### 长时间运行状态回收（#570）
+
+- 已完成的异步任务（rw_sync / rw_push）增加 30 分钟过期与 200 条上限，不再在进程内无限保留结果。
+- agent 结束时清理动态指令注入 tracker 与记忆召回已投递标记，长期运行不再按会话累积。
+
+### IDE 模式保留对话滚动位置（#569）
+
+- 进入 IDE 模式时先设置面板位置和尺寸，再启用固定定位，保留对话的阅读位置，不再跳回会话开头。
+
 ### 远程工作区选择器（#566）
 
 - 添加工作区时可以在当前远程目录下新建文件夹。创建成功后自动填入路径，确认后再打开。重名、权限不足或切换主机时会显示错误。

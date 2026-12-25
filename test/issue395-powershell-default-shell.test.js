@@ -52,19 +52,24 @@ test('cmd.exe as the default shell keeps the original wrapper', async () => {
   assert.equal(bashStdinCommand(r.gitBashPath, r.defaultShell), `"${BASH}" -s`)
 })
 
-test('native shell mode never runs the PowerShell probe', async () => {
+test('native shell mode reports the default shell but probes no Git Bash wrapper', async () => {
   const seen = []
   const run = async (cmd) => {
     seen.push(cmd)
     if (cmd === 'uname -s') return { code: 1, stdout: '', stderr: '' }
     if (cmd === 'cmd /c "ver"') return { code: 0, stdout: 'Microsoft Windows [Version 10.0.22631.4602]', stderr: '' }
+    if (cmd === 'echo $PSVersionTable.PSVersion.Major') return { code: 0, stdout: '7\r\n', stderr: '' }
     return { code: 1, stdout: '', stderr: 'unexpected probe: ' + cmd }
   }
   const r = await detectPlatform(run, { commandTimeoutMs: 1000, shell: 'native' })
   assert.equal(r.shellMode, 'native')
   assert.equal(r.gitBashPath, '')
-  assert.equal(r.defaultShell, undefined)
-  assert.equal(seen.some((c) => c.includes('PSVersionTable')), false, 'a native host must not pay for the wrapper probe')
+  // Issue #577: the cwd wrapper needs the shell even when no Git Bash wrapper
+  // is used (a PowerShell host cannot run 'cd /d …'), so the default shell IS
+  // probed for shell:'native'.
+  assert.equal(r.defaultShell, 'powershell')
+  assert.equal(seen.some((c) => c.includes('where bash') || c.includes('if exist')), false,
+    'a native host still pays no Git Bash wrapper probe')
 })
 
 test('a configured bash path is resolved through the same default-shell probe', async () => {
@@ -73,7 +78,9 @@ test('a configured bash path is resolved through the same default-shell probe', 
     if (cmd === 'uname -s') return { code: 1, stdout: '', stderr: '' }
     if (cmd === 'cmd /c "ver"') return { code: 0, stdout: 'Microsoft Windows [Version 10.0.22631.4602]', stderr: '' }
     if (cmd === 'echo $PSVersionTable.PSVersion.Major') return { code: 0, stdout: '7\r\n', stderr: '' }
-    if (cmd.startsWith('cmd /c if exist')) return { code: 0, stdout: 'Y\r\n', stderr: '' }
+    // Issue #577: a PowerShell default shell probes with Test-Path -LiteralPath,
+    // never with the cmd.exe parenthesized if-exist form PowerShell misparses.
+    if (cmd === "Test-Path -LiteralPath '" + custom + "'") return { code: 0, stdout: 'True\r\n', stderr: '' }
     return { code: 1, stdout: '', stderr: 'unexpected probe: ' + cmd }
   }
   const r = await detectPlatform(run, { commandTimeoutMs: 1000, shell: custom })
