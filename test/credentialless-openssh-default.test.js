@@ -57,12 +57,12 @@ test('from-ssh-config adopts a credential-less host on openssh', async () => {
   })
 })
 
-test('from-ssh-config upgrades an existing native credential-less record in place', async () => {
+test('from-ssh-config uses OpenSSH for a credential-less native record without rewriting its preference', async () => {
   await withSshConfig(ALIAS_CONFIG, async ({ host }) => {
     const r = await host.call('/dsh-remote/machines', { body: { action: 'from-ssh-config', alias: ALIAS } })
     assert.equal(r.json.created, false, 'the saved record must be reused, not duplicated')
-    assert.equal(r.json.machine.backend, 'openssh', `adopted-before-fix records must be upgraded — got ${r.json.machine.backend}`)
-    assert.equal(host.readMachines().find((m) => m.host === ALIAS).backend, 'openssh')
+    assert.equal(r.json.machines.find(m => m.host === ALIAS).effectiveBackend, 'openssh')
+    assert.equal(host.readMachines().find(m => m.host === ALIAS).backend, 'native')
   }, {
     machines: [machine({ id: 'm-native', name: ALIAS, host: ALIAS, useSshConfig: true, backend: 'native', password: '', privateKeyPath: '' })],
   })

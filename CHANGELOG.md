@@ -4,6 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 机器配置与后端选择（#572）
+
+- 机器编辑器保留所选后端，导入别名时填入展开后的 IdentityFile 路径。缺少凭据或需要 ProxyCommand 时，机器卡片会说明使用 OpenSSH 的原因。
+- 连接前重新读取 machines.json。保存时合并其他进程改动的字段，若同一字段有冲突或文件仍在编辑中，保留磁盘内容并提示重新加载。
+- rw_environment 的工具说明已列出支持的 DSH 0.4.0-alpha.1（#589）。
+
 ### 远端文件服务、Skills 发现与工作区清理修复（#578）
 
 - `workspaceFiles` 远端接缝在服务重启后重新包装新实例：effect 清理只恢复本实例，不再把「服务卸载」当成永久停用（原来会使镜像会话回落到陈旧的本地镜像）。
