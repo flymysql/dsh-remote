@@ -66,3 +66,20 @@ test('finished tasks expire and the retained registry stays bounded', async () =
   tm.prune(Date.now() + 61_000)
   assert.equal(tm.tasks.size, 0, 'finished tasks expire after the retention window')
 })
+
+test('a burst of queued tasks trims finished history even when no more tasks start', async () => {
+  const tm = new TaskManager({ maxRetained: 2 })
+  let release
+  const first = tm.start('sync', 'first', () => new Promise(resolve => { release = resolve }))
+  const rest = Array.from({ length: 5 }, (_, i) => tm.start('push', String(i), async () => i))
+  assert.equal(tm.cancel(rest[1].id), true)
+  assert.equal(tm.get(first.id), first)
+  assert.equal(tm.get(rest[4].id).status, 'queued')
+  release()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(tm.list().map(t => t.id), rest.slice(-2).map(t => t.id))
+  assert.equal(tm.get(rest[4].id).result, 4)
+  tm.retentionMs = -1
+  assert.equal(tm.get(rest[4].id), null)
+  assert.deepEqual(tm.list(), [])
+})
