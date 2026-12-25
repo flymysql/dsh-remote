@@ -4,6 +4,16 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 前端交互状态、竞态与窄屏修复（#580）
+
+- `RemoteExplorerTab` 的 `pickedRoot` 改为按会话记录：切换到本地或未绑定会话后不再沿用上一会话的远端路径请求 `/dsh-remote/ls?workspace=local`（#580）。
+- 资源管理器搜索随请求携带当前选中的工作树 `root`（服务端 `/dsh-remote/search` 校验其属于绑定工作区或所属 Git worktree），且定位 `revealDirectory` 先校验结果路径在当前 root 之下，不再按 `root.length` 盲切出损坏目录并请求不存在的路径（#580）。
+- `DirPicker` 的本机选择在关闭弹窗、切换页签或并发加载时丢弃迟到的 `local-pick`/`local-list`/`local-mkdir` 回复且不误清当前 `loading` 状态；`Esc` 先关闭本机浏览浮层，`Ctrl/⌘+Enter` 不再越过浮层提交背景输入（#580）。
+- `ManualStudio` 的诊断跳转不再为绝对路径重复拼接工作区前缀，修复打开文件 404（#580）。
+- 聊天文件链接的 `canOpen` 改用 `MIRRORS.known` 判断，`refreshMirrors()` 刷新期间不再把远端链接误判成本地文件（#580）。
+- `RemoteIdeShell` 将 `mobilePane`/`sizes.narrow` 从 dock 生命周期 effect 拆出为独立的轻量重定位 effect，窄屏切换「文件/编辑器/会话」页签立即更新 `inert`/位置而不再反复拆装 dock 并折叠右侧栏（#580）。
+- `legacySettingsIcon` 清理已卸载的设置页按钮引用，反复开关设置页不再泄漏游离 DOM 节点（#580）。
+
 ### 多机身份隔离、连接测试与终端脚本修复（#575）
 
 - 修复：「测试连接」只在目标主机/用户名/端口（以及跳板机身份）与已保存记录一致时沿用旧密码，显式 `proxy: null` 与空 `privateKeyPath` 不再静默回退到保存值，编辑 `host` 后不会再把旧密码发往新地址（#575）。
