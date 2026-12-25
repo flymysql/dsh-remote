@@ -9,6 +9,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountClient } from './harness/render.js'
+import { WorkspaceSearches, createSearchRoutes } from '../lib/workspace-search.js'
 
 const reply = (value) => ({ ok: true, status: 200, json: async () => value })
 const MIRROR_DIR = '/home/dev/.dsh/remote-workspaces/host-user-22/app'
@@ -118,4 +119,60 @@ test('a directory result outside the tree root is not expanded by blind slicing'
   panel.props.onRevealDirectory(ROOT + '/src')
   await ui.tick(6)
   assert.ok(lsPaths().some((entry) => entry.path === ROOT + '/src'), 'an in-root directory is listed')
+})
+
+test('workspace search forwards the active root and server validates worktree roots', async () => {
+  const searches = new WorkspaceSearches()
+  const scannedRoots = []
+  const binding = {
+    bound: true,
+    host: 'host',
+    port: 22,
+    username: 'user',
+    ws: ROOT,
+    pool: {
+      platform: 'linux',
+      async detect() {},
+      async exec(cmd) {
+        if (cmd.includes('worktree') && cmd.includes('--porcelain')) {
+          return { code: 0, stdout: `worktree ${ROOT}\nbranch refs/heads/main\n\nworktree ${WORKTREE}\nbranch refs/heads/feature\n`, stderr: '' }
+        }
+        if (cmd.includes('symbolic-ref')) {
+          return { code: 0, stdout: cmd.includes(WORKTREE) ? 'feature\n' : 'main\n', stderr: '' }
+        }
+        const target = cmd.includes(WORKTREE) ? WORKTREE : ROOT
+        return { code: 0, stdout: `${target}\n${ROOT}/.git\ntrue\n`, stderr: '' }
+      },
+      async sftp() {
+        return {
+          async readdir(dir) {
+            scannedRoots.push(dir)
+            return [{ filename: 'wt-file.txt', attrs: { isDirectory: () => false, isSymbolicLink: () => false, size: 4 } }]
+          },
+        }
+      },
+    },
+  }
+  const [route] = createSearchRoutes({
+    searches,
+    sendJson: (res, status, data) => { res.status = status; res.data = data },
+    readBody: async (req) => req.body,
+    resolveRequestBinding: async () => binding,
+  })
+  const run = async (body) => {
+    const res = {}
+    await route.handler({ method: 'POST', url: '/dsh-remote/search', headers: {}, body: JSON.stringify(body) }, res)
+    return res
+  }
+
+  // An allowed Git worktree root is accepted and scanned instead of the main checkout.
+  const okRes = await run({ action: 'start', sessionId: 's1', query: 'wt-file', mode: 'names', root: WORKTREE })
+  assert.equal(okRes.status, 200)
+  await searches.jobs.get(okRes.data.search.id)?.promise
+  assert.deepEqual(scannedRoots, [WORKTREE])
+
+  // An unrelated path outside the workspace and its worktrees is rejected with 403.
+  const badRes = await run({ action: 'start', sessionId: 's1', query: 'secret', mode: 'names', root: '/etc' })
+  assert.equal(badRes.status, 403)
+  searches.dispose()
 })

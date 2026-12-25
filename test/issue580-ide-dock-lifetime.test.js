@@ -11,13 +11,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const start = source.indexOf('      React.useEffect(() => {\n        if (!active || !editorSeat.current || !chatSeat.current) return')
+const repositionMarker = '      // Reposition the already-mounted docks immediately'
+const repositionStart = source.indexOf(repositionMarker)
 const end = source.indexOf('      if (!active) return null')
-const effect = source.slice(start, end)
+const effect = source.slice(start, repositionStart)
+const repositionEffect = source.slice(repositionStart, end)
 
 test('the dock effect is found where the test expects it', () => {
-  assert.ok(start > 0 && end > start, 'the dock effect must stay identifiable')
+  assert.ok(start > 0 && repositionStart > start && end > repositionStart, 'the dock and reposition effects must stay identifiable')
   assert.ok(effect.includes('remoteIdeDock'), 'this is the dock effect')
 })
 
@@ -39,4 +42,10 @@ test('the effect body never reads the pane or the breakpoint', () => {
   // ...and the movement it does need is already followed without a re-run.
   assert.match(effect, /new ResizeObserver\(schedule\)/, 'seat movement is observed')
   assert.match(effect, /observer\?\.observe\(editorSeat\.current\); observer\?\.observe\(chatSeat\.current\)/, 'both seats are observed')
+})
+
+test('a lightweight reposition effect updates seats on narrow pane/breakpoint changes without remounting docks', () => {
+  assert.match(repositionEffect, /repositionRef\.current\?\.\(\)/, 'reposition effect invokes update via ref')
+  assert.match(repositionEffect, /\[active, sessionId, mobilePane, sizes\.narrow\]/, 'reposition effect tracks narrow pane and breakpoint')
+  assert.equal(/remoteIdeDock|toggleExpanded/.test(repositionEffect), false, 'reposition effect never recreates docks or toggles expansion')
 })

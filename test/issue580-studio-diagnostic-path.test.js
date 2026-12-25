@@ -23,6 +23,8 @@ test('the helper is reachable as a named function', () => {
 test('a relative diagnostic is joined onto the workspace once', () => {
   assert.equal(diagnosticPath('/srv/app', 'src/main.c'), '/srv/app/src/main.c')
   assert.equal(diagnosticPath('/srv/app/', 'src/main.c'), '/srv/app/src/main.c')
+  assert.equal(diagnosticPath('/', 'src/main.c'), '/src/main.c')
+  assert.equal(diagnosticPath('C:\\', 'src\\main.c'), 'C:\\src\\main.c')
 })
 
 test('an absolute diagnostic is kept as written instead of being prefixed again', () => {

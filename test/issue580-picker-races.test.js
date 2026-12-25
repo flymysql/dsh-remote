@@ -157,3 +157,17 @@ test('a local listing that answers after the picker was reopened is dropped', as
   tree = await render()
   assert.equal(chooseThisButton(ui, tree), undefined, 'the reopened picker must not show a stale browse popup')
 })
+
+test('a local pick started before switching local -> remote -> local is still dropped', async (t) => {
+  const { ui, render, picked, pick } = setup(t)
+  await openSystemPicker(ui, render)
+  let tree = await render()
+  ui.buttons(tree).find((b) => b.label === '远程').el.props.onClick()
+  tree = await render()
+  ui.buttons(tree).find((b) => b.label === '本机').el.props.onClick()
+  await render()
+  pick({ path: '/home/x/stale' })
+  await ui.tick(6)
+  await render()
+  assert.deepEqual(picked, [], 'returning to the local tab must not revive an older pick request')
+})
