@@ -70,3 +70,22 @@ test('lookupSessionCwd does not follow a link planted as a session directory', (
   assert.equal(lookupSessionCwd('session-linked', { dshHome: root }), '',
     'a symlinked session directory is not session storage')
 })
+
+test('lookupSessionCwd refuses a symlinked session log file and non-session header types', (t) => {
+  const root = home()
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const outside = path.join(root, 'outside.jsonl')
+  writeFileSync(outside, JSON.stringify({ type: 'session', version: 4, id: 'session-filelink', cwd: '/leaked/file' }) + '\n')
+  const dir = sessionDir(root, '--project--', encodeSegmentSafe('session-filelink'))
+  mkdirSync(dir, { recursive: true })
+  try {
+    symlinkSync(outside, path.join(dir, 'session.v4.jsonl'))
+  } catch {
+    return t.skip('this OS refuses file symlinks')
+  }
+  assert.equal(lookupSessionCwd('session-filelink', { dshHome: root }), '', 'symlinked log file must not be followed')
+
+  const badTypeDir = sessionDir(root, '--project--', encodeSegmentSafe('session-badtype'))
+  writeLog(badTypeDir, { type: 'other', version: 4, id: 'session-badtype', cwd: '/wrong/type' })
+  assert.equal(lookupSessionCwd('session-badtype', { dshHome: root }), '', 'non-session log header must be ignored')
+})

@@ -58,3 +58,16 @@ test('re-opening an existing mirror tightens the mirror root and the machine dir
   assert.equal(modeOf(path.dirname(dir)), 0o700, 'the machine directory is private')
   assert.equal(modeOf(dir), 0o700, 'the workspace copy stays private')
 })
+
+test('creating a new mirror inside an existing 0755 machine directory tightens the machine directory', { skip: !posix }, (t) => {
+  const base = mkdtempSync(path.join(tmpdir(), 'dsh-573-groupperm-'))
+  t.after(() => rmSync(base, { recursive: true, force: true }))
+  const root = path.join(base, 'remote-workspaces')
+  const first = mirrorDirectory(root, '/srv/app-one', 'db.internal', 'deploy', 22, { create: true })
+  const group = path.dirname(first)
+  chmodSync(group, 0o755)
+  const second = mirrorDirectory(root, '/srv/app-two', 'db.internal', 'deploy', 22, { create: true })
+  assert.equal(path.dirname(second), group)
+  assert.equal(modeOf(group), 0o700, 'existing machine directory is tightened when creating a sibling mirror')
+  assert.equal(modeOf(second), 0o700)
+})
