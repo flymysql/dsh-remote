@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { applyMachine } from '../lib/registry.js'
+import { applyConnectTarget } from '../lib/connect-target.js'
 import { poolKey, resolveMirror } from '../lib/binding.js'
 import { createHostApi } from '../lib/host-api.js'
 import { createHost, machine } from './harness/plugin-host.js'
@@ -204,4 +205,49 @@ test('listDir addressed to an explicit machine does not care about the active ma
   const listing = await api.listDir({ machineId: 'm-1', path: '/srv/proj' })
   assert.equal(listing.machine.id, 'm-1')
   assert.ok(listing.items.some((item) => item.name === 'a.txt'))
+})
+
+test('listDir still fences active-pool calls when sessionId is passed and after Windows drive listing', async () => {
+  const api = listDirRaceDeps('detect')
+  await assert.rejects(api.listDir({ sessionId: 's-1', path: '/srv/proj' }), (err) => err.code === 'NO_ACTIVE_MACHINE')
+
+  const state = { machine: 'm-1' }
+  const winApi = createHostApi({
+    statusSnapshot: () => (state.machine === 'm-1'
+      ? { currentId: 'm-1', host: 'win-a', port: 22, username: 'dev', connected: true, platform: 'windows' }
+      : { currentId: 'm-2', host: 'win-b', port: 22, username: 'dev', connected: true, platform: 'windows' }),
+    resolveDirBinding: async () => ({
+      pool: {
+        platform: 'windows',
+        config: {},
+        async detect() { return 'windows' },
+        async exec() {
+          state.machine = 'm-2'
+          return { code: 0, stdout: 'Drives: C:\\ D:\\\r\n', stderr: '' }
+        },
+      },
+      ws: '',
+      bound: false,
+      machine: { id: 'm-1', name: 'win-a', host: 'win-a', port: 22, username: 'dev' },
+    }),
+  })
+  await assert.rejects(winApi.listDir({ path: '/' }), (err) => err.code === 'NO_ACTIVE_MACHINE')
+})
+
+test('applyMachine preserves workspace across OpenSSH alias re-apply and clears it across distinct aliases sharing an IP', () => {
+  const cfg = { host: '', port: 22, username: '', workspace: '' }
+  const alpha = { host: '10.0.1.5', port: 22, username: 'dev', sshAlias: 'jump-alpha', useSshConfig: true, backend: 'openssh', workspace: '/srv/alpha' }
+  applyMachine(cfg, alpha)
+  applyConnectTarget(cfg, alpha)
+  assert.equal(cfg.host, 'jump-alpha')
+  assert.equal(cfg.username, '')
+
+  // Re-applying the SAME alias record (with empty workspace) must NOT lose /srv/alpha.
+  applyMachine(cfg, { ...alpha, workspace: '' })
+  assert.equal(cfg.workspace, '/srv/alpha', 'same OpenSSH alias keeps its live workspace')
+
+  // Switching to a DIFFERENT alias that resolves to the SAME IP must clear /srv/alpha.
+  const beta = { host: '10.0.1.5', port: 22, username: 'dev', sshAlias: 'jump-beta', backend: 'native', workspace: '' }
+  applyMachine(cfg, beta)
+  assert.equal(cfg.workspace, '', 'distinct alias sharing the same IP must not inherit previous workspace')
 })

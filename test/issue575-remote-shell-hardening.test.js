@@ -114,6 +114,25 @@ test('writeLauncher hands the Electron fallback to the askpass helper', () => {
   assert.match(wrapper, /set "ELECTRON_RUN_AS_NODE=1"/, 'writeLauncher must pass electronPath through')
 })
 
+test('writeLauncher omits the Electron fallback when electronPath contains rejected cmd characters', () => {
+  const writes = new Map()
+  writeLauncher({
+    dir: 'C:\\shell',
+    platform: 'win32',
+    childPath: 'C:\\pkg\\child.cjs',
+    machinesFile: 'C:\\m.json',
+    nodePath: '',
+    electronPath: 'C:\\bad"path\\electron.exe',
+    fs: {
+      mkdirSync: () => {},
+      writeFileSync: (file, data) => writes.set(path.basename(file), data),
+      chmodSync: () => {},
+    },
+  })
+  assert.doesNotMatch(writes.get('remote ssh.cmd'), /ELECTRON_RUN_AS_NODE/)
+  assert.doesNotMatch(writes.get('term-askpass.cmd'), /ELECTRON_RUN_AS_NODE/)
+})
+
 // ── 6) appendPathEntry: one undo releases one count ────────────────────────
 
 test('a duplicated undo releases only ONE reference count', () => {

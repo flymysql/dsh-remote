@@ -79,6 +79,19 @@ test('probe credentials: an explicit empty privateKeyPath clears the saved key',
   assert.equal(cleared.privateKeyPathProvided, true)
   const omitted = resolveProbeCredentials({ host: 'h' }, rec, '')
   assert.equal(omitted.privateKeyPath, '/home/u/.ssh/id_ed25519', 'an omitted key still falls back to the saved record')
+  const undef = resolveProbeCredentials({ host: 'h', privateKeyPath: undefined, proxy: undefined }, { ...rec, proxy: { host: 'bastion', username: 'jump', password: 'jpw' } }, '')
+  assert.equal(undef.privateKeyPath, '/home/u/.ssh/id_ed25519')
+  assert.equal(undef.proxy.host, 'bastion')
+})
+
+test('probe credentials: changing the jump host also withholds the saved target password', () => {
+  const rec = { host: '10.0.1.5', port: 22, username: 'dev', proxy: { host: 'bastion-a', port: 22, username: 'jump', password: 'jpw' } }
+  const moved = resolveProbeCredentials({
+    host: '10.0.1.5', port: 22, username: 'dev', password: '',
+    proxy: { host: 'bastion-b', port: 22, username: 'jump', password: '' },
+  }, rec, 'target-pw')
+  assert.equal(moved.password, '', 'changing jump hosts may reach a different private network')
+  assert.equal(moved.identityMatched, false)
 })
 
 // ── the settings form must be able to SAY "no jump host" ─────────────────────
