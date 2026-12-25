@@ -3,7 +3,7 @@
 // index, deleteSessionsFor, and the WORKSPACE_BUSY live-session guard.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -88,4 +88,18 @@ test('#578: isWorkspaceSessionCwd still recognises a deleted subdirectory cwd', 
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+test('#578: isWorkspaceSessionCwd refuses a dangling symlink inside the mirror', (t) => {
+  const home = tempHome()
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const cwd = seedMirror(home)
+  const link = path.join(cwd, 'escape')
+  try {
+    symlinkSync(path.join(home, 'outside-deleted-target'), link)
+  } catch {
+    return t.skip('this OS refuses symlinks')
+  }
+  assert.equal(isWorkspaceSessionCwd(cwd, link), false,
+    'a dangling symlink pointing outside the mirror must not climb into the mirror')
 })

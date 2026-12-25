@@ -171,3 +171,30 @@ test('#578: a symlinked or non-file SKILL.md is skipped instead of followed', as
   assert.deepEqual(listed.map((candidate) => candidate.name), ['alpha'],
     'only the regular SKILL.md is a candidate; a symlink and a directory are not')
 })
+
+test('#578: a non-throwing ABORTED pool.exec result rethrows AbortError without running SFTP fallback or poisoning cache', async () => {
+  const controller = new AbortController()
+  let statCalled = 0
+  const pool = {
+    platform: 'linux',
+    config: { username: 'dev' },
+    async detect() { return 'linux' },
+    async exec() {
+      controller.abort()
+      return { code: -1, signal: 'ABORTED', stdout: '', stderr: '' }
+    },
+    async sftp() {
+      return {
+        async stat() { statCalled++; return null },
+        async readdir() { return [] },
+      }
+    },
+  }
+  const provider = providerFor(pool, ['.dsh/skills'])
+  await assert.rejects(
+    () => provider.list({ cwd: 'remote-A', signal: controller.signal }),
+    (err) => err && err.name === 'AbortError',
+    'aborting during pool.exec must reject with AbortError',
+  )
+  assert.equal(statCalled, 0, 'aborted resolveHome must not fall through to SFTP stat probes')
+})

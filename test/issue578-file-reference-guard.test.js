@@ -35,6 +35,7 @@ function makeListDir() {
 test('#578: a missing ssh binary or key file is a transport failure, not a missing directory', async () => {
   const shapes = [
     Object.assign(new Error('spawn ssh ENOENT'), { code: 'ENOENT' }),
+    Object.assign(new Error('spawn /usr/local/bin/ssh ENOENT'), { code: 'ENOENT' }),
     Object.assign(new Error('Load key "/home/u/.ssh/id_ed25519": no such file or directory'), { code: 'ENOENT' }),
     Object.assign(new Error('Cannot parse private key: no such file'), { code: 'ENOENT' }),
   ]
@@ -44,8 +45,11 @@ test('#578: a missing ssh binary or key file is a transport failure, not a missi
       config: { failureCooldownMs: 5000 },
       onError: () => {},
     })
-    assert.equal(await provider.list('src/ma', undefined), null, error.message,
-      'a transport failure must reach the breaker (null), never look like an empty directory')
+    assert.equal(
+      await provider.list('src/ma', undefined),
+      null,
+      `a transport failure must reach the breaker (null), never look like an empty directory: ${error.message}`,
+    )
     provider.dispose()
   }
 })

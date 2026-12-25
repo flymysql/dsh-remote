@@ -15,6 +15,7 @@ All notable changes to **dsh-remote**.
 - `SKILL.md` 改用 lstat，符号链接或非普通文件不再被跟随或读取。
 - `@` 补全的错误分类先看传输类措辞再看 `ENOENT`/`EACCES` 码，并补充带空格的 `private key`/`public key` 与 `spawn ssh`；密钥或 ssh 二进制缺失会触发熔断回退。子目录扫描的传输错误不再被吞掉并缓存成残缺索引，等待远端 readdir 时响应取消信号。
 - 工作区清理按「最深已存在的祖先 + 缺失尾段」解析会话 cwd：镜像内已删除子目录的会话重新出现在 `listSessionDirs` / `deleteSessionsFor`，`WORKSPACE_BUSY` 活跃会话保护不再漏检。
+
 ### 远程工作区选择器（#566）
 
 - 添加工作区时可以在当前远程目录下新建文件夹。创建成功后自动填入路径，确认后再打开。重名、权限不足或切换主机时会显示错误。
