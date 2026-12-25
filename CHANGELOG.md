@@ -4,6 +4,18 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### 远端文件服务、Skills 发现与工作区清理修复（#578）
+
+- `workspaceFiles` 远端接缝在服务重启后重新包装新实例：effect 清理只恢复本实例，不再把「服务卸载」当成永久停用（原来会使镜像会话回落到陈旧的本地镜像）。
+- 远端 `list` 增加物理路径校验（realpath 对比工作区根），工作区内指向外部的目录符号链接不再能枚举工作区外目录；工作区根本身是符号链接时仍可列出自身。
+- 无 Git Bash 或启用 `persistentPowerShell` 的 Windows 远端不再收到 POSIX `rg`/`find` 脚本，改用相同的过滤与上限通过 SFTP 枚举；有 Git Bash 时 `cd` 使用挂载路径形式。
+- `find` 回退达到条目上限中断流时仍保留 `DSH_REMOTE_SEARCH_FALLBACK` 标记，隐藏与排除规则不再被跳过。
+- 远端 `read` 的分块 SFTP 读取透传取消信号，取消后不再继续读取后续分块。
+- 远端 Skills 的 HOME 缓存只缓存成功结果，取消或瞬时失败不再永久毒化为空；HOME 探测失败时绝对路径自定义目录仍会扫描；Windows 远端按实际 shell 探测 HOME（`$env:USERPROFILE` / `%USERPROFILE%`），Git Bash 的 `/c/Users/...` 归一化为 SFTP 可识别的盘符路径。
+- `SKILL.md` 改用 lstat，符号链接或非普通文件不再被跟随或读取。
+- `@` 补全的错误分类先看传输类措辞再看 `ENOENT`/`EACCES` 码，并补充带空格的 `private key`/`public key` 与 `spawn ssh`；密钥或 ssh 二进制缺失会触发熔断回退。子目录扫描的传输错误不再被吞掉并缓存成残缺索引，等待远端 readdir 时响应取消信号。
+- 工作区清理按「最深已存在的祖先 + 缺失尾段」解析会话 cwd：镜像内已删除子目录的会话重新出现在 `listSessionDirs` / `deleteSessionsFor`，`WORKSPACE_BUSY` 活跃会话保护不再漏检。
+
 ### 前端交互状态、竞态与窄屏修复（#580）
 
 - `RemoteExplorerTab` 的 `pickedRoot` 改为按会话记录：切换到本地或未绑定会话后不再沿用上一会话的远端路径请求 `/dsh-remote/ls?workspace=local`（#580）。
