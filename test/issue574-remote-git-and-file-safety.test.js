@@ -278,6 +278,37 @@ test('#574: rename falls back when the filesystem cannot hard-link (exFAT/SMB)',
   } finally { fs.link = original }
 })
 
+test('#574: rename does not swallow unlink EPERM as EEXIST and rolls back the new hard link', async (t) => {
+  const root = await tempDir(t, 'dsh-574-rename-unlink-eperm-')
+  await fs.writeFile(path.join(root, 'a.txt'), 'a')
+  const pool = await createLocalWorkspacePool(root)
+  const sftp = await pool.sftp()
+  const originalUnlink = fs.unlink
+  fs.unlink = async (target) => {
+    if (String(target).endsWith('a.txt')) throw Object.assign(new Error('busy'), { code: 'EPERM' })
+    return originalUnlink(target)
+  }
+  try {
+    await assert.rejects(() => sftp.rename(path.join(root, 'a.txt'), path.join(root, 'b.txt')), (error) => error.code === 'EPERM')
+    assert.deepEqual((await fs.readdir(root)).sort(), ['a.txt'])
+  } finally { fs.unlink = originalUnlink }
+})
+
+test('#574: listRemoteDrives probes fsutil first when persistentPowerShell is enabled with gitBashPath', async () => {
+  const seen = []
+  const drives = await listRemoteDrives({
+    platform: 'windows',
+    gitBashPath: 'C:\\Program Files\\Git\\bin\\bash.exe',
+    config: { persistentPowerShell: true },
+    async exec(cmd) {
+      seen.push(cmd)
+      return { code: 0, stdout: 'Drives: C:\\ D:\\\r\n', stderr: '' }
+    },
+  })
+  assert.match(seen[0], /fsutil/i, 'persistentPowerShell runs fsutil first instead of POSIX ls')
+  assert.deepEqual(drives.map((d) => d.name), ['C:\\', 'D:\\'])
+})
+
 // ── 6. literal edits and bare CR ───────────────────────────────────────────
 
 test('#574: literal replacement keeps a bare CR instead of rewriting it to LF', () => {
