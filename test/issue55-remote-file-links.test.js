@@ -578,3 +578,20 @@ test('#458: the tab and renderer agree on local drive and UNC links, including s
     assert.equal(canOpen(address + '/var/log/test.log'), true)
   }
 })
+
+test('#580: a host-confirmed canonical mirror cwd accepts links in either spelling only inside the mirror', async () => {
+  const dir = '/var/tmp/fixture/mirror'
+  const realDir = '/private/var/tmp/fixture/mirror'
+  const { types, bodies } = bootWithSidebar({
+    routes: { '/dsh-remote/bindings': { mirrors: [{ ...MIRROR, dir, realDir }] } },
+    sessions: [{ id: 'remote-1', cwd: realDir + '/sub' }, { id: 'other', cwd: realDir + '-local' }],
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  const link = types.get('dsh-remote/remote-link')
+  assert.equal(link.canOpen('dsh-resource://file/session/remote-1/x.c'), true)
+  assert.equal(link.canOpen('dsh-resource://file/session/other/x.c'), false)
+  for (const base of [dir, realDir]) {
+    const address = 'dsh-resource://file/session/remote-1/' + encodeURIComponent(base + '/x.c')
+    assert.equal(remotePathFor(bodies, address, 'remote-1'), '/srv/app/x.c')
+  }
+})
