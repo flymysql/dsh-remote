@@ -426,13 +426,14 @@ test('ensureRemoteDir and peer sync build native Windows paths', async (t) => {
 
   const store = createMemoryStore({ hubDir: hub })
   store.write({ content: 'global fact', scope: 'global', now: new Date(Date.UTC(2026, 10, 1)) })
+  store.write({ content: 'project fact', scope: 'project', project: 'demo-app', now: new Date(Date.UTC(2026, 10, 2)) })
   calls.length = 0
   const pushed = await peerPush({ sftp, store, remoteDir: windowsDir })
-  assert.equal(pushed.pushed, 1)
+  assert.equal(pushed.pushed, 2)
   const writes = calls.filter((c) => c[0] === 'writeFile').map((c) => c[1])
-  assert.ok(writes.length >= 2, 'entry + manifest are written')
+  assert.ok(writes.length >= 4, 'global + project entries and manifests are written')
   for (const w of writes) {
-    assert.ok(w.startsWith(windowsDir + BS + 'global' + BS), 'native path: ' + w)
+    assert.ok(w.startsWith(windowsDir + BS + 'global' + BS) || w.startsWith(windowsDir + BS + 'projects' + BS), 'native path: ' + w)
     assert.ok(!w.includes('/'), 'mixed separator in ' + w)
   }
 
