@@ -24,6 +24,7 @@ All notable changes to **dsh-remote**.
 
 ### 前端交互状态、竞态与窄屏修复（#580）
 
+- 识别宿主返回的镜像真实路径，避免 macOS 下同一会话因 /var 与 /private/var 的路径差异被误判为本地工作区。
 - `RemoteExplorerTab` 的 `pickedRoot` 改为按会话记录：切换到本地或未绑定会话后不再沿用上一会话的远端路径请求 `/dsh-remote/ls?workspace=local`（#580）。
 - 资源管理器搜索随请求携带当前选中的工作树 `root`（服务端 `/dsh-remote/search` 校验其属于绑定工作区或所属 Git worktree），且定位 `revealDirectory` 先校验结果路径在当前 root 之下，不再按 `root.length` 盲切出损坏目录并请求不存在的路径（#580）。
 - `DirPicker` 的本机选择在关闭弹窗、切换页签或并发加载时丢弃迟到的 `local-pick`/`local-list`/`local-mkdir` 回复且不误清当前 `loading` 状态；`Esc` 先关闭本机浏览浮层，`Ctrl/⌘+Enter` 不再越过浮层提交背景输入（#580）。
@@ -45,7 +46,7 @@ All notable changes to **dsh-remote**.
 
 - 工作区搜索在任一分支触达 `maxDepth` 时不再中止整场遍历：深度截断只剪掉该分支，同目录其它条目与队列中剩余目录继续扫描（#579）。
 - 内容搜索跳过 FIFO、设备等非普通文件，避免对非普通文件发起读取而阻塞共享 SFTP 通道（#579）。
-- `matchGlob` 改为线性时间的通配符匹配，消除多个 `*a` 片段加不匹配后缀引发的正则回溯（ReDoS）阻塞 Node.js 主线程的问题（#579）。
+- `matchGlob` 改为动态规划匹配通配符，消除多个 `*a` 片段加不匹配后缀引发的正则回溯（ReDoS）阻塞 Node.js 主线程的问题（#579）。
 - 动态远端指令刷新只在明确"路径不存在"（ENOENT/ENOTDIR/SFTP 状态码 2）时判定指令已删除；超时、断连等瞬态错误不再注入虚假的 `Removed on the remote host` 提示（#579）。
 - 动态远端指令刷新只把真正纳入单条消息字节预算的指令标记为已注入，因单轮超预算被裁剪的指令会在后续轮次重新投递（#579）。
 
@@ -60,7 +61,7 @@ All notable changes to **dsh-remote**.
 - `lib/ignore.js` 为无尾部斜杠的规则同样生成「祖先目录」匹配：`.dsh-remote-ignore` 写 `secrets`（不带 `/`）时，`pushOneFile`/autoPush 不再把 `secrets/prod.key` 上传；`.dsh-remote-meta.json` 按大小写不敏感跳过，避免大小写变体覆盖镜像的机器绑定记录。
 - `pushOneFile` 统一用规范 POSIX 相对路径查询/写入同步快照（Windows 反斜杠与 `./` 前缀不再绕过 `both-modified`/`remote-modified` 冲突保护，也不再写入重复键），并在远端文件缺失时先 `mkdirRemoteDirs()` 创建父目录，修复 autoPush 监听本地新建子目录时上传失败的问题。
 - `syncTree`/`pushTree` 记录本轮 `seen` 集合，只在完整无错扫描后清理已删除条目的旧快照并准确统计 `staleRemote`/`staleLocal`，同名文件重建时不再因残留快照产生假冲突。
-- 记忆库 git 同步不再用 `git add -A` 提交可变的 `manifest.json` 与 `*.tmp-*`，rebase 冲突时自动 `git rebase --abort` 并清理残留 rebase 状态（不再永久阻塞后续同步）；`ensureRemoteDir`/`peerPush`/`peerPull` 改用 `paths.js` 跨平台路径助手，Windows 远端不再拼出以 `/C:` 开头的盘符路径（#576）。
+- 记忆库 git 同步不再用 `git add -A` 提交可变的 `manifest.json` 与 `*.tmp-*`，遇到冲突时只中止同步自身发起的 rebase，保留用户手动操作的状态；`ensureRemoteDir`/`peerPush`/`peerPull` 改用 `paths.js` 跨平台路径助手，Windows 远端不再拼出以 `/C:` 开头的盘符路径（#576）。
 
 ### 远程 Git、远端文件与本地工作区安全修复（#574）
 
@@ -87,7 +88,7 @@ All notable changes to **dsh-remote**.
 
 ### IDE 模式保留对话滚动位置（#569）
 
-- 进入 IDE 模式时先写入停靠几何再启用 fixed 标记，保留对话的阅读位置，不再跳回会话开头。
+- 进入 IDE 模式时先设置面板位置和尺寸，再启用固定定位，保留对话的阅读位置，不再跳回会话开头。
 
 ### 远程工作区选择器（#566）
 

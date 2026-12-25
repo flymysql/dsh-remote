@@ -379,6 +379,8 @@ test('git hub sync recovers a rebase left behind by a previous interrupted run',
   const dir = tmpDir()
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   mkdirSync(path.join(dir, '.git', 'rebase-merge'), { recursive: true })
+  const child = execFileSync(process.execPath, ['-p', 'process.pid'], { encoding: 'utf8' })
+  writeFileSync(path.join(dir, '.git', 'dsh-remote-memory-pull'), child)
   const log = []
   const spawn = (args, opts = {}) => {
     const joined = args.join(' ')
@@ -462,4 +464,29 @@ test('temporarily ignoring a directory preserves the three-way baseline in both 
   const resumed = await pushTree(sftp, local, '/proj', { state: push.nextState })
   assert.equal(resumed.stats.conflicts.length, 1)
   assert.equal(fs.readFileSync('/proj/private/doc.txt').toString(), 'edited remotely')
+})
+
+test('memory sync leaves unrelated Git operations and live pulls untouched', async t => {
+  for (const active of [false, true]) {
+    const hubDir = tmpDir()
+    t.after(() => rmSync(hubDir, { recursive: true, force: true }))
+    mkdirSync(path.join(hubDir, '.git', 'rebase-merge'), { recursive: true })
+    if (active) writeFileSync(path.join(hubDir, '.git', 'dsh-remote-memory-pull'), String(process.pid))
+    const calls = []
+    const result = await createGitSyncer({ hubDir, spawn: fakeSpawn(calls) }).sync()
+    assert.equal(result.ok, false)
+    assert.deepEqual(calls, [])
+  }
+})
+
+test('failure to remove bookkeeping files from the Git index stops memory sync before commit', async t => {
+  const hubDir = tmpDir()
+  t.after(() => rmSync(hubDir, { recursive: true, force: true }))
+  mkdirSync(path.join(hubDir, '.git'))
+  const calls = []
+  const spawn = fakeSpawn(calls, { 'rm --cached': { code: 1, stdout: '', stderr: 'index locked' } })
+  const result = await createGitSyncer({ hubDir, spawn }).sync()
+  assert.equal(result.ok, false)
+  assert.match(result.error, /index locked/)
+  assert.equal(calls.some(c => c.includes('commit')), false)
 })
