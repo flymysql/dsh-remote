@@ -4,6 +4,12 @@ All notable changes to **dsh-remote**.
 
 ## 未发布
 
+### Windows 平台探测与自更新 bundled 校验修复（#577）
+
+- Windows 远端在 `shell: 'native'` 提前返回前先探测 sshd 默认 shell 并一并返回，修复 PowerShell `DefaultShell` 宿主上 `rw_exec` 因回退为 `'cmd'` 生成 `cd /d "…" && …` 而全部失败的问题（#577）。
+- PowerShell `DefaultShell` 宿主改用 `Test-Path -LiteralPath` 探测 Git Bash、展开 `$env:LOCALAPPDATA` 候选路径，并校验 `where bash` 退出码且只接受 Windows 路径行，修复 cmd 括号语法被 PowerShell 先行解析、`%VAR%` 不展开以及 profile banner 被误当 bash 路径的问题（#577）。
+- `prepareBundledUpdate()` 对候选包仍严格校验完整依赖闭包，但已安装旧目录改为宽容收集实际存在的 bundled 包根，修复旧安装缺少 bundled manifest（待自愈）或传递依赖被包管理器提升到上层 `node_modules` 时报 `UPDATE_REQUIRES_REINSTALL` 中止自愈与更新的问题（#577）。
+
 ### 双向同步与记忆库同步修复（#576）
 
 - `lib/ignore.js` 为无尾部斜杠的规则同样生成「祖先目录」匹配：`.dsh-remote-ignore` 写 `secrets`（不带 `/`）时，`pushOneFile`/autoPush 不再把 `secrets/prod.key` 上传；`.dsh-remote-meta.json` 按大小写不敏感跳过，避免大小写变体覆盖镜像的机器绑定记录。
