@@ -39,8 +39,8 @@ function powershellHost({ uname = MINGW, existing = [], whereBash = null } = {})
         ? { code: 0, stdout: uname + '\r\n', stderr: '' }
         : { code: 127, stdout: '', stderr: "'uname' is not recognized as an internal or external command\r\n" }
     }
-    // PowerShell expands $0 to nothing; cmd.exe would echo the literal text.
-    if (cmd === 'echo $0') return { code: 0, stdout: '\r\n', stderr: '' }
+    // PowerShell expands $0 to nothing, though a profile banner may still precede stdout.
+    if (cmd === 'echo $0') return { code: 0, stdout: PS_BANNER + '\r\n', stderr: '' }
     if (cmd === 'cmd /c "ver"') return { code: 0, stdout: 'Microsoft Windows [Version 10.0.22631.4602]\r\n', stderr: '' }
     if (cmd === 'echo $PSVersionTable.PSVersion.Major') return { code: 0, stdout: PS_BANNER + '7\r\n', stderr: '' }
     if (cmd === 'cmd /c where bash') {
