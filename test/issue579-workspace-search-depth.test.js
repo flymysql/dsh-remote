@@ -99,3 +99,15 @@ test('content search skips a special file found through the stat fallback', asyn
   assert.equal(result.status, 'completed')
   manager.dispose()
 })
+
+test('hitting maxResults on a maxDepth directory preserves reason "results" instead of overwriting with "depth"', async () => {
+  const sftp = {
+    readdir: async () => [dir('hit-1'), dir('hit-2')],
+  }
+  const manager = new WorkspaceSearches({ maxDepth: 0, maxResults: 1 })
+  const result = await finish(manager, manager.start('a', binding(sftp), { query: 'hit', mode: 'directories' }))
+  assert.equal(result.results.length, 1)
+  assert.equal(result.truncated, true)
+  assert.equal(result.reason, 'results')
+  manager.dispose()
+})
