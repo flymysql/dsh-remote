@@ -88,11 +88,10 @@ def language(req):
     require(method in ("definition", "references", "hover", "completion", "documentSymbol", "diagnostics",
                        "signatureHelp", "workspaceSymbol", "rename"), "Unknown LSP method")
     argv = SERVERS[kind]
-    # TypeScript 7 ships its own stdio server. Prefer the checkout version when
-    # the project has installed a local TypeScript compiler.
+    # TypeScript 7 ships its own stdio server. Only resolve a trusted toolchain
+    # from PATH — never execute checkout-provided binaries from the workspace.
     if kind == "typescript":
-        local = ROOT / "node_modules" / ".bin" / "tsc"
-        compiler = str(local) if local.is_file() else shutil.which("tsc")
+        compiler = shutil.which("tsc")
         if compiler:
             try:
                 version_line = run([compiler, "--version"], timeout=3, limit=256).decode()
