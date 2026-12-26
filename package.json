@@ -103,7 +103,8 @@
     "@deepseek-ai/dsh-tools": "^0.3.0-rc.1",
     "diff": "9.0.0",
     "react": "^19.3.1",
-    "semver": "^7.8.5"
+    "semver": "^7.8.5",
+    "ssh2-runtime": "npm:ssh2@2.0.0"
   },
   "scripts": {
     "test": "node --import ./test/setup-telemetry-off.mjs --test --test-timeout=40000 --test-force-exit --test-concurrency=8",

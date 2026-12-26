@@ -14,7 +14,8 @@
 // Usage:
 //   node scripts/verify-self-update.mjs [--from <version>] [--tarball <file>]
 //
-// Defaults: --from = npm `latest` dist-tag (what users updating today run);
+// Default: npm latest plus the legacy updater baselines. An explicit --from
+// runs only the selected version (including when called by the matrix below).
 // the candidate is packed from the working tree with `npm pack`.
 //
 // Exit code 0 = the previous updater laid the candidate down completely (source
@@ -121,6 +122,9 @@ export function auditAppliedTree(candidatePkgDir, installDir, shippedFiles) {
     const src = readFileSync(path.join(installDir, rel), 'utf8')
     for (const ref of relativeRefs(src)) {
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(rel), ref))
+      // Upstream probes this optional addon inside try/catch. We ship pure JS.
+      if (rel === 'lib/vendor/ssh2/lib/protocol/crypto.js' && ref === './crypto/build/Release/sshcrypto.node') continue
+      if (rel.startsWith('lib/vendor/ssh2/') && !path.extname(target) && existsSync(path.join(installDir, target + '.js'))) continue
       if (!existsSync(path.join(installDir, target))) unresolved.push(`${rel} -> ${ref}`)
     }
   }
@@ -252,6 +256,29 @@ function verifyLoadedBundle(installDir, expectedPkgDir, target, label) {
   }
 }
 
+// A successful require('ssh2') only proves the legacy bundle remains intact.
+// Start a clean process and check the two actual plugin paths after each swap.
+export function verifySshRuntime(installDir, expected) {
+  const script = `
+    import assert from 'node:assert/strict'
+    import { createRequire } from 'node:module'
+    import { pathToFileURL } from 'node:url'
+    import path from 'node:path'
+    const [dir, expected] = process.argv.slice(1)
+    const require = createRequire(path.join(dir, 'package.json'))
+    await import(pathToFileURL(path.join(dir, 'lib/pool.js')))
+    const entry = require.resolve(expected + '/lib/index.js')
+    assert.ok(require.cache[entry], 'native pool did not load ' + entry)
+    const { loadSftpEngine } = await import(pathToFileURL(path.join(dir, 'lib/openssh.js')))
+    assert.equal(loadSftpEngine(), require(expected + '/lib/protocol/SFTP.js').SFTP)
+    if (expected !== 'ssh2') {
+      assert.equal(require.cache[require.resolve('ssh2')], undefined, 'legacy ssh2 loaded')
+    }
+    process.stdout.write(require(expected + '/package.json').version)
+  `
+  return execFileSync(process.execPath, ['--input-type=module', '-e', script, installDir, expected], { encoding: 'utf8' })
+}
+
 async function main() {
   const candidateVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version
   console.log(`candidate version: ${candidateVersion}`)
@@ -267,7 +294,7 @@ async function main() {
     console.log(`SELF-UPDATE GATE: SKIP — candidate ${candidateVersion} is already the published latest; nothing newer is being shipped`)
     return
   }
-  console.log(`updating from:   ${fromVersion} (npm latest)`)
+  console.log('updating from:   ' + fromVersion)
 
   // ── 2. pack the candidate exactly as publish would ──────────────────────
   let tgz = arg('tarball')
@@ -278,6 +305,17 @@ async function main() {
       tgz = path.join(scratch, out.trim().split('\n').pop())
     }
     console.log(`candidate pack:  ${path.basename(tgz)}`)
+
+    // Test the very same tarball with each published updater generation.
+    // Use a fresh process per install to isolate fetch interception and caches.
+    if (!arg('from')) {
+      for (const previous of ['1.0.1', '2.1.0', '2.1.1', '2.1.2']) {
+        if (previous === fromVersion || previous === candidateVersion) continue
+        execFileSync(process.execPath, [
+          fileURLToPath(import.meta.url), '--from', previous, '--tarball', path.resolve(tgz),
+        ], { stdio: 'inherit' })
+      }
+    }
 
     // Extract the candidate so we know the exact set of files that MUST land.
     const candDir = path.join(scratch, 'candidate')
@@ -349,6 +387,9 @@ async function main() {
     if (unexpected.length) fail(`stale managed files survived update:\n  - ${unexpected.join('\n  - ')}`)
     if (unresolved.length) fail(`imports pointing at files the update did not install:\n  - ${unresolved.join('\n  - ')}`)
 
+    const sshVersion = verifySshRuntime(prevDir, './lib/vendor/ssh2')
+    if (sshVersion !== '2.0.0') fail('unexpected SSH runtime ' + sshVersion)
+    console.log('SSH RUNTIME: native and OpenSSH SFTP loaded ssh2@' + sshVersion)
     const bundledCount = candFiles.filter((rel) => rel.startsWith('node_modules/')).length
     console.log(`checked ${candFiles.length} managed files (${bundledCount} bundled), all present and consistent; all relative source imports resolve`)
     for (const target of bundleLoadTargets(candPkg)) {
@@ -374,6 +415,10 @@ async function main() {
       verifyLoadedBundle(prevDir, previousSnapshot, target, 'rollback')
     }
     await verifyEntry(path.join(prevDir, 'lib', 'index.js'), 'rollback-index')
+    if (previousFiles.includes('lib/pool.js') && previousFiles.includes('lib/openssh.js')) {
+      const source = previousFiles.includes('lib/vendor/ssh2/package.json') ? './lib/vendor/ssh2' : 'ssh2'
+      console.log('ROLLBACK SSH RUNTIME: ' + verifySshRuntime(prevDir, source))
+    }
     const rollbackBundleCount = previousFiles.filter((rel) => rel.startsWith('node_modules/')).length
     console.log(`ROLLBACK GATE: PASS — restored ${fromVersion}, ${previousFiles.length} managed files (${rollbackBundleCount} bundled) consistent and old entry imports`)
     console.log('SELF-UPDATE GATE: PASS')

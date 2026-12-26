@@ -5,11 +5,13 @@
 // would be worse than no gate (it would pretend coverage).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import { auditAppliedTree, bundleLoadTargets, relativeRefs } from '../scripts/verify-self-update.mjs'
+import { auditAppliedTree, bundleLoadTargets, relativeRefs, verifySshRuntime } from '../scripts/verify-self-update.mjs'
 
 /** Two synthetic trees: what the candidate ships vs what the install ended up with. */
 function makeTrees(candidateFiles, installedFiles) {
@@ -148,4 +150,26 @@ test('relativeRefs picks up static, dynamic and require forms', () => {
     "const e = import('@scope/pkg/lib/x.js')",
   ].join('\n')
   assert.deepEqual(relativeRefs(src).sort(), ['./a.js', './b.cjs', './c.mjs', './d.js'])
+})
+
+test('#512: the native and OpenSSH backends load only the vendored SSH runtime', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url))
+  assert.equal(verifySshRuntime(root, './lib/vendor/ssh2'), '2.0.0')
+})
+
+test('#512: reproduce vendored SSH sources and preserve the 2.1.1 updater contract', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url))
+  execFileSync(process.execPath, ['scripts/vendor-ssh2.mjs', '--check'], { cwd: root })
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+  assert.deepEqual(manifest.dependencies, {
+    '@deepseek-ai/schemastery': '^3.19.0', 'iconv-lite': '^0.7.3', ssh2: '^1.16.0', yaml: '^2.9.1',
+  })
+  assert.deepEqual(manifest.optionalDependencies || {}, {})
+  assert.deepEqual(manifest.bundleDependencies.slice().sort(), ['asn1', 'bcrypt-pbkdf', 'ssh2', 'tweetnacl'])
+  const { packages } = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'))
+  const bundled = Object.entries(packages).filter(([, p]) => p.inBundle)
+  assert.deepEqual(Object.fromEntries(bundled.map(([k, p]) => [k.slice('node_modules/'.length), p.version])), {
+    asn1: '0.2.6', 'bcrypt-pbkdf': '1.0.2', buildcheck: '0.0.7', 'cpu-features': '0.0.10',
+    nan: '2.28.0', 'safer-buffer': '2.1.2', ssh2: '1.17.0', tweetnacl: '0.14.5',
+  })
 })
