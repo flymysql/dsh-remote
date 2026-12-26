@@ -83,7 +83,7 @@ test('peerPull ignores non-entry manifest keys before calling sftp.readFile', as
         },
       }),
       '/remote/.dsh/etc/passwd': 'root:x:0:0',
-      [`/remote/.dsh/memory/global/${REMOTE_ONLY_NAME}`]: '---\nid: 20261221-101010-abcdef\ntitle: Safe\n---\nhello\n',
+      [`/remote/.dsh/memory/global/${REMOTE_ONLY_NAME}`]: '---\nid: 20261221-101010-abcdef\nscope: global\ntitle: Safe\n---\nhello\n',
     })
 
     const res = await peerPull({ sftp, store, remoteDir: '/remote/.dsh/memory' })

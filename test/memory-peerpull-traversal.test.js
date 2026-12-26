@@ -13,7 +13,7 @@ test('peerPull skips malicious remote directory segments and never writes outsid
   const validFile = newEntryId() + '.md'
   try {
     const store = createMemoryStore({ hubDir })
-    const entryBytes = Buffer.from('---\nkind: fact\n---\nhello\n', 'utf8')
+    const entryBytes = Buffer.from('---\nid: ' + validFile.slice(0, -3) + '\nscope: project\nproject: valid-proj\n---\nhello\n', 'utf8')
     const sftp = {
       async readdir(dir) {
         if (dir === '/remote/projects') {

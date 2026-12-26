@@ -165,7 +165,7 @@ test('adoptPeerFile() does not store an unreadable collision copy', (t) => {
   const name = first.id + '.md'
   const unreadable = Buffer.from('---\nscope: global\n---\nmissing id\n', 'utf8')
 
-  assert.deepEqual(store.adoptPeerFile('global', name, unreadable), { stored: name, collision: false })
+  assert.deepEqual(store.adoptPeerFile('global', name, unreadable), { stored: null, collision: false })
   assert.deepEqual(store.entryFiles('global').map((file) => file.name), [name])
   assert.equal(store.list({ scope: 'global' }).total, 1)
 })

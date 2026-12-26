@@ -12,7 +12,7 @@ import path from 'node:path'
 import { createHost, machine } from './harness/plugin-host.js'
 import { startFakeSsh } from './harness/fake-ssh.js'
 
-const CONFIG = { host: '127.0.0.1', port: 22, username: 'root', password: 'pw', workspace: '/srv/app', commandTimeoutMs: 5000, connectTimeoutMs: 5000 }
+const CONFIG = { host: '127.0.0.1', port: 22, username: 'root', password: 'pw', workspace: '/srv/app', commandTimeoutMs: 5000, connectTimeoutMs: 5000, installTimeoutMs: 5000 }
 
 /** Whether this host can run the probe script for real (POSIX shell present). */
 const hasPosixShell = () => spawnSync('sh', ['-c', 'true'], { encoding: 'utf8' }).status === 0

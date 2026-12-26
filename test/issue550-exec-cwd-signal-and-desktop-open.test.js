@@ -105,6 +105,8 @@ test('#550: the PowerShell worker applies a compound cwd command and stops on a 
   const jobs = [
     { id: 1, command: command(cwd, '(Get-Location).Path') },
     { id: 2, command: command(path.join(cwd, 'missing'), "Write-Output 'wrong-directory'") },
+    { id: 3, command: "Get-Item -LiteralPath 'missing-文件-628' -ErrorAction Continue" },
+    { id: 4, command: "Write-Output '中文路径'" },
   ]
   const worker = spawnSync('pwsh', ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(POWERSHELL_WORKER_SCRIPT, 'utf16le').toString('base64')], {
     input: jobs.map(job => JSON.stringify(job)).join('\n') + '\n', encoding: 'utf8', timeout: 15000,
@@ -112,7 +114,10 @@ test('#550: the PowerShell worker applies a compound cwd command and stops on a 
   if (worker.error?.code === 'ENOENT') return t.skip('pwsh unavailable')
   assert.equal(worker.status, 0, worker.stderr)
   const results = [...worker.stdout.matchAll(/__DSH_PWSH_RESULT__([A-Za-z0-9+/=]+)/g)].map(m => JSON.parse(Buffer.from(m[1], 'base64').toString('utf8')))
-  assert.equal(results.length, 2)
+  assert.equal(results.length, 4)
+  assert.equal(results[2].code, 1)
+  assert.equal(results[3].code, 0)
+  assert.equal(results[3].stdout.trim(), '中文路径')
   assert.equal(results[0].code, 0)
   assert.equal(path.basename(results[0].stdout.trim()), path.basename(cwd))
   assert.notEqual(results[1].code, 0)
