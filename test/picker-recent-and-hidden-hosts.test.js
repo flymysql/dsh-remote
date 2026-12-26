@@ -243,3 +243,14 @@ test('two registries hiding different aliases preserve both edits', t => {
   second.save(second.list, null, false)
   assert.deepEqual(loadMachines(file).hiddenAliases, ['alpha', 'beta'])
 })
+
+test('a top-level ignore marker between SSH hosts only hides the following host', () => {
+  const text = [
+    'Host dev', '  ProxyJump bastion', '',
+    '# dsh-remote: ignore', 'Host bastion', '  HostName 10.0.0.1',
+    'Host backup', '  # dsh-remote: ignore', '  User backup',
+    'Host dev2', '  User dev',
+  ].join('\n')
+  assert.deepEqual(listAliases(text).map(h => h.alias), ['dev', 'dev2'])
+  assert.equal(resolveSshHost('dev', text).proxyJump, 'bastion')
+})
