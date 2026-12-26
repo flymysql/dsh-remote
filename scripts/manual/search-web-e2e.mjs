@@ -76,18 +76,19 @@ try {
     if (!r.ok()) throw new Error((await r.text()).slice(0, 1000))
     return r.json()
   }
-  // This fixture opens the explorer from the tab menu. Automatic opening
-  // during hydration would dismiss the menu before its item can be clicked.
-  await post('/dsh-remote/explorer-auto-open', { enabled: false })
   const machine = await post('/dsh-remote/machines', { host: '127.0.0.1', port: server.port, username: 'root', password: 'test-only', backend: 'native', hostKeyMode: 'off', name: 'Search fixture' })
   const mirror = await post('/dsh-remote/mirror', { path: project, machineId: machine.machine.id })
   assert.equal(fs.existsSync(path.join(mirror.localMirror, targetRelative)), false)
   await post('/search-e2e/create-session', { mirror: mirror.localMirror })
   await page.evaluate(() => localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: 'remote-search-e2e' })))
   await page.reload(); await page.locator('p').filter({ hasText: '远程搜索检查会话已就绪。' }).first().waitFor()
+  // Auto-open mounts the sidebar and can dismiss a menu opened during hydration.
+  // Wait for the initial tree before exercising the workspace-files menu entry.
+  const firstRow = page.locator('[data-rw-tree-row]').filter({ hasText: 'src' }).first()
+  await firstRow.waitFor()
   await page.getByRole('button', { name: '新标签页', exact: true }).last().click()
   await page.getByRole('button', { name: /^工作区文件/ }).first().click()
-  await page.locator('[data-rw-tree-row]').filter({ hasText: 'src' }).first().waitFor()
+  await firstRow.waitFor()
   assert.equal(await page.locator(`[data-rw-tree-row="${target}"]`).count(), 0, 'nested target was never loaded into the tree')
   const jobs = [], scans = []
   page.on('response', async response => {
