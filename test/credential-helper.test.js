@@ -18,13 +18,15 @@ function useHelper(t, platform, run) {
   t.after(()=>{mock.restoreAll();syncBuiltinESMExports();Object.defineProperty(process,'platform',descriptor)})
 }
 
-test('the macOS keychain helper passes the secret as hex, never as plaintext argv (#372)',async t=>{
+test('the macOS keychain helper passes the secret via stdin (`security -i`), never in argv (#372/#610)',async t=>{
   useHelper(t,'darwin',({child,bin,args,options})=>{
     assert.equal(bin,'security')
-    assert.deepEqual(args.slice(0,-1),['add-generic-password','-U','-s','dsh-remote','-a','fixture','-X'])
-    assert.equal(args.at(-1),Buffer.from('test-only','utf8').toString('hex'),'the password data is its UTF-8 hex, not the plaintext')
-    assert.ok(!args.includes('test-only'),'no plaintext password as an argv element')
-    assert.equal(options.stdio[0],'ignore',"security's prompt path reads /dev/tty, so no stdin pipe is used")
+    assert.deepEqual(args,['-i'])
+    assert.equal(options.stdio[0],'pipe','security -i reads the subcommand from stdin')
+    const line=child.stdin.read().toString('utf8').trim()
+    const hex=Buffer.from('test-only','utf8').toString('hex')
+    assert.equal(line,`add-generic-password -U -s dsh-remote -a fixture -X ${hex}`)
+    assert.ok(!args.includes('test-only')&&!args.includes(hex),'no plaintext or hex password in argv')
     child.emit('close',0)
   })
   assert.equal((await saveSecret('fixture','test-only')).ok,true)
@@ -33,7 +35,7 @@ test('the macOS keychain helper passes the secret as hex, never as plaintext arg
 test('a helper failure after committing is successful only after reading back the requested secret',async t=>{
   let writes=0,reads=0
   useHelper(t,'darwin',({child,args})=>{
-    if(args[0]==='add-generic-password'){writes++;child.stderr.write('helper failed after committing');child.emit('close',1)}
+    if(args[0]==='-i'){writes++;child.stderr.write('helper failed after committing');child.emit('close',1)}
     else {reads++;child.stdout.write('test-only');child.emit('close',0)}
   })
   assert.deepEqual(await saveSecret('fixture','test-only'),{ok:true,backend:'keychain',error:''})
@@ -42,7 +44,7 @@ test('a helper failure after committing is successful only after reading back th
 
 test('a failed write and a different old credential remain a refusal with redacted diagnostics',async t=>{
   useHelper(t,'darwin',({child,args})=>{
-    if(args[0]==='add-generic-password'){child.stderr.write('denied test-only');child.emit('close',1)}
+    if(args[0]==='-i'){child.stderr.write('denied test-only');child.emit('close',1)}
     else {child.stdout.write('old-secret');child.emit('close',0)}
   })
   const saved=await saveSecret('fixture','test-only')
