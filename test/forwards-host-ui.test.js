@@ -328,8 +328,8 @@ test('an unsaved ~/.ssh/config host has an edit entry that can save a login pass
     // Pre-0.2.2 hosts only know the rect prop; they must keep working too.
     assert.equal(typeof menu.props.getAnchorRect, 'function')
     assert.equal(menu.props.getAnchorRect().top, 7, 'the legacy rect comes from the pressed button')
-    assert.deepEqual(menu.props.items.map((it) => it.id), ['edit'],
-      'a discovered alias offers 编辑 only (there is no registry record to delete)')
+    assert.deepEqual(menu.props.items.map((it) => it.id), ['edit', 'hide'],
+      'a discovered alias offers 编辑 and 隐藏 (there is no registry record to delete)')
     menu.props.onSelect('edit')
     tree = await settle()
 
@@ -566,7 +566,7 @@ test('#392: a saved host menu offers 设为当前 and performs the switch', asyn
     trigger.props.onClick({ currentTarget: { focus() {}, getBoundingClientRect: () => ({}) } })
     tree = await settle()
     const menu = elements(tree).find((el) => el.type === Menu)
-    assert.deepEqual(menu.props.items.map((it) => it.id), ['set-current', 'edit', 'delete'])
+    assert.deepEqual(menu.props.items.map((it) => it.id), ['set-current', 'edit', 'hide', 'delete'])
     menu.props.onSelect('set-current')
     await flush()
     tree = await settle()
