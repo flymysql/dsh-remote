@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import ssh2 from 'ssh2'
+import ssh2 from '../lib/vendor/ssh2/lib/index.js'
 import { apply } from '../lib/index.js'
 
 const recorded = { fastPut: [], mkdir: [] }
