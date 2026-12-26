@@ -23,7 +23,7 @@ test('#618: peerPull uses bounded readPartial and skips oversized or invalid ent
       content: 'valid peer entry',
     })
     const bigBytes = Buffer.alloc(MEMORY_ENTRY_MAX_BYTES + 10, 'a')
-    const badBytes = Buffer.from('not a valid frontmatter entry', 'utf8')
+    const badBytes = Buffer.from('---\nno closing delimiter', 'utf8')
     let readFileCalled = false
     const sftp = {
       async readdir(dir) {
@@ -47,6 +47,8 @@ test('#618: peerPull uses bounded readPartial and skips oversized or invalid ent
     const res = await peerPull({ sftp, store, remoteDir: '/remote', includeMachine: false })
     assert.equal(readFileCalled, false)
     assert.equal(res.pulled, 1)
+    assert.equal(store.adoptPeerFile('global', badName, Buffer.from(goodContent)).stored, null)
+    assert.deepEqual(store.entryFiles('global').map(f => f.name), [goodName])
     const { entries } = store.list({ scope: 'global' })
     assert.equal(entries.length, 1)
     assert.equal(entries[0].id, '20260101-120000-abcdef')

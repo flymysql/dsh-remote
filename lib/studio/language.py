@@ -74,6 +74,18 @@ def deadline(*_):
     raise TimeoutError("Language server did not answer in time")
 
 
+def language_tool(name):
+    # PATH can include the workspace, including relative entries or symlinks.
+    found = shutil.which(name)
+    if not found:
+        return None
+    candidate = Path(found).absolute()
+    for location in (candidate, candidate.resolve()):
+        if ROOT == location or ROOT in location.parents:
+            return None
+    return str(candidate)
+
+
 def language(req):
     path = rel(req["path"])
     kind = LANGUAGES.get(path.suffix[1:].lower())
@@ -91,7 +103,7 @@ def language(req):
     # TypeScript 7 ships its own stdio server. Only resolve a trusted toolchain
     # from PATH — never execute checkout-provided binaries from the workspace.
     if kind == "typescript":
-        compiler = shutil.which("tsc")
+        compiler = language_tool("tsc")
         if compiler:
             try:
                 version_line = run([compiler, "--version"], timeout=3, limit=256).decode()
@@ -99,7 +111,9 @@ def language(req):
                     argv = [compiler, "--lsp", "--stdio"]
             except (ValueError, OSError, subprocess.TimeoutExpired):
                 pass
-    client = Language(argv)
+    server = language_tool(argv[0])
+    require(server, "Language server unavailable outside the workspace")
+    client = Language([server, *argv[1:]])
     signal.signal(signal.SIGALRM, deadline)
     signal.alarm(22)
     try:

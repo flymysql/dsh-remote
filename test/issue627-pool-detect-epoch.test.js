@@ -44,3 +44,21 @@ test('#627: SystemOpenSshPool.detect() discards stale platform result after setT
   assert.equal(pool.platform, 'unknown', 'stale detect() must not write platform after target change')
   pool.close()
 })
+
+for (const Pool of [SshPool, SystemOpenSshPool]) {
+  test(Pool.name + ' discards an in-flight login PATH when the target changes', async t => {
+    const cfg = { host: 'old.internal', username: 'u', port: 22 }
+    const pool = new Pool(cfg)
+    t.after(() => pool.close())
+    pool.platform = 'posix'
+    pool.detect = async () => {}
+    let release
+    pool._runSsh = pool._execRaw = () => new Promise(resolve => { release = resolve })
+    const pending = pool.detectUserPath()
+    await new Promise(resolve => setImmediate(resolve))
+    pool.setTarget({ ...cfg }, { ...cfg, host: 'new.internal' })
+    release({ code: 0, stdout: '__DSH_REMOTE_PATH_START__bash\x1f/old/bin__DSH_REMOTE_PATH_END__' })
+    assert.deepEqual(await pending, { shell: '', path: '' })
+    assert.equal(pool.remoteUserPath, '')
+  })
+}

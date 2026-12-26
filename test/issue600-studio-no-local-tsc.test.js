@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-test('#600: language.py does not execute checkout node_modules/.bin/tsc', () => {
+test('#600: language.py does not execute checkout node_modules/.bin/tsc', { skip: process.platform === 'win32' }, () => {
   const src = readFileSync(new URL('../lib/studio/language.py', import.meta.url), 'utf8')
   assert.ok(!src.includes('node_modules'), 'language.py must not look up or execute binaries inside node_modules')
 
@@ -21,21 +21,22 @@ test('#600: language.py does not execute checkout node_modules/.bin/tsc', () => 
     chmodSync(fakeTsc, 0o755)
     writeFileSync(path.join(ws, 'index.ts'), 'export const x = 1\n')
 
-    const script = [
-      `import sys, os`,
-      `os.chdir(${JSON.stringify(ws)})`,
-      `sys.path.insert(0, ${JSON.stringify(path.resolve('lib/studio'))})`,
-      `import language`,
-      `try:`,
-      `  language.run_language({'path': 'index.ts', 'method': 'hover', 'line': 1, 'column': 1})`,
-      `except Exception:`,
-      `  pass`,
+    const script = ['core', 'history', 'language'].map(name =>
+      readFileSync(path.resolve('lib/studio', name + '.py'), 'utf8')).join('\n') + [
+      '',
+      "assert language_tool('tsc') is None",
+      'try:',
+      "    language({'path': 'index.ts', 'method': 'hover'})",
+      'except ValueError as error:',
+      "    assert str(error) == 'Language server unavailable outside the workspace', error",
+      'else:',
+      "    raise AssertionError('unexpected language server')",
     ].join('\n')
-    spawnSync('python3', ['-I', '-c', script], {
-      env: { PATH: '/usr/bin:/bin' },
-      encoding: 'utf8',
-      timeout: 5000,
+    const result = spawnSync('python3', ['-I', '-'], {
+      cwd: ws, input: script, env: { ...process.env, PATH: binDir + ':/usr/bin:/bin' },
+      encoding: 'utf8', timeout: 5000,
     })
+    assert.equal(result.status, 0, result.stderr || String(result.error))
     assert.equal(existsSync(marker), false, 'malicious checkout node_modules/.bin/tsc must never be executed')
   } finally {
     rmSync(ws, { recursive: true, force: true })

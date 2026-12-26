@@ -91,6 +91,8 @@ try {
     await page.locator('[data-conversation-content][data-conversation-session="' + sessionId + '"]').waitFor()
   }
   await selectSession('ide-primary')
+  // Let the native explorer finish its automatic first open before toggling layout.
+  await page.locator('[data-rw-tree-row]').filter({ hasText: 'notes.txt' }).first().waitFor()
   // First entry has no user-opened file: show the plugin guide rather than
   // the host's generic Start tab, even if native auto-open created an explorer.
   await page.locator('[data-rw-ide-toggle]').click()

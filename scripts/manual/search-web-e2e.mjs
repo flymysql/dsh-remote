@@ -76,6 +76,9 @@ try {
     if (!r.ok()) throw new Error((await r.text()).slice(0, 1000))
     return r.json()
   }
+  // This fixture opens the explorer from the tab menu. Automatic opening
+  // during hydration would dismiss the menu before its item can be clicked.
+  await post('/dsh-remote/explorer-auto-open', { enabled: false })
   const machine = await post('/dsh-remote/machines', { host: '127.0.0.1', port: server.port, username: 'root', password: 'test-only', backend: 'native', hostKeyMode: 'off', name: 'Search fixture' })
   const mirror = await post('/dsh-remote/mirror', { path: project, machineId: machine.machine.id })
   assert.equal(fs.existsSync(path.join(mirror.localMirror, targetRelative)), false)

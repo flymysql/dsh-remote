@@ -19,6 +19,7 @@ test('#631: TaskManager.dispose() cancels queued and running tasks without runni
   })
   while (!releaseFirst) await new Promise((r) => setImmediate(r))
   tm.dispose()
+  assert.throws(() => tm.start('sync', 'late', async () => {}), /disposed/)
   assert.equal(second.status, 'cancelled')
   assert.equal(first.cancelled, true)
   releaseFirst()

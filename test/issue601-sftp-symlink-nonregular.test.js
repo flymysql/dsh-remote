@@ -112,6 +112,14 @@ test('#601: /dsh-remote/download and fs op=download reject non-regular files wit
     const res2 = Object.assign(new EventEmitter(), { statusCode: 0, body: null, setHeader() {} })
     await fsRoute.handler({ method: 'POST', url: '/dsh-remote/fs' }, res2)
     assert.equal(res2.statusCode, 415)
+    // stat would resolve the link to a regular file. Both handlers must use lstat.
+    sftp.stat = async () => attrs({})
+    sftp.lstat = async () => attrs({ link: true })
+    res1.statusCode = res2.statusCode = 0
+    await dlRoute.handler({ method: 'GET', url: '/dsh-remote/download?path=/ws/link' }, res1)
+    await fsRoute.handler({ method: 'POST', url: '/dsh-remote/fs' }, res2)
+    assert.equal(res1.statusCode, 415)
+    assert.equal(res2.statusCode, 415)
     assert.equal(fastGetCalled, false)
   } finally {
     rmSync(localRoot, { recursive: true, force: true })

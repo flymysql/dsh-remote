@@ -231,3 +231,15 @@ test('RemoteProjectChooser: removes individual recent projects and hides/restore
   tree = await ui.settleComponent(chooser.type, chooserProps)
   assert.deepEqual(posts[2], { action: 'set-hidden', hidden: false, alias: 'bastion' })
 })
+
+test('two registries hiding different aliases preserve both edits', t => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'dsh-hidden-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'machines.json')
+  const first = openMachineRegistry(file), second = openMachineRegistry(file)
+  first.hiddenAliases.push('alpha')
+  second.hiddenAliases.push('beta')
+  first.save(first.list, null, false)
+  second.save(second.list, null, false)
+  assert.deepEqual(loadMachines(file).hiddenAliases, ['alpha', 'beta'])
+})
