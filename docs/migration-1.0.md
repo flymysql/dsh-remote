@@ -1,10 +1,22 @@
-# 1.0 工作区升级指南 / Upgrade guide
+# 工作区升级指南 / Upgrade guide
+
+## 2.2.0
+
+1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。请先保存编辑。若旧版无法联网更新，或 DSH 0.4.0-alpha.1 无法加载旧插件，请在原 profile 的「添加插件」中输入 `dsh-remote@2.2.0`。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。回退前请确认旧版兼容当前宿主，2.1.2 不支持 DSH 0.4.0-alpha.1。
+
+Upgrade directly from 1.x or any earlier 2.x release. Save edits first. If the updater cannot connect or DSH 0.4.0-alpha.1 skips the old plugin, install `dsh-remote@2.2.0` in the same profile, restart DSH and refresh the page. On Web, use the command below. Check host compatibility before rolling back. Version 2.1.2 cannot load on DSH 0.4.0-alpha.1.
+
+```sh
+dsh plugin --profile web add --save-exact dsh-remote@2.2.0
+```
+
+## 1.0
 
 1.0 继续使用现有 SSH 主机、镜像目录和工作区记录，不需要重新创建远程项目。发布状态和安装版本以 [npm](https://www.npmjs.com/package/dsh-remote) 与 [Releases](https://github.com/flymysql/dsh-remote/releases) 为准；候选版不覆盖 `latest`。
 
 ## 1.3.1 连接与更新修复
 
-旧版本无法连接 npm 时，请先通过插件管理器安装 `dsh-remote@1.3.1`，再重启 DSH Web 并刷新页面。代理与 GitHub 下载回退由新版本更新器提供，不能修复仍运行中的旧更新器。若同机终端 SSH 可用、插件 native 后端仍失败，在对应主机的高级配置中选择 `openssh`，使用与终端一致的 SSH 配置后测试保存。
+如需保留 1.x 且旧版本无法连接 npm，可通过插件管理器安装兼容宿主的 1.3.1 或更高的 1.x 版本，再重启 DSH Web 并刷新页面。代理与 GitHub 下载回退由新版本更新器提供，不能修复仍运行中的旧更新器。若同机终端 SSH 可用、插件 native 后端仍失败，在对应主机的高级配置中选择 `openssh`，使用与终端一致的 SSH 配置后测试保存。
 
 ## 升级前
 
