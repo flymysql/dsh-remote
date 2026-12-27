@@ -32,7 +32,7 @@ dsh-remote 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harnes
 dsh plugin --profile web add dsh-remote@2
 ```
 
-dsh-remote 从 2.0.1 起支持 **DSH 0.3.0-rc.4**。如果插件市场选中了旧版，请在「添加插件」中输入 `dsh-remote@2.1.2`。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
+**DSH 0.4.0-alpha.1** 请使用 **dsh-remote 2.2.0**。1.x 和此前的 2.x 均可直接升级。如果插件市场选中了旧版，请在「添加插件」中输入 `dsh-remote@2.2.0`。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
@@ -51,7 +51,7 @@ unidock ui --open
 ## 3 步开始
 
 1. **配置主机**：设置 → 远程工作区，编辑 SSH 配置或保存主机凭据；直接写在 `~/.ssh/config` 里的 Host 会出现在主机列表中，点该行的「…」菜单 →「编辑」即可保存成机器并填写登录密码（保存前后入口都是同一个「…」菜单）。打开设置页只读取本地配置，不会登录任何主机；需要检查某台主机时点击该行的「检测连接」（或在编辑表单中测试连接），每次点击只探测这一台。
-2. **创建工作区**：添加工作区 → 远程，选择主机与目录。每个工作区独立绑定主机，设置页不选目录或“当前远程机”。
+2. **创建工作区**：添加工作区 → 远程，选择主机，通过 SSH 选取或新建目录。可以单独移除最近项目记录，远端文件会保留。主机也可隐藏和恢复。每个工作区独立绑定主机，设置页不选目录或“当前远程机”。
 3. **开始开发**：打开工作区文件或切换 IDE 模式，文件打开即可编辑并显示语法高亮，在远端搜索、运行命令并与 Agent 协作。
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workspace-picker-browse.png" alt="选择远程目录：固定路径与确认栏，目录列表占据弹窗主要区域" width="720"/>
@@ -80,7 +80,7 @@ unidock ui --open
 
 每轮计时 500 批，每批由 Python 调用 C 函数 256 次。P99 是整批耗时，包含 Python 调用开销。资源页只在可见时通过 SSH 采样，本次主机未返回 NVIDIA GPU 指标。本例中的调用关系来自编辑片段，未经全仓静态分析。
 
-快照、持久任务和并行工作树见 [2.1 远程工作台](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md) 的「手动工具」。这些工具和实时资源采样需要远端 POSIX 环境和 Python 3.9+。
+快照、持久任务和并行工作树见 [2.2 远程工作台](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md) 的「手动工具」。这些工具和实时资源采样需要远端 POSIX 环境和 Python 3.9+。
 
 ## 本地工作区也能用
 
@@ -130,8 +130,8 @@ unidock ui --open
 
 ## 兼容与边界
 
-- 主要面向 **DSH Web 0.2.x**。**dsh-remote 2.1.2** 支持 DSH **0.3.0-rc.1** 至 **rc.5**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
-- 在精确的 **0.2.3-alpha.4**、**0.3.0-rc.1**、**0.3.0-rc.2**、**0.3.0-rc.3**、**0.3.0-rc.4** 和 **0.3.0-rc.5** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机；头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
+- 主要面向 **DSH Web 0.2.x**。**dsh-remote 2.2.0** 支持 DSH **0.3.0-rc.1** 至 **rc.5** 以及 **0.4.0-alpha.1**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
+- 在精确的 **0.2.3-alpha.4**、**0.3.0-rc.1**、**0.3.0-rc.2**、**0.3.0-rc.3**、**0.3.0-rc.4**、**0.3.0-rc.5** 和 **0.4.0-alpha.1** 上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机；头部显示当前后端并可切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
 - 文件栏直接访问远端；镜像按需同步。草稿在当前页面内存，崩溃或强制退出仍可能丢失。
 - 手动工具可按需调用远端已安装的语言服务器及 LLDB 或 GDB。插件不托管扩展。Agent 使用配置的 SSH 身份执行命令，请只配置可信主机。
 

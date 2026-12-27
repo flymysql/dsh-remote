@@ -32,7 +32,7 @@ In DSH, open **Plugins → Add plugin**, enter `dsh-remote@2` in **Package name 
 dsh plugin --profile web add dsh-remote@2
 ```
 
-Support for **DSH 0.3.0-rc.4** starts with dsh-remote 2.0.1. If Plugin Hub selects an older version, enter `dsh-remote@2.1.2` under **Add plugin**. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
+Use **dsh-remote 2.2.0** for **DSH 0.4.0-alpha.1**. You can upgrade directly from 1.x or earlier 2.x releases. If Plugin Hub selects an older version, enter `dsh-remote@2.2.0` under **Add plugin**. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
 
 After installation or an upgrade, restart DSH Web and refresh the page. Check automatic-update status under Settings → Remote workspaces → Preferences.
 
@@ -51,7 +51,7 @@ See [docs/unidock.md](https://github.com/flymysql/dsh-remote/blob/main/docs/unid
 ## Start in 3 steps
 
 1. **Configure a host**: open Settings → Remote workspaces to edit SSH configuration or save credentials. Hosts already in `~/.ssh/config` are listed there — open the row's `…` menu and choose **Edit** to save it as a machine and fill in its login password (the entry is the same `…` menu before and after saving). Opening settings only reads local configuration and never logs in to any host. To check a host, click **Test connection** on that row (or test from its edit form); each click probes only that host.
-2. **Create a workspace**: Add workspace → Remote, then choose a host and folder. Each workspace binds its own host; settings have no folder selection or global active host.
+2. **Create a workspace**: Add workspace → Remote, then choose a host and select or create a folder over SSH. You can remove a recent project without deleting its files, or hide and restore hosts in the picker. Each workspace binds its own host; settings have no folder selection or global active host.
 3. **Develop remotely**: open workspace files or enter IDE mode to edit with syntax highlighting, search, run commands and collaborate with the agent. Files open ready to edit.
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workspace-picker-browse.png" alt="Remote folder picker with fixed path and confirmation controls and a large directory list" width="720"/>
@@ -80,7 +80,7 @@ These screenshots follow a real DSH Web session. DSH connected to a temporary Li
 
 Each run timed 500 batches of 256 C function calls from Python. P99 measures a whole batch, including Python overhead. Host charts sample over SSH only while visible. This host returned no NVIDIA GPU metrics. The call graph here was inferred from the edit, without a full static analysis.
 
-[Remote workspace 2.1](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) covers snapshots, durable tasks and parallel worktrees under **Manual tools**. These tools and live resource charts require Python 3.9+ on a POSIX remote.
+[Remote workspace 2.2](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) covers snapshots, durable tasks and parallel worktrees under **Manual tools**. These tools and live resource charts require Python 3.9+ on a POSIX remote.
 
 ## Local workspaces too
 
@@ -130,8 +130,8 @@ Tool cards show applied changes, actual exit codes and build output, with compil
 
 ## Compatibility and limits
 
-- Primarily targets **DSH Web 0.2.x**. **dsh-remote 2.1.2** supports DSH **0.3.0-rc.1** through **rc.5**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
-- On **0.2.3-alpha.4**, **0.3.0-rc.1**, **0.3.0-rc.2**, **0.3.0-rc.3**, **0.3.0-rc.4** and **0.3.0-rc.5**, a workspace bound through a concrete SSH config alias can explicitly opt into official SSH Environment / exec-host. The header identifies the backend and offers an explicit switch back; dsh-remote remains the default and official sandbox failures never fall back to plugin SSH. See [coexistence requirements and limits](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#official-ssh-environment-coexistence).
+- Primarily targets **DSH Web 0.2.x**. **dsh-remote 2.2.0** supports DSH **0.3.0-rc.1** through **rc.5** and **0.4.0-alpha.1**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
+- On **0.2.3-alpha.4**, **0.3.0-rc.1**, **0.3.0-rc.2**, **0.3.0-rc.3**, **0.3.0-rc.4**, **0.3.0-rc.5** and **0.4.0-alpha.1**, a workspace bound through a concrete SSH config alias can explicitly opt into official SSH Environment / exec-host. The header identifies the backend and offers an explicit switch back; dsh-remote remains the default and official sandbox failures never fall back to plugin SSH. See [coexistence requirements and limits](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#official-ssh-environment-coexistence).
 - Files access the remote host directly; mirrors sync on demand. Drafts live in page memory and can be lost after a crash or forced exit.
 - Manual tools can invoke language servers and LLDB or GDB installed on the remote host. The plugin does not host extensions. Only connect to trusted hosts. The agent runs commands as your configured SSH user.
 

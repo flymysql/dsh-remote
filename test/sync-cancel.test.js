@@ -17,7 +17,8 @@ for (const tool of ['rw_sync', 'rw_push']) {
     seed(fs, Object.fromEntries(files.map((f) => ['/proj/' + f, 'remote'])))
     if (pulling) seed(fs, { '/proj/subdir/nested.txt': 'nested' })
     const base = makeSftp(fs)
-    const transfer = pulling ? 'readFile' : 'writeFile'
+    const statOp = pulling ? 'lstat' : 'stat'
+    const transfer = pulling ? 'readPartial' : 'writeFile'
     const preflightsStarted = Promise.withResolvers()
     const transferStarted = Promise.withResolvers()
     const finishPreflights = Promise.withResolvers()
@@ -26,14 +27,14 @@ for (const tool of ['rw_sync', 'rw_push']) {
     const afterCancel = []
     let cancelRequested = false
     const sftp = { ...base }
-    sftp.stat = async (p) => {
-      if (cancelRequested) afterCancel.push(['stat', p])
+    sftp[statOp] = async (p) => {
+      if (cancelRequested) afterCancel.push([statOp, p])
       else {
         statPaths.push(p)
         if (statPaths.length === 4) preflightsStarted.resolve()
         if (statPaths.length > 1) await finishPreflights.promise
       }
-      return base.stat(p)
+      return base[statOp](p)
     }
     sftp[transfer] = async (p, ...args) => {
       if (cancelRequested) afterCancel.push([transfer, p])

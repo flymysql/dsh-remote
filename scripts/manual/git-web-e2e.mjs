@@ -77,9 +77,13 @@ try {
   await post('/git-e2e/create-session', { mirror: mirror.localMirror })
   await page.evaluate(() => localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: 'remote-git-e2e' })))
   await page.reload(); await page.locator('p').filter({ hasText: '远程 Git 检查会话已就绪。' }).first().waitFor()
+  // Auto-open mounts the sidebar and can dismiss a menu opened during hydration.
+  // Wait for the initial tree before exercising the workspace-files menu entry.
+  const firstRow = page.locator('[data-rw-tree-row]').filter({ hasText: 'main.c' }).first()
+  await firstRow.waitFor()
   await page.getByRole('button', { name: '新标签页', exact: true }).last().click()
   await page.getByRole('button', { name: /^工作区文件/ }).first().click()
-  await page.locator('[data-rw-tree-row]').filter({ hasText: 'main.c' }).first().waitFor()
+  await firstRow.waitFor()
   await page.getByRole('button', { name: '远端 Git 改动', exact: true }).click()
   const pane = page.locator('[data-rw-git]')
   // #353's parent-lane commit graph decorates the commit with a branch badge

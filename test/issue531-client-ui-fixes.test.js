@@ -20,7 +20,7 @@ const clientSource = readFileSync(
 test('PromptDialog skips document keydown listener when Modal is present and guards IME composition', () => {
   const start = clientSource.indexOf('function PromptDialog(props)')
   assert.ok(start >= 0)
-  const block = clientSource.slice(start, start + 1800)
+  const block = clientSource.slice(start, start + 2200)
   assert.match(block, /if \(Modal\) return undefined/, 'must skip document listener when Modal handles keyboard events')
   assert.match(block, /if \(e\.defaultPrevented \|\| e\.isComposing\) return/, 'fallback key handler must guard isComposing and defaultPrevented')
   assert.match(block, /e\.stopPropagation\(\); submit\(\)/, 'Modal Enter capture must stop propagation')

@@ -13,20 +13,25 @@ function useTestKeychain(t, { locked = false } = {}) {
   const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')
   Object.defineProperty(process, 'platform', { value: 'darwin' })
   const values = new Map()
-  const helper = t.mock.method(childProcess, 'spawn', (bin, args) => {
+  const helper = t.mock.method(childProcess, 'spawn', (bin, args, options) => {
     assert.equal(bin, 'security')
     const child = Object.assign(new EventEmitter(), {
-      stdout: new PassThrough(), stderr: new PassThrough(), kill() {},
+      stdout: new PassThrough(), stderr: new PassThrough(),
+      stdin: options?.stdio?.[0] === 'pipe' ? new PassThrough() : null, kill() {},
     })
     queueMicrotask(() => {
-      const account = args[args.indexOf('-a') + 1]
       if (locked) return child.emit('close', 1)
-      if (args[0] === 'add-generic-password') {
-        values.set(account, Buffer.from(args.at(-1), 'hex').toString('utf8'))
+      if (args[0] === '-i') {
+        const parts = String(child.stdin?.read() || '').trim().split(/\s+/)
+        assert.equal(parts[0], 'add-generic-password')
+        const account = parts[parts.indexOf('-a') + 1]
+        values.set(account, Buffer.from(parts.at(-1), 'hex').toString('utf8'))
       } else if (args[0] === 'find-generic-password') {
+        const account = args[args.indexOf('-a') + 1]
         if (!values.has(account)) return child.emit('close', 1)
         child.stdout.write(values.get(account) + '\n')
       } else if (args[0] === 'delete-generic-password') {
+        const account = args[args.indexOf('-a') + 1]
         values.delete(account)
       } else assert.fail('Unexpected keychain operation')
       child.emit('close', 0)
