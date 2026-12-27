@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { fork } from 'node:child_process'
+import { fork, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import {
   accessSync, constants, lstatSync, mkdirSync, mkdtempSync, readdirSync,
@@ -9,6 +9,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { formatActivation, setup } from '../adapters/codex.js'
+import { startUiServer } from '../ui/server.js'
 import {
   callTool, disposeDispatcher, home, inspectBundleDirectory, packBundleDirectory, runBundle, safeCode,
   safeJson, saveBundleBinding, schemaFor, serve, version,
@@ -26,7 +27,8 @@ const help = [
   '       [--slot ID:PROVIDER:REF ...]      Use ssh-agent, keychain, env or local references only',
   '  run BUNDLE_DIR [--agent codex|claude|dsh] [--target REF] [--source PATH] [--container ID]',
   '      [--recipe ID] [--confirm-recipe] [--dry-run]   Recipes are plan-only by default',
-  '  setup codex|claude [--dry-run|--apply] Preview or add the local MCP server',
+  '  setup codex|claude|cursor|opencode|all [--dry-run|--apply]  Preview or add the local MCP server',
+  '  ui [--port PORT] [--open]              Launch the minimalist local live board (127.0.0.1)',
   '  mcp                                    Serve MCP over stdio',
   '',
   'Team commands (SESSION and TASK are the IDs returned by create and task)',
@@ -324,8 +326,37 @@ async function main() {
       const { positionals, values } = parse(args, { apply: flag, 'dry-run': flag }, 1)
       if (values.apply && values['dry-run']) fail()
       const result = setup(positionals[0], values.apply)
+      if (Array.isArray(result.results)) {
+        const lines = result.results.map(r => {
+          if (r.error) return '✗ ' + r.client + ': ' + r.error
+          const st = r.applied ? 'Updated' : r.changed ? 'Preview (use --apply)' : 'Already configured'
+          return '✓ ' + r.client + ' · ' + st + ' · ' + r.file
+        })
+        return output(result, lines.join('\n') + (result.preview ? '\n' + result.preview : ''))
+      }
       const label = result.applied ? 'Updated' : result.changed ? 'Preview (use --apply to write)' : 'Already configured'
       return output(result, label + ' ' + result.file + '\n' + result.preview)
+    }
+    case 'ui': {
+      const { values } = parse(args, { port: option, open: flag })
+      const requestedPort = values.port === undefined ? 0 : Number(values.port)
+      if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65535) fail()
+      const ui = await startUiServer({ unidockHome: home, port: requestedPort, version })
+      const shutdown = () => { void ui.close().then(() => process.exit(0)) }
+      process.once('SIGINT', shutdown)
+      process.once('SIGTERM', shutdown)
+      if (values.open) {
+        const opener = process.platform === 'darwin' ? ['open', [ui.url]]
+          : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', ui.url]]
+            : ['xdg-open', [ui.url]]
+        try {
+          const child = spawn(opener[0], opener[1], { detached: true, stdio: 'ignore', shell: false })
+          child.unref()
+        } catch {}
+      }
+      console.log(json ? safeJson({ url: ui.url, port: ui.port, unidockHome: home }) : 'Unidock Live Board: ' + ui.url + ' (Ctrl+C to stop)')
+      await new Promise(() => {})
+      return
     }
     case 'team': {
       if (args.includes('--help') || args.includes('-h')) return console.log(help)

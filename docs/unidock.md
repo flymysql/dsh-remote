@@ -17,9 +17,12 @@ unidock doctor
 # Generate a starter unidock.yaml in your project
 unidock init
 
-# Configure Codex or Claude Code MCP (preview first, apply explicitly)
-unidock setup codex --dry-run
-unidock setup codex --apply
+# Configure Codex, Claude Code, Cursor, OpenCode, or all detected hosts (preview first)
+unidock setup all --dry-run
+unidock setup all --apply
+
+# Open the zero-form minimalist live board in your browser (loopback 127.0.0.1)
+unidock ui --open
 ```
 
 ---
@@ -71,19 +74,25 @@ Multiple heterogeneous agents (**DSH**, **Codex**, **Claude Code**, **Cursor**, 
 - **Shared `@mention` message board & scoped handoffs**: all posts pass secret redline scanning; task handoffs carry explicit TTLs and scoped read/inspect capabilities.
 
 ```bash
-# Create a shared team session from CLI (or from DSH Studio -> Team tab)
+# Create a shared team session from CLI (or let the lead agent do it automatically)
 unidock team create --title "Implement payment cache" --workspace ws_1234567890abcdef12345678 --agent dsh-lead --host dsh --role coordinator
 
-# Another agent joins the exact same session
-unidock team join <col_id> --agent codex-backend --host codex --role backend --worktree main
+# Detect installed local agent CLIs (Codex, Claude Code, OpenCode, Gemini)
+unidock team drivers
 
-# Or connect Codex / Claude Code via stdio MCP (`unidock mcp`)
+# Automatically wake up and drive a sibling agent without switching windows
+unidock team dispatch <col_id> --host codex --agent codex-rev --role reviewer --task <task_id> --prompt "Review cache invalidation edge cases"
+
+# Monitor runs or launch the live minimalist browser board
+unidock team runs <col_id>
+unidock ui --open
 ```
 
 ### Exposed stdio MCP Tools (`unidock mcp`)
 
 - **Bundle & Handoffs**: `bundle_inspect`, `bundle_run_plan`, `handoff_list`, `task_status`, `task_log_tail`
-- **Multi-Agent Team Collaboration**: `team_list`, `team_status`, `team_create`, `team_join`, `team_task_create`, `team_task_claim`, `team_task_update`, `team_handoff`, `team_post`, `team_inbox`
+- **Multi-Agent Team & Auto-Dispatch**: `team_list`, `team_status`, `team_create`, `team_join`, `team_drivers`, `team_dispatch`, `team_dispatch_status`, `team_dispatch_cancel`, `team_task_create`, `team_task_claim`, `team_task_update`, `team_handoff`, `team_post`, `team_inbox`
+- **Proactive Lead-Agent Awareness**: On MCP `initialize` (and inside DSH's remote system prompt), Unidock automatically detects installed sibling CLIs and instructs the lead agent to briefly offer multi-agent collaboration once on complex multi-part tasks — zero manual setup or window-switching.
 
 > **Security boundary**: `unidock mcp` intentionally does **not** expose arbitrary remote shell execution. Task handoffs are time-limited, revocable, target-revision-pinned, and secret-redline-filtered.
 

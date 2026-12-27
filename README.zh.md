@@ -38,12 +38,12 @@ dsh-remote 从 2.0.1 起支持 **DSH 0.3.0-rc.4**。如果插件市场选中了�
 
 ### 使用 Codex、Claude Code、Cursor 或 OpenCode？（`unidock`）
 
-安装宿主中立的独立 CLI 与 stdio MCP Server（`unidock`，零 DSH 依赖），支持像 Docker 一样打包/校验/运行可移植 `.ubundle` Agent 环境，并让多个异构 Agent 共用同一团队 Session 分工协作：
+安装宿主中立的独立 CLI、stdio MCP Server 与极简本地实时看板（`unidock`，零 DSH 依赖），支持像 Docker 一样打包/校验/运行可移植 `.ubundle` Agent 环境，让主 Agent 主动探测并自动唤起其他 Agent 共用团队 Session 分工协作：
 
 ```bash
 npm install -g unidock
-unidock doctor
-unidock setup codex --dry-run
+unidock setup all --apply
+unidock ui --open
 ```
 
 详见 [Unidock 跨 Agent 与可移植环境文档](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md)。

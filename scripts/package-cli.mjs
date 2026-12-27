@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const cli = path.join(root, 'packages/cli')
-const files = ['package.json', 'bin/unidock.js', 'mcp-server/index.js', 'adapters/codex.js']
+const files = ['package.json', 'bin/unidock.js', 'mcp-server/index.js', 'adapters/codex.js', 'ui/server.js']
 const modules = [
   'core/identity', 'core/capabilities', 'core/workspace', 'core/secret-scan',
   'core/bundle', 'core/bundle-policy', 'core/bundle-manifest', 'core/task-ref',
