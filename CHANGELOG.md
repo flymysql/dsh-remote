@@ -2,7 +2,25 @@
 
 All notable changes to **dsh-remote**.
 
-## 未发布
+## 2.2.0 — 2026-12-27
+
+### 升级与兼容性（#512、#564）
+
+- 支持 DSH 0.4.0-alpha.1。若插件市场选中旧版，请在原 profile 添加 `dsh-remote@2.2.0`，安装后重启 DSH 并刷新页面。
+- 1.x 和此前的 2.x 可直接升级，无需先安装 2.1.2。原生 SSH 和 OpenSSH 的 SFTP 引擎都使用随插件源码分发的 ssh2 2.0.0。保留原有的 1.17.0 依赖包和版本校验，兼容只替换源码或严格检查依赖的旧更新器。
+- DSH 0.4.0-alpha.1 users can install `dsh-remote@2.2.0` in the same profile and restart DSH. All published 1.x and earlier 2.x versions can upgrade directly. Both SSH backends use the new ssh2 2.0.0 runtime for SFTP.
+
+### 远程工作区与命令执行
+
+- 选择工作区时可通过 SSH 新建目录并选中。按主机移除最近项目记录不会删除远端文件。可隐藏和恢复主机，也可用 `# dsh-remote: ignore` 排除 SSH 配置中的主机（#593）。
+- POSIX 上的 `rw_exec` 尝试继承交互式登录 shell 的 PATH，保留显式传入的 PATH，不导入别名和函数（#592）。命令执行出错时向调用方返回错误，并正确报告 PowerShell 命令失败。
+- 修复 OpenSSH 大文件传输卡住、转发背压、Web Attach 重连及资源释放问题。修复 Windows 盘符根目录、UNC 路径和 PowerShell 输入编码问题。
+
+### 会话隔离与文件保护
+
+- 只读模式禁止写入记忆库及通过对等同步修改数据。限制同步读取量，校验条目，原子写入本地记录。
+- 搜索前校验实际目录归属，同步和下载排除不安全的符号链接与特殊文件。保护镜像同步状态文件，避免工作区切换后沿用旧连接和目录。
+- macOS 钥匙串通过标准输入接收密码。收紧 Windows 代理命令和远端 shell 参数校验，避免只读检查执行项目自带的编译器。
 
 ### 机器配置与后端选择（#572）
 
