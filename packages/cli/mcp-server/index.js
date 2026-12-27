@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -6,13 +7,34 @@ import { pathToFileURL } from 'node:url'
 export const { name, version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
 const engine = new URL(existsSync(new URL('../engine/', import.meta.url)) ? '../engine/' : '../../../lib/engine/', import.meta.url)
 const { createCollabStore } = await import(new URL('collab/session.js', engine))
+const { AGENT_DRIVERS, createCollabDispatcher } = await import(new URL('collab/dispatch.js', engine))
 const { createTaskHandoffStore, defaultUnidockHome } = await import(new URL('core/task-ref.js', engine))
 const { scanSecretsRedacted } = await import(new URL('core/secret-scan.js', engine))
 export const { packBundleDirectory, inspectBundleDirectory } = await import(new URL('core/bundle-manifest.js', engine))
 export const { saveBundleBinding } = await import(new URL('core/bundle-bindings.js', engine))
 export const { runBundle } = await import(new URL('core/bundle-runner.js', engine))
 export const home = defaultUnidockHome()
-const team = createCollabStore({ rootDir: path.join(home, 'sessions') })
+const rootDir = path.join(home, 'sessions')
+const team = createCollabStore({ rootDir })
+const dispatcher = createCollabDispatcher({
+  collabStore: team, rootDir, unidockHome: home,
+  spawnImpl(binary, args, options) {
+    const child = spawn(binary, args, options)
+    // Another CLI can cancel by PID. Mark the owning dispatcher before its close
+    // handler overwrites the persisted cancellation with a failed exit.
+    child.once('close', (_, signal) => {
+      if (child.killed || !child.pid) return
+      const { UNIDOCK_COLLAB_SESSION: sessionId, UNIDOCK_DISPATCH_RUN: runId } = options.env
+      try {
+        if (signal === 'SIGTERM' || dispatcher.getRun(sessionId, runId).status === 'cancelled') {
+          dispatcher.cancel(sessionId, runId)
+        }
+      } catch { /* Let the engine finalize even if the run record was removed. */ }
+    })
+    return child
+  },
+})
+export const disposeDispatcher = dispatcher.dispose
 const grants = createTaskHandoffStore()
 
 // Use the same closed schemas for discovery, MCP calls and CLI team commands.
@@ -20,15 +42,18 @@ const object = (properties, required = []) => ({ type: 'object', properties, req
 const string = (maxLength, pattern) => ({ type: 'string', minLength: 1, maxLength, pattern })
 const choices = (...values) => ({ type: 'string', enum: values })
 const integer = (minimum, maximum) => ({ type: 'integer', minimum, maximum })
+const boolean = { type: 'boolean' }
 const list = (items, maxItems) => ({ type: 'array', items, maxItems })
 const workspaceId = string(256)
 const sessionId = string(20, '^col_[0-9a-f]{16}$')
+const runId = string(20, '^run_[0-9a-f]{16}$')
 const taskId = string(13, '^task_[0-9a-f]{8}$')
 const agentId = string(64, '^[a-zA-Z0-9][a-zA-Z0-9._:-]*$')
 const role = string(32, '^[a-z][a-z0-9_-]*$')
 const worktree = string(128)
 const capabilities = list(string(64, '^[a-z][a-z0-9._-]*$'), 32)
-const member = { agentId, host: choices('dsh', 'codex', 'claude', 'cursor', 'opencode', 'custom'), role, worktree, capabilities }
+const driverHosts = Object.keys(AGENT_DRIVERS)
+const member = { agentId, host: choices('dsh', ...driverHosts, 'cursor', 'custom'), role, worktree, capabilities }
 const title = string(200)
 const paths = list(string(512), 128)
 const artifacts = list(string(512), 16)
@@ -57,6 +82,9 @@ function validate(schema, value, checkSecrets) {
       break
     case 'integer':
       if (!Number.isSafeInteger(value) || value < schema.minimum || value > schema.maximum) invalid()
+      break
+    case 'boolean':
+      if (typeof value !== 'boolean') invalid()
       break
     case 'string':
       if (typeof value !== 'string' || !value.trim() || value.includes('\0') || value.length > schema.maxLength
@@ -158,6 +186,22 @@ sessionTool('team_post', 'Post to specific members using to, or broadcast by omi
     taskId, text: string(8192), artifacts }, ['fromAgentId', 'text'], team.postMessage)
 sessionTool('team_inbox', 'Read new messages and pending unexpired handoffs for a member.',
   { agentId, sinceSeq: integer(0, Number.MAX_SAFE_INTEGER) }, ['agentId'], team.getInbox)
+tool('team_drivers', 'List supported local agent CLIs, their availability and detected binaries.',
+  object({}), () => ({ drivers: dispatcher.listDrivers() }), { readOnlyHint: true })
+tool('team_dispatch', 'Launch a local agent in a shared session. Defaults to the current directory, auto-join and a 300s timeout. Set background to return the run ID immediately.',
+  object({
+    sessionId, host: choices(...driverHosts), agentId, role, worktree, taskId, prompt: string(8192),
+    cwd: string(4096), model: string(256), timeoutSec: integer(5, 900), background: boolean, autoJoin: boolean,
+  }, ['sessionId', 'host']), args => dispatcher.dispatch({ ...args, cwd: args.cwd ?? process.cwd() }))
+sessionTool('team_dispatch_status', 'List dispatched runs or read one run with its secret-filtered log tail.',
+  { runId }, [], (sessionId, { runId }) => {
+    if (!runId) return { runs: dispatcher.listRuns(sessionId) }
+    const run = dispatcher.getRun(sessionId, runId)
+    if (scanSecretsRedacted(run.logTail).length) run.logTail = '[log tail withheld by secret redline]'
+    return { run }
+  })
+sessionTool('team_dispatch_cancel', 'Cancel a running worker in a shared session.',
+  { runId }, ['runId'], (sessionId, { runId }) => dispatcher.cancel(sessionId, runId))
 
 export function schemaFor(name) {
   return tools.get(name)?.definition.inputSchema
@@ -177,7 +221,7 @@ export function safeJson(value, indent) {
 
 // Never forward exception messages, YAML excerpts, paths or credential samples.
 export function safeCode(error) {
-  return /^(?:BUNDLE_|HANDOFF_|COLLAB_|CONFIG_|ERR_PARSE_ARGS_|E)[A-Z_]+$/.test(error?.code)
+  return /^(?:BUNDLE_|HANDOFF_|COLLAB_|DISPATCH_|CONFIG_|ERR_PARSE_ARGS_|E)[A-Z_]+$/.test(error?.code)
     || ['CLAIM_CONFLICT', 'INVALID_ARGUMENTS', 'UNKNOWN_TOOL'].includes(error?.code)
     ? error.code : 'OPERATION_FAILED'
 }
@@ -186,7 +230,7 @@ function rpcError(id, code, message) {
   return { jsonrpc: '2.0', id, error: { code, message } }
 }
 
-function dispatch(request) {
+async function dispatch(request) {
   if (!request || request.jsonrpc !== '2.0' || typeof request.method !== 'string'
     || (Object.hasOwn(request, 'id') && request.id !== null && !['string', 'number'].includes(typeof request.id))) {
     return rpcError(null, -32600, 'Invalid Request')
@@ -208,7 +252,7 @@ function dispatch(request) {
     case 'tools/call': {
       if (!tools.has(params.name)) return rpcError(id, -32602, 'Unknown tool')
       try {
-        const value = callTool(params.name, params.arguments === undefined ? {} : params.arguments)
+        const value = await callTool(params.name, params.arguments === undefined ? {} : params.arguments)
         const text = safeJson(value)
         return success({ content: [{ type: 'text', text }], structuredContent: JSON.parse(text) })
       } catch (err) {
@@ -220,9 +264,25 @@ function dispatch(request) {
   }
 }
 
+export async function serve(input = process.stdin, output = process.stdout) {
+  const stop = () => {
+    dispatcher.dispose()
+    input.push(null)
+  }
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  try {
+    await serveRequests(input, output)
+  } finally {
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
+    dispatcher.dispose()
+  }
+}
+
 // Frame by bytes so a split UTF-8 character cannot desynchronize subsequent requests.
 const maxBody = 1024 * 1024
-export async function serve(input = process.stdin, output = process.stdout) {
+async function serveRequests(input, output) {
   let buffer = Buffer.alloc(0)
   let length = null
   for await (const chunk of input) {
@@ -261,7 +321,7 @@ export async function serve(input = process.stdin, output = process.stdout) {
         body = line
       }
       let reply
-      try { reply = dispatch(JSON.parse(body.toString())) }
+      try { reply = await dispatch(JSON.parse(body.toString())) }
       catch { reply = rpcError(null, -32700, 'Parse error') }
       if (!reply) continue
       const json = JSON.stringify(reply)

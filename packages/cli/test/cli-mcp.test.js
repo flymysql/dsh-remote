@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { createTaskHandoffStore } from '../../../lib/engine/core/task-ref.js'
 
@@ -38,12 +39,13 @@ async function connect(t, { cwd, env }, script = cli) {
   const exited = once(child, 'exit')
   let errors = ''
   child.stderr.setEncoding('utf8').on('data', s => { errors += s })
-  t.after(async () => {
-    child.stdin.end()
+  async function close() {
+    if (!child.stdin.writableEnded) child.stdin.end()
     const [code] = await exited
     assert.equal(code, 0, errors)
     assert.equal(errors, '')
-  })
+  }
+  t.after(close)
   const chunks = child.stdout[Symbol.asyncIterator]()
   let buffer = Buffer.alloc(0)
   let id = 0
@@ -97,7 +99,7 @@ async function connect(t, { cwd, env }, script = cli) {
     else assert.deepEqual(data, structuredContent)
     return data
   }
-  return { call, request }
+  return { call, request, close }
 }
 
 test('A: init, zero-write preview, verified bundle, redlines and exit codes', { timeout: 20000 }, async t => {
@@ -215,7 +217,7 @@ test('B: scoped snapshots are rechecked on each request, including revocation an
   assert.deepEqual(names.sort(), [
     'bundle_inspect', 'bundle_run_plan', 'handoff_list', 'task_status', 'task_log_tail', 'team_list', 'team_status',
     'team_create', 'team_join', 'team_task_create', 'team_task_claim', 'team_task_update',
-    'team_handoff', 'team_post', 'team_inbox',
+    'team_handoff', 'team_post', 'team_inbox', 'team_drivers', 'team_dispatch', 'team_dispatch_status', 'team_dispatch_cancel',
   ].sort())
   assert.equal((await request('tools/call', { name: 'shell' })).error.code, -32602)
   assert.equal((await request('run')).error.code, -32601)
@@ -304,6 +306,106 @@ test('CLI team commands share the underlying MCP store', t => {
   assert.equal(team('inbox', sessionId, '--agent', 'lead').activeHandoffs[0].taskId, taskId)
 })
 
+test('MCP and CLI dispatch local workers, share runs and redact secrets', {
+  timeout: 20000, skip: process.platform === 'win32' && 'Executable Node stub requires a POSIX shebang',
+}, async t => {
+  const ctx = sandbox(t)
+  const binary = path.join(ctx.cwd, 'codex-stub.cjs')
+  ctx.env.UNIDOCK_AGENT_CODEX_BIN = binary
+  writeFileSync(binary, `#!/usr/bin/env node
+const fs = require('node:fs')
+const args = process.argv.slice(2)
+const prompt = args.at(-1)
+if (args[0] !== 'exec' || !prompt.includes(process.env.UNIDOCK_COLLAB_SESSION)) process.exit(1)
+if (prompt.includes('emit fixture')) {
+  console.log('${secret}')
+} else {
+  console.log(prompt)
+  const model = args.includes('--model') ? args[args.indexOf('--model') + 1] : 'default'
+  fs.writeFileSync(args[args.indexOf('-o') + 1], process.env.UNIDOCK_AGENT_ID + ' ' + model)
+}
+if (prompt.includes('wait for release')) {
+  const release = 'release-' + process.env.UNIDOCK_DISPATCH_RUN
+  const timer = setInterval(() => { if (fs.existsSync(release)) clearInterval(timer) }, 25)
+}
+`, { mode: 0o755 })
+  const { call, close } = await connect(t, ctx)
+  const team = (...args) => ctx.json('team', ...args)
+  const { drivers } = await call('team_drivers')
+  assert.deepEqual(drivers.map(d => d.host).sort(), ['claude', 'codex', 'gemini', 'opencode'])
+  const codex = drivers.find(d => d.host === 'codex')
+  assert.ok(codex.available && codex.source === 'env')
+  assert.equal(codex.binary, binary)
+  assert.deepEqual(team('drivers').drivers, drivers)
+
+  const { sessionId } = await call('team_create', { title: 'Dispatch', workspaceId: 'demo', creator: { agentId: 'lead' } })
+  const { taskId } = await call('team_task_create', { sessionId, actorId: 'lead', title: 'Review changes' })
+  const args = { sessionId, host: 'codex', timeoutSec: 8 }
+  const status = async runId => (await call('team_dispatch_status', { sessionId, runId })).run
+  async function finished(runId) {
+    const deadline = Date.now() + 5000
+    let run = await status(runId)
+    while (run.status === 'running' && Date.now() < deadline) {
+      await delay(25)
+      run = await status(runId)
+    }
+    return run
+  }
+  await call('team_dispatch', { ...args, prompt: secret }, 'COLLAB_SECRET_REJECTED')
+  await call('team_dispatch', { ...args, background: 'false' }, 'INVALID_ARGUMENTS')
+  await call('team_dispatch', { ...args, cwd: path.join(ctx.cwd, 'missing') }, 'DISPATCH_INVALID_CWD')
+  const rejected = ctx.run(['team', 'dispatch', sessionId, '--host', 'codex', '--bg', '--prompt', secret, '--json'], 2)
+  assert.equal(JSON.parse(rejected).code, 'COLLAB_SECRET_REJECTED')
+  assert.deepEqual((await call('team_dispatch_status', { sessionId })).runs, [])
+  const sync = await call('team_dispatch', { ...args, prompt: 'emit fixture', worktree: 'side' }, null, true)
+  assert.equal(sync.background, false)
+  assert.equal(sync.run.status, 'completed')
+  assert.equal(sync.run.cwd, realpathSync(ctx.cwd))
+  assert.equal(sync.session.members.find(m => m.agentId === sync.run.agentId).worktree, 'side')
+  assert.match(sync.run.summary, /redacted/i)
+  assert.match((await status(sync.run.runId)).logTail, /redacted|withheld/i)
+  assert.match(sync.session.messages.at(-1).text, /redacted/i)
+
+  const bg = await call('team_dispatch', { ...args, agentId: 'guest', autoJoin: false, background: true, prompt: 'wait for release' })
+  assert.equal(bg.background, true)
+  const { runId } = bg.run
+  assert.equal((await status(runId)).status, 'running')
+  assert.ok(!(await call('team_status', { sessionId })).members.some(m => m.agentId === 'guest'))
+  assert.equal((await call('team_dispatch_cancel', { sessionId, runId })).cancelled, true)
+  assert.equal((await finished(runId)).status, 'cancelled')
+
+  const workDir = path.join(ctx.cwd, 'review worktree')
+  mkdirSync(workDir)
+  const cliRun = team('dispatch', sessionId, '--host', 'codex', '--agent', 'review', '--role', 'reviewer',
+    '--task', taskId, '--prompt', 'check scope', '--cwd', workDir, '--model', 'test-model', '--timeout', '8').run
+  assert.equal(cliRun.cwd, workDir)
+  assert.equal(cliRun.summary, 'review test-model')
+  assert.equal(cliRun.role, 'reviewer')
+  const { run: detail } = team('runs', sessionId, '--run', cliRun.runId)
+  assert.ok(detail.logTail.includes(taskId) && detail.logTail.includes('check scope'))
+  assert.deepEqual(detail, await status(cliRun.runId))
+
+  const dispatchHeld = () => team('dispatch', sessionId, '--host', 'codex', '--bg', '--prompt', 'wait for release', '--timeout', '8')
+  const held = dispatchHeld().run
+  assert.equal(team('cancel', sessionId, held.runId).cancelled, true)
+  assert.equal((await finished(held.runId)).status, 'cancelled')
+
+  // The CLI must return before the worker finishes and still persist its final result.
+  const detached = dispatchHeld()
+  assert.equal(detached.background, true)
+  assert.equal((await status(detached.run.runId)).status, 'running')
+  writeFileSync(path.join(ctx.cwd, 'release-' + detached.run.runId), '')
+  assert.equal((await finished(detached.run.runId)).status, 'completed')
+  assert.equal((await status(held.runId)).status, 'cancelled')
+  const listing = await call('team_dispatch_status', { sessionId })
+  assert.equal(listing.runs.length, 5)
+  assert.deepEqual(team('runs', sessionId), listing)
+
+  const pending = await call('team_dispatch', { ...args, background: true, prompt: 'wait for release' })
+  await close()
+  assert.equal(team('runs', sessionId, '--run', pending.run.runId).run.status, 'cancelled')
+})
+
 test('setup previews are read-only and apply preserves other MCP servers', t => {
   const { cwd, env, run } = sandbox(t)
   const codex = path.join(env.CODEX_HOME, 'config.toml')
@@ -355,4 +457,5 @@ test('D: offline tarball and standalone CLI without a repository or DSH', { time
   assert.match(ctx.run(['doctor'], 0, standalone), /Team sessions: 0/)
   const { call } = await connect(t, ctx, standalone)
   assert.deepEqual(await call('team_list'), { sessions: [] })
+  assert.ok((await call('team_drivers')).drivers.some(driver => driver.host === 'codex'))
 })

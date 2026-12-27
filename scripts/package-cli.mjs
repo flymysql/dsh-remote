@@ -19,7 +19,7 @@ const modules = [
   'core/bundle', 'core/bundle-policy', 'core/bundle-manifest', 'core/task-ref',
   'core/bundle-bindings', 'core/bundle-runner',
   'runtime/host', 'runtime/docker', 'execution/log-buffer', 'execution/services',
-  'collab/session',
+  'collab/session', 'collab/dispatch',
 ].map(name => 'engine/' + name + '.js')
 
 function assemble(out) {

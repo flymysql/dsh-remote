@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { fork } from 'node:child_process'
+import { once } from 'node:events'
 import {
   accessSync, constants, lstatSync, mkdirSync, mkdtempSync, readdirSync,
   renameSync, rmSync, statSync, writeFileSync,
@@ -8,8 +10,8 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { formatActivation, setup } from '../adapters/codex.js'
 import {
-  callTool, home, inspectBundleDirectory, packBundleDirectory, runBundle, safeCode, safeJson, saveBundleBinding,
-  schemaFor, serve, version,
+  callTool, disposeDispatcher, home, inspectBundleDirectory, packBundleDirectory, runBundle, safeCode,
+  safeJson, saveBundleBinding, schemaFor, serve, version,
 } from '../mcp-server/index.js'
 
 const help = [
@@ -32,6 +34,12 @@ const help = [
   '  team join SESSION --agent ID [--host HOST --role ROLE --worktree NAME]',
   '  team list [--workspace ID]',
   '  team status SESSION',
+  '  team drivers                           Detect local agent CLIs',
+  '  team dispatch SESSION --host codex|claude|opencode|gemini [--agent ID] [--role ROLE]',
+  '       [--task TASK] [--prompt TEXT] [--cwd DIR] [--model MODEL] [--timeout SEC] [--bg]',
+  '       Defaults to the current directory and 300 seconds (5–900). --bg returns a run ID immediately.',
+  '  team runs SESSION [--run RUN]          List runs or show one run with its log tail',
+  '  team cancel SESSION RUN                Stop a dispatched worker',
   '  team task SESSION --agent ID --title TEXT [--paths a,b --depends-on TASK,...]',
   '  team claim SESSION TASK --agent ID [--paths a,b --worktree NAME]',
   '  team update SESSION TASK --agent ID --status STATE [--note TEXT --artifacts a,b]',
@@ -166,9 +174,34 @@ function formatRun(report) {
   ].join('\n')
 }
 
+function dispatchWorker(input) {
+  process.once('SIGINT', disposeDispatcher)
+  process.once('SIGTERM', disposeDispatcher)
+  process.once('exit', disposeDispatcher)
+  return callTool('team_dispatch', input)
+}
+
+// Keep the dispatcher's pipes, timeout and final record writer alive after --bg returns.
+function dispatchInBackground(input) {
+  return new Promise((resolve, reject) => {
+    const worker = fork(process.argv[1], ['--dispatch-worker'], { detached: true, stdio: 'ignore', execArgv: [] })
+    worker.once('error', reject)
+    worker.once('exit', () => reject(new Error('Dispatch worker exited before startup')))
+    worker.once('message', ({ result, code }) => {
+      worker.unref()
+      if (code) reject(Object.assign(new Error(code), { code }))
+      else resolve(result)
+    })
+    worker.send(input)
+  })
+}
+
 function teamCommand([action, ...args]) {
-  const tool = ['task', 'claim', 'update'].includes(action)
-    ? 'team_task_' + (action === 'task' ? 'create' : action) : 'team_' + action
+  const actions = {
+    task: 'task_create', claim: 'task_claim', update: 'task_update',
+    runs: 'dispatch_status', cancel: 'dispatch_cancel',
+  }
+  const tool = 'team_' + (actions[action] || action)
   const schema = schemaFor(tool)
   if (!schema) fail()
   const fields = { ...schema.properties, ...schema.properties.creator?.properties }
@@ -181,12 +214,13 @@ function teamCommand([action, ...args]) {
   }
   const aliases = {
     workspace: 'workspaceId', session: 'sessionId', task: 'taskId',
+    run: 'runId', bg: 'background', timeout: 'timeoutSec',
     agent: fields.actorId ? 'actorId' : 'agentId', from: 'fromAgentId', to: 'toAgentId',
     paths: fields.targetPaths ? 'targetPaths' : 'claimedPaths',
   }
   for (const [alias, key] of Object.entries(aliases)) if (Object.hasOwn(fields, key)) keys.set(alias, key)
-  for (const key of keys.keys()) options[key] = option
-  const ids = ['sessionId', 'taskId'].filter(key => schema.required.includes(key))
+  for (const [arg, key] of keys) options[arg] = fields[key].type === 'boolean' ? flag : option
+  const ids = ['sessionId', 'taskId', 'runId'].filter(key => schema.required.includes(key))
   const { values, positionals } = parse(args, options, 0, ids.length)
   const input = {}
   for (const [arg, value] of Object.entries(values)) {
@@ -212,6 +246,7 @@ function teamCommand([action, ...args]) {
       delete input[key]
     }
   }
+  if (tool === 'team_dispatch') return input.background ? dispatchInBackground(input) : dispatchWorker(input)
   return callTool(tool, input)
 }
 
@@ -292,7 +327,25 @@ async function main() {
       const label = result.applied ? 'Updated' : result.changed ? 'Preview (use --apply to write)' : 'Already configured'
       return output(result, label + ' ' + result.file + '\n' + result.preview)
     }
-    case 'team': return output(teamCommand(args))
+    case 'team': {
+      if (args.includes('--help') || args.includes('-h')) return console.log(help)
+      const result = await teamCommand(args)
+      if (result.background === false && result.run.status !== 'completed') process.exitCode = 1
+      return output(result)
+    }
+    case '--dispatch-worker': {
+      if (!process.send) fail()
+      const [input] = await once(process, 'message')
+      try {
+        const result = await dispatchWorker(input)
+        process.send({ result })
+      } catch (err) {
+        process.send({ code: safeCode(err) })
+      } finally {
+        process.disconnect()
+      }
+      return
+    }
     case 'mcp':
       if (args.length) fail()
       return serve()
@@ -308,7 +361,7 @@ try {
     BUNDLE_SENSITIVE_CONTENT: 3, BUNDLE_INTEGRITY_FAILED: 4,
     BUNDLE_VERSION_UNSUPPORTED: 5, BUNDLE_ASSET_MISMATCH: command === 'inspect' ? 4 : 6,
   }
-  const exit = exits[code] ?? (/^(BUNDLE_|ERR_PARSE_ARGS_|INVALID_|COLLAB_|CONFIG_|CLAIM_)/.test(code) ? 2 : 6)
+  const exit = exits[code] ?? (/^(BUNDLE_|ERR_PARSE_ARGS_|INVALID_|COLLAB_|DISPATCH_|CONFIG_|CLAIM_)/.test(code) ? 2 : 6)
   const hints = {
     BUNDLE_BINDING_INVALID: 'Check the target and slot provider references. Never supply credential values.',
     BUNDLE_SLOT_MISSING: 'Recipe disabled. Bind the missing slot with unidock bind.',
@@ -319,6 +372,9 @@ try {
     CLAIM_CONFLICT: 'Check team status for the owner or use a separate worktree.',
     COLLAB_DEPENDENCY_PENDING: 'Complete the upstream tasks before claiming this task.',
     COLLAB_SECRET_REJECTED: 'Remove credential-like material before sharing.',
+    DISPATCH_DRIVER_UNAVAILABLE: 'Check installed agents with unidock team drivers.',
+    DISPATCH_INVALID_CWD: 'Choose an existing working directory with --cwd.',
+    DISPATCH_NOT_FOUND: 'Check the session and run IDs with unidock team runs.',
   }
   const message = hints[code] ?? {
     2: 'Check the input schema or command arguments (--help).',
