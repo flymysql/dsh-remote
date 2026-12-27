@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import {
+  chmodSync, copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync,
+  readdirSync, readFileSync, rmSync,
+} from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const cli = path.join(root, 'packages/cli')
+const files = ['package.json', 'bin/unidock.js', 'mcp-server/index.js', 'adapters/codex.js']
+const modules = [
+  'core/identity', 'core/capabilities', 'core/workspace', 'core/secret-scan',
+  'core/bundle', 'core/bundle-policy', 'core/bundle-manifest', 'core/task-ref',
+  'runtime/host', 'runtime/docker', 'execution/log-buffer', 'execution/services',
+  'collab/session',
+].map(name => 'engine/' + name + '.js')
+
+function assemble(out) {
+  mkdirSync(out, { recursive: true })
+  if (!lstatSync(out).isDirectory() || readdirSync(out).length) throw new Error('--out must be a new or empty directory')
+  for (const file of [...files, ...modules]) {
+    const target = path.join(out, file)
+    mkdirSync(path.dirname(target), { recursive: true })
+    copyFileSync(path.join(modules.includes(file) ? path.join(root, 'lib') : cli, file), target)
+  }
+  chmodSync(path.join(out, 'bin/unidock.js'), 0o755)
+  copyFileSync(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'))
+  // Bundle the installed JS-only dependency. No registry, install hooks or root peers.
+  const yaml = path.dirname(createRequire(import.meta.url).resolve('yaml/package.json'))
+  const dest = path.join(out, 'node_modules/yaml')
+  mkdirSync(dest, { recursive: true })
+  for (const file of ['package.json', 'LICENSE', 'bin.mjs', 'dist', 'browser', 'util.js']) {
+    cpSync(path.join(yaml, file), path.join(dest, file), { recursive: true })
+  }
+}
+
+function verify(out) {
+  const sandbox = mkdtempSync(path.join(tmpdir(), 'unidock-verify-'))
+  try {
+    const env = { ...process.env, HOME: sandbox, USERPROFILE: sandbox, UNIDOCK_HOME: path.join(sandbox, '.unidock') }
+    delete env.NODE_PATH
+    delete env.NODE_OPTIONS
+    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    const archive = execFileSync(npm, ['pack', '--offline', '--ignore-scripts', '--silent'], {
+      cwd: out, env, encoding: 'utf8', shell: process.platform === 'win32',
+    }).trim()
+    assert.match(archive, /^unidock-[0-9]+\.[0-9]+\.[0-9]+\.tgz$/)
+    const contents = execFileSync('tar', ['-tzf', archive], { cwd: out, encoding: 'utf8' }).trim().split(/\r?\n/)
+    const expected = new Set([...files, ...modules, 'LICENSE'].map(file => 'package/' + file))
+    for (const file of contents) {
+      if (!expected.delete(file)) assert.ok(file.startsWith('package/node_modules/yaml/') && !file.split('/').includes('..'), file)
+    }
+    assert.deepEqual([...expected], [])
+    execFileSync('tar', ['-xzf', archive, '-C', sandbox], { cwd: out })
+    const pkg = path.join(sandbox, 'package')
+    const manifest = JSON.parse(readFileSync(path.join(pkg, 'package.json')))
+    assert.equal(manifest.name, 'unidock')
+    assert.deepEqual(manifest.dependencies, { yaml: '^2.9.1' })
+    assert.equal(manifest.peerDependencies, undefined)
+    const run = (...args) => execFileSync(process.execPath, [path.join(pkg, 'bin/unidock.js'), ...args],
+      { cwd: sandbox, env, encoding: 'utf8' }).trim()
+    assert.equal(run('--version'), manifest.version)
+    assert.equal(JSON.parse(run('doctor', '--json')).activeGrants, 0)
+    run('init')
+    const packed = JSON.parse(run('pack', '--json'))
+    assert.equal(JSON.parse(run('inspect', packed.outDir, '--json')).bundleDigest, packed.bundleDigest)
+    return path.join(out, archive)
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true })
+  }
+}
+
+const { values } = parseArgs({ options: { out: { type: 'string' }, verify: { type: 'boolean' } } })
+const outDir = values.out ? path.resolve(values.out) : mkdtempSync(path.join(tmpdir(), 'unidock-package-'))
+assemble(outDir)
+const tarball = values.verify ? verify(outDir) : undefined
+console.log(JSON.stringify({ outDir, verified: Boolean(values.verify), tarball }))

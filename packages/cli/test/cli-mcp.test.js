@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createTaskHandoffStore } from '../../../lib/engine/core/task-ref.js'
+
+const cli = fileURLToPath(new URL('../bin/unidock.js', import.meta.url))
+const packager = fileURLToPath(new URL('../../../scripts/package-cli.mjs', import.meta.url))
+const secret = 'ghp_' + 'abcdef1234567890'.repeat(2)
+
+function sandbox(t) {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'unidock-e2e-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const home = path.join(cwd, '.unidock')
+  const env = { ...process.env, HOME: cwd, USERPROFILE: cwd, CODEX_HOME: path.join(cwd, '.codex'), UNIDOCK_HOME: home }
+  delete env.NODE_PATH
+  delete env.NODE_OPTIONS
+  function run(args, expected = 0, script = cli) {
+    const { status, stdout, stderr, error } = spawnSync(process.execPath, [script, ...args],
+      { cwd, env, encoding: 'utf8', timeout: 15000 })
+    assert.ifError(error)
+    assert.equal(status, expected, args[0] + ' exited unexpectedly: ' + stderr)
+    assert.ok(!(stdout + stderr).includes(secret.slice(0, 10)), 'credential fragment in CLI output')
+    return expected ? stderr : stdout.trim()
+  }
+  return { cwd, env, home, run, json: (...args) => JSON.parse(run([...args, '--json'])) }
+}
+
+// Send successive requests over the same real process, including split and mixed frames.
+async function connect(t, { cwd, env }, script = cli) {
+  const child = spawn(process.execPath, [script, 'mcp'], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] })
+  const exited = once(child, 'exit')
+  let errors = ''
+  child.stderr.setEncoding('utf8').on('data', s => { errors += s })
+  t.after(async () => {
+    child.stdin.end()
+    const [code] = await exited
+    assert.equal(code, 0, errors)
+    assert.equal(errors, '')
+  })
+  const chunks = child.stdout[Symbol.asyncIterator]()
+  let buffer = Buffer.alloc(0)
+  let id = 0
+  async function more() {
+    const { done, value } = await chunks.next()
+    assert.ok(!done, 'Unexpected MCP EOF ' + errors)
+    buffer = Buffer.concat([buffer, value])
+  }
+  async function request(method, params = {}, framed = false) {
+    const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }))
+    let reply
+    if (framed) {
+      child.stdin.write('Content-Len')
+      child.stdin.write('gth: ' + body.length + '\r\nContent-Type: application/json\r\n\r\n')
+      const split = Math.max(1, body.findIndex(n => n > 127) + 1)
+      child.stdin.write(body.subarray(0, split))
+      child.stdin.write(body.subarray(split))
+      while (!buffer.includes('\r\n\r\n')) await more()
+      const end = buffer.indexOf('\r\n\r\n')
+      const header = buffer.toString('ascii', 0, end)
+      assert.match(header, /^Content-Length: \d+$/i)
+      const size = Number(header.split(':')[1])
+      buffer = buffer.subarray(end + 4)
+      while (buffer.length < size) await more()
+      reply = buffer.subarray(0, size)
+      buffer = buffer.subarray(size)
+    } else {
+      child.stdin.write(Buffer.concat([body, Buffer.from('\n')]))
+      while (!buffer.includes(10)) await more()
+      reply = buffer.subarray(0, buffer.indexOf(10))
+      buffer = buffer.subarray(reply.length + 1)
+    }
+    assert.ok(!reply.includes(secret.slice(0, 10)), 'credential fragment in MCP response')
+    const message = JSON.parse(reply)
+    assert.equal(message.jsonrpc, '2.0')
+    assert.equal(message.id, id)
+    return message
+  }
+  const init = await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: '测试', version: '1' } }, true)
+  assert.equal(init.result.protocolVersion, '2025-06-18')
+  assert.equal(init.result.serverInfo.name, 'unidock')
+  child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+  assert.deepEqual((await request('ping')).result, {})
+  async function call(name, args = {}, error, framed = false) {
+    const response = await request('tools/call', { name, arguments: args }, framed)
+    assert.equal(response.error, undefined)
+    const { content, isError, structuredContent } = response.result
+    assert.equal(Boolean(isError), Boolean(error), name + ' ' + content[0].text)
+    const data = JSON.parse(content[0].text)
+    if (error) assert.equal(data.code, error)
+    else assert.deepEqual(data, structuredContent)
+    return data
+  }
+  return { call, request }
+}
+
+test('A: init, zero-write preview, verified bundle, redlines and exit codes', { timeout: 20000 }, async t => {
+  const ctx = sandbox(t)
+  const { run, json, cwd } = ctx
+  const file = path.join(cwd, 'unidock.yaml')
+  const bundleDir = path.join(cwd, '.ubundle')
+  run(['pack'], 6)
+  run(['init'])
+  const original = readFileSync(file, 'utf8')
+  writeFileSync(file, 'keep')
+  run(['init'], 6)
+  assert.equal(readFileSync(file, 'utf8'), 'keep')
+  run(['init', '--force'])
+  assert.equal(readFileSync(file, 'utf8'), original)
+  writeFileSync(file, original + 'assets:\n  instructions: [project]\nslots:\n  - { id: owner, kind: identity, consumer: runtime, required: true }\n')
+  const instructions = path.join(cwd, 'AGENTS.md')
+  writeFileSync(instructions, 'Build and test.')
+  const preview = json('pack', '--dry-run')
+  assert.equal(preview.dryRun, true)
+  assert.deepEqual(readdirSync(cwd).sort(), ['AGENTS.md', 'unidock.yaml'])
+  const packed = json('pack', '--dir', cwd, '--out', bundleDir)
+  assert.equal(packed.bundleDigest, preview.bundleDigest)
+  assert.match(packed.bundleDigest, /^sha256:[0-9a-f]{64}$/)
+  const info = json('inspect', bundleDir)
+  assert.equal(info.verified, true)
+  assert.equal(info.bundleDigest, packed.bundleDigest)
+  assert.equal(info.compatibility.dsh.instructions, 'NATIVE')
+  assert.equal(info.compatibility.codex.instructions, 'ADAPTED')
+  assert.equal(info.slots[0].id, 'owner')
+  assert.match(run(['inspect', bundleDir]), /DSH[\s\S]*Codex[\s\S]*Claude/)
+  const { call } = await connect(t, ctx)
+  assert.deepEqual(await call('bundle_inspect', { bundleDir }), info)
+  run(['pack', '--out', cwd], 6)
+  assert.ok(existsSync(instructions))
+  writeFileSync(instructions, 'token=' + secret)
+  run(['pack', '--dry-run', '--json'], 3)
+  run(['pack', '--out', 'rejected.ubundle'], 3)
+  assert.ok(!existsSync(path.join(cwd, 'rejected.ubundle')))
+  writeFileSync(path.join(bundleDir, 'unidock.yaml'), 'tampered')
+  run(['inspect', bundleDir, '--json'], 4)
+  await call('bundle_inspect', { bundleDir }, 'BUNDLE_INTEGRITY_FAILED')
+  writeFileSync(file, original.replace('unidock/v1', 'unidock/v2'))
+  run(['pack', '--dry-run'], 5)
+  writeFileSync(file, original + 'unknown: [' + secret)
+  run(['pack', '--dry-run'], 2)
+  run(['pack', '--bad-option'], 2)
+})
+
+test('B: scoped snapshots are rechecked on each request, including revocation and expiry', { timeout: 15000 }, async t => {
+  const ctx = sandbox(t)
+  const grantsDir = path.join(ctx.home, 'grants')
+  const grants = createTaskHandoffStore({ grantsDir })
+  const details = { workspaceId: 'ws_demo', taskId: 'build', status: 'running', targetRevision: 'rev1', logTail: 'compiling…' }
+  const grant = grants.issue(details)
+  const args = { grantId: grant.grantId }
+  const { call, request } = await connect(t, ctx)
+  const names = (await request('tools/list')).result.tools.map(tool => tool.name)
+  assert.deepEqual(names.sort(), [
+    'bundle_inspect', 'handoff_list', 'task_status', 'task_log_tail', 'team_list', 'team_status',
+    'team_create', 'team_join', 'team_task_create', 'team_task_claim', 'team_task_update',
+    'team_handoff', 'team_post', 'team_inbox',
+  ].sort())
+  assert.equal((await request('tools/call', { name: 'shell' })).error.code, -32602)
+  assert.equal((await request('run')).error.code, -32601)
+  await call('task_status', { grantId: '../bad' }, 'INVALID_ARGUMENTS')
+  await call('task_status', { ...args, now: 0 }, 'INVALID_ARGUMENTS')
+  await call('task_status', { grantId: 'grant_0000000000000000' }, 'HANDOFF_NOT_FOUND')
+  await call('task_status', { ...args, expectedTargetRevision: 'rev2' }, 'HANDOFF_TARGET_CHANGED')
+  assert.equal((await call('handoff_list')).grants[0].grantId, grant.grantId)
+  const snapshot = await call('task_status', args)
+  assert.equal(snapshot.status, 'running')
+  assert.equal(snapshot.stale, false)
+  assert.equal(typeof snapshot.staleSeconds, 'number')
+  assert.ok(!('logTail' in snapshot))
+  assert.equal((await call('task_log_tail', args)).logTail, details.logTail)
+  const file = path.join(grantsDir, grant.grantId + '.json')
+  writeFileSync(file, JSON.stringify({ ...grant, updatedAt: Date.now() - 65000, logTail: secret }))
+  assert.equal((await call('task_status', args)).stale, true)
+  assert.match((await call('task_log_tail', args)).logTail, /withheld/)
+  grants.refresh(grant.grantId, { status: 'done', logTail: 'ok', exitCode: 0 })
+  assert.equal((await call('task_status', args)).exitCode, 0)
+  grants.revoke(grant.grantId)
+  for (const name of ['task_log_tail', 'task_status']) await call(name, args, 'HANDOFF_REVOKED')
+  const expired = grants.issue(details)
+  writeFileSync(path.join(grantsDir, expired.grantId + '.json'), JSON.stringify({ ...expired, expiresAt: Date.now() - 1 }))
+  for (const name of ['task_log_tail', 'task_status']) await call(name, { grantId: expired.grantId }, 'HANDOFF_EXPIRED')
+  assert.deepEqual((await call('handoff_list')).grants, [])
+  const limited = grants.issue({ ...details, capabilities: ['task.inspect'] })
+  await call('task_log_tail', { grantId: limited.grantId }, 'HANDOFF_FORBIDDEN')
+  const logsOnly = grants.issue({ ...details, capabilities: ['task.log.read'] })
+  await call('task_status', { grantId: logsOnly.grantId }, 'HANDOFF_FORBIDDEN')
+  const listing = (await call('handoff_list')).grants.find(g => g.grantId === logsOnly.grantId)
+  assert.deepEqual(listing, { grantId: logsOnly.grantId, expiresAt: logsOnly.expiresAt })
+  assert.equal(ctx.json('doctor').activeGrants, 2)
+})
+
+test('C: three agents share a board across processes, enforce dependencies and hand off review', { timeout: 20000 }, async t => {
+  const ctx = sandbox(t)
+  const [{ call: lead }, { call: worker }, { call: reviewer }] = await Promise.all([connect(t, ctx), connect(t, ctx), connect(t, ctx)])
+  const actorId = 'dsh-lead'
+  const agentId = 'codex-worker'
+  const reviewId = 'claude-reviewer'
+  const { sessionId } = await lead('team_create', {
+    title: '并行开发', workspaceId: 'ws_demo', creator: { agentId: actorId, role: 'coordinator', host: 'dsh' },
+  }, null, true)
+  assert.match(sessionId, /^col_[0-9a-f]{16}$/)
+  await Promise.all([
+    worker('team_join', { sessionId, agentId, host: 'codex', worktree: 'main' }),
+    reviewer('team_join', { sessionId, agentId: reviewId, host: 'claude', role: 'reviewer', worktree: 'main' }),
+  ])
+  assert.equal((await lead('team_list')).sessions[0].members, 3)
+  const task = props => lead('team_task_create', { sessionId, actorId, ...props })
+  const { taskId } = await task({ title: 'Build', targetPaths: ['src/*'] })
+  const conflicting = await task({ title: 'Edit', targetPaths: ['src/index.js'] })
+  const dependent = await task({ title: 'Integrate', dependsOn: [taskId] })
+  const downstream = { sessionId, agentId: actorId, taskId: dependent.taskId }
+  await lead('team_task_claim', downstream, 'COLLAB_DEPENDENCY_PENDING')
+  await worker('team_task_claim', { sessionId, taskId, agentId })
+  await reviewer('team_task_claim', { sessionId, taskId: conflicting.taskId, agentId: reviewId }, 'CLAIM_CONFLICT')
+  await worker('team_task_update', { sessionId, taskId, agentId, status: 'in_progress' })
+  await worker('team_post', { sessionId, fromAgentId: agentId, text: secret }, 'COLLAB_SECRET_REJECTED')
+  const post = await worker('team_post', { sessionId, fromAgentId: agentId, to: [reviewId], text: '@claude-reviewer 请审查' }, null, true)
+  const handoff = await worker('team_handoff', { sessionId, taskId, fromAgentId: agentId, toAgentId: reviewId, summary: 'Tests passed', ttlMinutes: 5 })
+  assert.equal(handoff.expiresAt - handoff.createdAt, 300000)
+  const inbox = await reviewer('team_inbox', { sessionId, agentId: reviewId, sinceSeq: post.seq })
+  assert.deepEqual(inbox.activeHandoffs, [handoff])
+  assert.deepEqual(inbox.messages.map(m => m.kind), ['handoff'])
+  assert.equal((await lead('team_inbox', { sessionId, agentId: actorId })).activeHandoffs.length, 0)
+  await reviewer('team_task_update', { sessionId, agentId: reviewId, taskId, status: 'done', note: 'Approved' })
+  assert.equal((await lead('team_task_claim', downstream)).owner, actorId)
+  const state = await lead('team_status', { sessionId })
+  assert.deepEqual(ctx.json('team', 'status', sessionId), state)
+  assert.equal(ctx.json('doctor').teamSessions, 1)
+})
+
+test('CLI team commands share the underlying MCP store', t => {
+  const { json } = sandbox(t)
+  const team = (...args) => json('team', ...args)
+  const { sessionId } = team('create', '--workspace', 'demo', '--title', 'Test', '--agent', 'lead')
+  team('join', sessionId, '--agent', 'dev', '--host', 'codex')
+  assert.equal(team('list').sessions[0].members, 2)
+  const { taskId } = team('task', sessionId, '--agent', 'lead', '--title', 'Tests', '--paths', 'a,b')
+  assert.deepEqual(team('claim', sessionId, taskId, '--agent', 'dev').claimedPaths, ['a', 'b'])
+  team('update', sessionId, taskId, '--agent', 'dev', '--status', 'in_progress')
+  team('post', sessionId, '--from', 'dev', '--to', 'lead', '--text', 'ready')
+  team('handoff', sessionId, taskId, '--from', 'dev', '--to', 'lead', '--summary', 'review', '--ttl-minutes', '3')
+  assert.equal(team('inbox', sessionId, '--agent', 'lead').activeHandoffs[0].taskId, taskId)
+})
+
+test('setup previews are read-only and apply preserves other MCP servers', t => {
+  const { cwd, env, run } = sandbox(t)
+  const codex = path.join(env.CODEX_HOME, 'config.toml')
+  const claude = path.join(cwd, '.mcp.json')
+  run(['setup', 'codex'])
+  run(['setup', 'claude', '--dry-run'])
+  assert.ok(!existsSync(codex) && !existsSync(claude))
+  mkdirSync(env.CODEX_HOME)
+  const original = '[mcp_servers.other]\ncommand = "other"\n'
+  writeFileSync(codex, original)
+  const config = { other: true, mcpServers: { existing: { command: 'keep' } } }
+  const oldConfig = JSON.stringify(config, null, 4)
+  writeFileSync(claude, oldConfig)
+  for (const client of ['codex', 'claude']) {
+    run(['setup', client, '--apply'])
+    assert.match(run(['setup', client, '--apply']), /Already configured/)
+  }
+  assert.ok(readFileSync(codex, 'utf8').startsWith(original))
+  assert.match(readFileSync(codex, 'utf8'), /\[mcp_servers\.unidock\]/)
+  config.mcpServers.unidock = { command: 'unidock', args: ['mcp'] }
+  assert.deepEqual(JSON.parse(readFileSync(claude)), config)
+  assert.ok(readFileSync(claude, 'utf8').endsWith(oldConfig.slice(oldConfig.indexOf('"existing"'))))
+  for (const [client, file, custom] of [
+    ['codex', codex, '[mcp_servers.unidock]\ncommand="custom"'],
+    ['claude', claude, '{"mcpServers":{"unidock":{"command":"custom"}}}'],
+    ['claude', claude, '{"mcpServers":{}, "mcpServers":{}}'],
+  ]) {
+    writeFileSync(file, custom)
+    run(['setup', client, '--apply'], 2)
+    assert.equal(readFileSync(file, 'utf8'), custom)
+  }
+})
+
+test('D: offline tarball and standalone CLI without a repository or DSH', { timeout: 30000 }, async t => {
+  const ctx = sandbox(t)
+  const out = path.join(ctx.cwd, 'standalone')
+  const built = JSON.parse(ctx.run(['--out', out, '--verify'], 0, packager))
+  assert.ok(built.verified && existsSync(built.tarball))
+  const pkg = JSON.parse(readFileSync(path.join(out, 'package.json')))
+  assert.deepEqual(pkg.dependencies, { yaml: '^2.9.1' })
+  assert.doesNotMatch(JSON.stringify(pkg), /@deepseek-ai|dsh-remote|peerDependencies/)
+  assert.deepEqual(readdirSync(path.join(out, 'node_modules')), ['yaml'])
+  const standalone = path.join(out, pkg.bin.unidock)
+  assert.equal(ctx.run(['--version'], 0, standalone), '0.1.0')
+  assert.match(ctx.run(['doctor'], 0, standalone), /Team sessions: 0/)
+  const { call } = await connect(t, ctx, standalone)
+  assert.deepEqual(await call('team_list'), { sessions: [] })
+})

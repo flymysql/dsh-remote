@@ -1,0 +1,12 @@
+{
+  "name": "unidock",
+  "version": "0.1.0",
+  "description": "Portable AgentBundles and shared team sessions for local coding agents",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "unidock": "./bin/unidock.js" },
+  "engines": { "node": ">=22" },
+  "files": ["bin", "mcp-server", "adapters", "engine"],
+  "dependencies": { "yaml": "^2.9.1" },
+  "bundleDependencies": ["yaml"]
+}
