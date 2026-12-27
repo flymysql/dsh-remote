@@ -13,6 +13,10 @@ def dispatch(req):
         return worktree(req)
     if op in ("containers", "jobs", "launch", "cancel", "log", "forget"):
         return jobs(req)
+    if op in ("runtimeInspect", "dockerInspect"):
+        return runtime_action(req)
+    if op in ("services", "ports", "serviceStart", "serviceStop", "serviceRestart"):
+        return services_action(req)
     if op == "language":
         return language(req)
     if op == "debug":
@@ -36,7 +40,7 @@ def dispatch(req):
 
 
 try:
-    STATE = state_for(REQUEST["scope"]) if REQUEST["op"] not in ("resources", "watch", "language", "debug", "containers") else None
+    STATE = state_for(REQUEST["scope"]) if REQUEST["op"] not in ("resources", "watch", "language", "debug", "containers", "runtimeInspect", "dockerInspect", "ports") else None
     result = dispatch(REQUEST)
     print(json.dumps(dict(ok=True, **result)))
 except Exception as error:
