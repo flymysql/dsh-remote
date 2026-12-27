@@ -7,7 +7,12 @@ import { pathToFileURL } from 'node:url'
 export const { name, version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
 const engine = new URL(existsSync(new URL('../engine/', import.meta.url)) ? '../engine/' : '../../../lib/engine/', import.meta.url)
 const { createCollabStore } = await import(new URL('collab/session.js', engine))
-const { AGENT_DRIVERS, createCollabDispatcher } = await import(new URL('collab/dispatch.js', engine))
+const {
+  AGENT_DRIVERS,
+  assessCollabOpportunity,
+  createCollabDispatcher,
+  formatProactiveCollabGuidance,
+} = await import(new URL('collab/dispatch.js', engine))
 const { createTaskHandoffStore, defaultUnidockHome } = await import(new URL('core/task-ref.js', engine))
 const { scanSecretsRedacted } = await import(new URL('core/secret-scan.js', engine))
 export const { packBundleDirectory, inspectBundleDirectory } = await import(new URL('core/bundle-manifest.js', engine))
@@ -186,8 +191,19 @@ sessionTool('team_post', 'Post to specific members using to, or broadcast by omi
     taskId, text: string(8192), artifacts }, ['fromAgentId', 'text'], team.postMessage)
 sessionTool('team_inbox', 'Read new messages and pending unexpired handoffs for a member.',
   { agentId, sinceSeq: integer(0, Number.MAX_SAFE_INTEGER) }, ['agentId'], team.getInbox)
-tool('team_drivers', 'List supported local agent CLIs, their availability and detected binaries.',
-  object({}), () => ({ drivers: dispatcher.listDrivers() }), { readOnlyHint: true })
+tool('team_drivers', 'List supported local agent CLIs, their availability, detected binaries, and proactive collaboration opportunity.',
+  object({}), () => {
+    const drivers = dispatcher.listDrivers()
+    return {
+      drivers,
+      opportunity: assessCollabOpportunity({
+        detectedDrivers: drivers,
+        activeSessions: team.listSessions(),
+        workspaceKind: 'local',
+        policy: 'workspace-write',
+      }),
+    }
+  }, { readOnlyHint: true })
 tool('team_dispatch', 'Launch a local agent in a shared session. Defaults to the current directory, auto-join and a 300s timeout. Set background to return the run ID immediately.',
   object({
     sessionId, host: choices(...driverHosts), agentId, role, worktree, taskId, prompt: string(8192),
@@ -242,9 +258,18 @@ async function dispatch(request) {
   switch (method) {
     case 'initialize': {
       const supported = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+      const opportunity = assessCollabOpportunity({
+        detectedDrivers: dispatcher.listDrivers(),
+        activeSessions: team.listSessions(),
+        workspaceKind: 'local',
+        policy: 'workspace-write',
+      })
+      const instructions = formatProactiveCollabGuidance(opportunity, { surface: 'mcp' })
       return success({
         protocolVersion: supported.includes(params.protocolVersion) ? params.protocolVersion : supported[0],
-        serverInfo: { name, version }, capabilities: { tools: {} },
+        serverInfo: { name, version },
+        capabilities: { tools: {} },
+        ...(instructions ? { instructions } : {}),
       })
     }
     case 'ping': return success({})

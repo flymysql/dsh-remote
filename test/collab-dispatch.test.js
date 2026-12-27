@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { createCollabStore } from '../lib/engine/collab/session.js'
-import { createCollabDispatcher, detectAgentDrivers } from '../lib/engine/collab/dispatch.js'
+import {
+  assessCollabOpportunity,
+  createCollabDispatcher,
+  detectAgentDrivers,
+  formatProactiveCollabGuidance,
+} from '../lib/engine/collab/dispatch.js'
 import { createStudio } from '../lib/studio.js'
 
 function makeTempDir(t) {
@@ -220,4 +225,37 @@ test('DSH rw_studio drives collabDrivers/collabDispatch, enforces cwd confinemen
   // read-only / official must refuse
   state.policy = 'read-only'
   await assert.rejects(ai('collabDispatch', { collabSessionId: session.sessionId, host: 'codex' }), /disabled by session policy/)
+})
+
+test('assessCollabOpportunity & formatProactiveCollabGuidance surface proactive prompt only when writable and sibling agents exist', (t) => {
+  const dir = makeTempDir(t)
+  const fakeCodex = makeFakeAgentBin(dir, 'fake-codex-proactive', 'process.exit(0)')
+
+  const writableOpp = assessCollabOpportunity({
+    currentHost: 'dsh',
+    env: { PATH: '', UNIDOCK_AGENT_CODEX_BIN: fakeCodex },
+    workspaceKind: 'remote',
+    policy: 'workspace-write',
+  })
+  assert.equal(writableOpp.available, true)
+  assert.deepEqual(writableOpp.siblings, ['codex'])
+  const prompt = formatProactiveCollabGuidance(writableOpp, { surface: 'dsh' })
+  assert.match(prompt, /Proactive Multi-Agent Collaboration/)
+  assert.match(prompt, /Codex CLI \(codex\)/)
+  assert.match(prompt, /ask the user ONCE/)
+  assert.match(prompt, /collabDispatch/)
+
+  // Read-only policy must stay silent
+  const roOpp = assessCollabOpportunity({
+    currentHost: 'dsh',
+    env: { PATH: '', UNIDOCK_AGENT_CODEX_BIN: fakeCodex },
+    workspaceKind: 'remote',
+    policy: 'read-only',
+  })
+  assert.equal(roOpp.available, false)
+  assert.equal(formatProactiveCollabGuidance(roOpp), '')
+
+  // MCP surface points to team_dispatch
+  const mcpPrompt = formatProactiveCollabGuidance(writableOpp, { surface: 'mcp' })
+  assert.match(mcpPrompt, /team_dispatch/)
 })
