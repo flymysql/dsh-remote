@@ -4,11 +4,11 @@ import { auditPackagePaths, verifyReleasePackage } from '../scripts/verify-relea
 
 const files = ['package/package.json', 'package/cordis.patch.yml', 'package/lib/boot.js', 'package/lib/client.js', 'package/lib/index.js', 'package/lib/main.js', 'package/lib/sync-status.js', 'package/lib/auto-update.js', 'package/lib/file-changes.js', 'package/lib/remote-write.js', 'package/lib/workspace-search.js', 'package/lib/remote-git.js',
     'package/lib/studio.js', 'package/lib/studio-worker.js', 'package/lib/studio-flows.js',
-    'package/lib/engine/core/identity.js', 'package/lib/engine/core/capabilities.js', 'package/lib/engine/core/workspace.js', 'package/lib/engine/core/secret-scan.js', 'package/lib/engine/core/bundle.js', 'package/lib/engine/core/bundle-policy.js', 'package/lib/engine/core/bundle-manifest.js', 'package/lib/engine/core/task-ref.js',
+    'package/lib/engine/core/identity.js', 'package/lib/engine/core/capabilities.js', 'package/lib/engine/core/workspace.js', 'package/lib/engine/core/secret-scan.js', 'package/lib/engine/core/bundle.js', 'package/lib/engine/core/bundle-policy.js', 'package/lib/engine/core/bundle-manifest.js', 'package/lib/engine/core/bundle-bindings.js', 'package/lib/engine/core/bundle-runner.js', 'package/lib/engine/core/task-ref.js',
     'package/lib/engine/runtime/host.js', 'package/lib/engine/runtime/docker.js',
     'package/lib/engine/execution/log-buffer.js', 'package/lib/engine/execution/services.js',
     'package/lib/engine/collab/session.js',
-    'package/lib/adapters/dsh/binding.js', 'package/lib/adapters/dsh/handoff.js',
+    'package/lib/adapters/dsh/binding.js', 'package/lib/adapters/dsh/handoff.js', 'package/lib/adapters/dsh/bundle-export.js',
     ...['core','repository','history','runtime','jobs','services','language','resources','monitor','dispatch'].map(part => 'package/lib/studio/' + part + '.py'),
     'package/lib/vendor/jsdiff/patch/create.js', 'package/lib/vendor/jsdiff/diff/base.js', 'package/lib/vendor/jsdiff/diff/line.js', 'package/lib/vendor/jsdiff/util/params.js', 'package/lib/vendor/jsdiff/LICENSE', 'package/lib/vendor/jsdiff/SOURCE.md']
 test('release package requires the new runtime files and rejects compiled platform-specific native binaries', () => {

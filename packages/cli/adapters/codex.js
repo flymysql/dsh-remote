@@ -7,6 +7,20 @@ import { parseDocument } from 'yaml'
 const server = { command: 'unidock', args: ['mcp'] }
 const toml = '[mcp_servers.unidock]\ncommand = "unidock"\nargs = ["mcp"]\n'
 
+// Show the isolated context explicitly. Setup files and project instructions
+// are never changed by activation.
+export function formatActivation({ agent, instanceDir, review, dryRun }) {
+  const client = { codex: 'Codex', claude: 'Claude', dsh: 'DSH' }[agent]
+  const levels = review.compatibility[agent]
+  const assets = Object.entries(review.assets)
+    .filter(([, ids]) => ids.length)
+    .map(([bucket, ids]) => ids.length + ' ' + bucket + ' (' + levels[bucket] + ')')
+  return [
+    [client, ...assets].join(' · '),
+    instanceDir ? '✓ Instance: ' + instanceDir : dryRun ? 'Dry run · no instance created' : '⚠ Activation blocked',
+  ].join('\n')
+}
+
 function conflict() {
   throw Object.assign(new Error('Check the existing MCP configuration.'), { code: 'CONFIG_CONFLICT' })
 }

@@ -6,9 +6,10 @@ import {
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { setup } from '../adapters/codex.js'
+import { formatActivation, setup } from '../adapters/codex.js'
 import {
-  callTool, home, inspectBundleDirectory, packBundleDirectory, safeCode, safeJson, schemaFor, serve, version,
+  callTool, home, inspectBundleDirectory, packBundleDirectory, runBundle, safeCode, safeJson, saveBundleBinding,
+  schemaFor, serve, version,
 } from '../mcp-server/index.js'
 
 const help = [
@@ -19,6 +20,10 @@ const help = [
   '  doctor                                 Check Node, SSH config, home, grants and teams',
   '  pack [--dir DIR] [--out DIR] [--dry-run]   Default output: DIR/.ubundle',
   '  inspect BUNDLE_DIR                     Verify and show agent compatibility',
+  '  bind NAME --transport local|ssh --target REF --source PATH [--container ID]',
+  '       [--slot ID:PROVIDER:REF ...]      Use ssh-agent, keychain, env or local references only',
+  '  run BUNDLE_DIR [--agent codex|claude|dsh] [--target REF] [--source PATH] [--container ID]',
+  '      [--recipe ID] [--confirm-recipe] [--dry-run]   Recipes are plan-only by default',
   '  setup codex|claude [--dry-run|--apply] Preview or add the local MCP server',
   '  mcp                                    Serve MCP over stdio',
   '',
@@ -129,6 +134,38 @@ function formatInspection(info) {
   ].join('\n')
 }
 
+function bind(name, { transport, target, source, container, slot = [] }) {
+  if (!transport || !target || !source) fail()
+  const slots = Object.create(null)
+  for (const item of slot) {
+    const match = /^([^:]+):([^:]+):(.+)$/.exec(item)
+    if (!match || Object.hasOwn(slots, match[1])) fail()
+    slots[match[1]] = { provider: match[2], ref: match[3] }
+  }
+  saveBundleBinding(name, { target: { transport, machineRef: target, sourceRoot: source, container }, slots })
+  return { bundleName: name, bound: true, slots: Object.keys(slots) }
+}
+
+function formatRun(report) {
+  const { review, workspace, preflight, slots, disabledRecipes, recipe } = report
+  return [
+    review.metadata.name + '@' + review.metadata.version + '  ' + report.status.replaceAll('_', ' '),
+    '✓ Bundle integrity verified ' + review.bundleDigest,
+    'Target: ' + workspace.source.kind + ' ' + workspace.source.machineRef + ' · ' + workspace.source.root,
+    ...(preflight.status === 'compatible' ? ['✓ Runtime compatible'] : []),
+    ...preflight.missing.map(item => '⚠ Missing ' + item.field + ' (' + item.required + ')'),
+    ...preflight.incompatible.map(item => '⚠ Incompatible ' + item.field + ' (need ' + item.required + ', found ' + item.actual + ')'),
+    ...slots.map(slot => (slot.bound ? '✓ Bound ' : '⚠ Missing ') + slot.id + ' (' + slot.consumer + ')'),
+    ...disabledRecipes.map(id => '⚠ Disabled recipe: ' + id),
+    formatActivation(report),
+    ...(recipe ? [
+      'Recipe ' + recipe.id + ' · cwd ' + recipe.cwd + ' · argv ' + safeJson(recipe.argv),
+      recipe.confirmed ? recipe.status + ' (exit ' + (recipe.exitCode ?? 'unavailable') + ', expected ' + recipe.expectExit + ')'
+        : 'Plan only · no code executed',
+    ] : []),
+  ].join('\n')
+}
+
 function teamCommand([action, ...args]) {
   const tool = ['task', 'claim', 'update'].includes(action)
     ? 'team_task_' + (action === 'task' ? 'create' : action) : 'team_' + action
@@ -226,6 +263,28 @@ async function main() {
       const info = inspectBundleDirectory(positionals[0])
       return output(info, formatInspection(info))
     }
+    case 'bind': {
+      const { positionals, values } = parse(args, {
+        transport: option, target: option, source: option, container: option, slot: { ...option, multiple: true },
+      }, 1)
+      const result = bind(positionals[0], values)
+      return output(result, 'Bound ' + result.bundleName + ' (' + result.slots.length + ' slot references)')
+    }
+    case 'run': {
+      const { positionals, values } = parse(args, {
+        agent: option, target: option, source: option, container: option, recipe: option,
+        'confirm-recipe': flag, 'dry-run': flag,
+      }, 1)
+      if (values['confirm-recipe'] && !values.recipe) fail()
+      const report = runBundle({
+        bundleDir: positionals[0], agent: values.agent, target: values.target, sourceRoot: values.source,
+        container: values.container, recipeId: values.recipe, confirmRecipe: values['confirm-recipe'], dryRun: values['dry-run'],
+      })
+      if (report.recipe?.verified === false || (values['confirm-recipe'] && !report.dryRun && !report.recipe.confirmed)) {
+        process.exitCode = 1
+      }
+      return output(report, formatRun(report))
+    }
     case 'setup': {
       const { positionals, values } = parse(args, { apply: flag, 'dry-run': flag }, 1)
       if (values.apply && values['dry-run']) fail()
@@ -251,6 +310,9 @@ try {
   }
   const exit = exits[code] ?? (/^(BUNDLE_|ERR_PARSE_ARGS_|INVALID_|COLLAB_|CONFIG_|CLAIM_)/.test(code) ? 2 : 6)
   const hints = {
+    BUNDLE_BINDING_INVALID: 'Check the target and slot provider references. Never supply credential values.',
+    BUNDLE_SLOT_MISSING: 'Recipe disabled. Bind the missing slot with unidock bind.',
+    BUNDLE_RECIPE_NOT_FOUND: 'Check available recipes with unidock inspect --json.',
     CONFIG_CONFLICT: 'Existing configuration is ambiguous or conflicts with unidock. No changes written.',
     ENOTEMPTY: 'Output directory is not empty. Choose a new --out directory.',
     EEXIST: command === 'init' ? 'unidock.yaml exists. Use --force to replace it.' : 'Destination already exists.',

@@ -147,6 +147,62 @@ test('A: init, zero-write preview, verified bundle, redlines and exit codes', { 
   run(['pack', '--bad-option'], 2)
 })
 
+test('bind and run keep CLI and stdio plans read-only until local confirmation', { timeout: 20000 }, async t => {
+  const ctx = sandbox(t)
+  const { cwd, env, home, run, json } = ctx
+  env.TEST_KEY = secret
+  run(['init'])
+  const yaml = path.join(cwd, 'unidock.yaml')
+  writeFileSync(yaml, readFileSync(yaml, 'utf8') + `
+slots:
+  - { id: developer, kind: identity, consumer: runtime, required: true }
+  - { id: api, kind: secret, consumer: recipe.integration, required: true }
+recipes:
+  - { id: test, kind: test, argv: [node, test.cjs] }
+  - { id: integration, kind: test, argv: [node, integration.cjs] }
+verification:
+  - { recipe: test, expectExit: 0 }
+`)
+  writeFileSync(path.join(cwd, 'test.cjs'), "require('node:fs').writeFileSync('executed', 'yes')")
+  const marker = path.join(cwd, 'executed')
+  const { outDir: bundleDir, bundleDigest } = json('pack')
+  const bind = ['bind', 'my-project', '--transport', 'local', '--target', 'laptop', '--source', cwd]
+  const plan = ['run', bundleDir, '--recipe', 'test']
+  assert.match(run(plan), /BLOCKED/)
+  assert.match(run([...bind, '--slot', 'api:keychain:' + secret], 3), /BUNDLE_SENSITIVE_CONTENT/)
+  run([...bind, '--token', secret], 2)
+  assert.ok(!existsSync(home))
+  const identity = ['--slot', 'developer:local:me']
+  assert.equal(json(...bind, ...identity).bound, true)
+  assert.match(run([...plan, '--dry-run']), /READY WITH LIMITATIONS[\s\S]*Disabled recipe: integration/)
+  assert.match(run(['run', bundleDir, '--recipe', 'integration'], 2), /BUNDLE_SLOT_MISSING/)
+  const { request, call } = await connect(t, ctx)
+  const tool = (await request('tools/list')).result.tools.find(item => item.name === 'bundle_run_plan')
+  assert.equal(tool.annotations.readOnlyHint, true)
+  const args = { bundleDir, recipeId: 'test', agent: 'claude' }
+  for (const extra of [{ confirmRecipe: true }, { dryRun: false }, { env: {} }, { unidockHome: cwd }]) {
+    await call('bundle_run_plan', { ...args, ...extra }, 'INVALID_ARGUMENTS')
+  }
+  const preview = await call('bundle_run_plan', args, null, true)
+  assert.equal(preview.status, 'READY_WITH_LIMITATIONS')
+  assert.equal(preview.workspace.bundleRef.digest, bundleDigest)
+  assert.equal(preview.dryRun, true)
+  assert.equal(preview.instanceDir, null)
+  assert.equal(preview.agent, 'claude')
+  assert.equal(preview.recipe.confirmed, false)
+  assert.deepEqual(preview.recipe.argv, ['node', 'test.cjs'])
+  json(...bind, ...identity, '--slot', 'api:env:TEST_KEY')
+  assert.equal((await call('bundle_run_plan', args)).status, 'READY')
+  assert.equal(json(...plan, '--confirm-recipe', '--dry-run').recipe.confirmed, false)
+  assert.deepEqual(readdirSync(home), ['bindings'])
+  const planned = json(...plan)
+  assert.equal(planned.recipe.confirmed, false)
+  assert.ok(existsSync(path.join(planned.instanceDir, 'activation.json')))
+  assert.ok(!existsSync(marker))
+  assert.match(run([...plan, '--confirm-recipe']), /READY[\s\S]*Instance:[\s\S]*VERIFIED/)
+  assert.equal(readFileSync(marker, 'utf8'), 'yes')
+})
+
 test('B: scoped snapshots are rechecked on each request, including revocation and expiry', { timeout: 15000 }, async t => {
   const ctx = sandbox(t)
   const grantsDir = path.join(ctx.home, 'grants')
@@ -157,7 +213,7 @@ test('B: scoped snapshots are rechecked on each request, including revocation an
   const { call, request } = await connect(t, ctx)
   const names = (await request('tools/list')).result.tools.map(tool => tool.name)
   assert.deepEqual(names.sort(), [
-    'bundle_inspect', 'handoff_list', 'task_status', 'task_log_tail', 'team_list', 'team_status',
+    'bundle_inspect', 'bundle_run_plan', 'handoff_list', 'task_status', 'task_log_tail', 'team_list', 'team_status',
     'team_create', 'team_join', 'team_task_create', 'team_task_claim', 'team_task_update',
     'team_handoff', 'team_post', 'team_inbox',
   ].sort())

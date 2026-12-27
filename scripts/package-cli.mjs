@@ -17,6 +17,7 @@ const files = ['package.json', 'bin/unidock.js', 'mcp-server/index.js', 'adapter
 const modules = [
   'core/identity', 'core/capabilities', 'core/workspace', 'core/secret-scan',
   'core/bundle', 'core/bundle-policy', 'core/bundle-manifest', 'core/task-ref',
+  'core/bundle-bindings', 'core/bundle-runner',
   'runtime/host', 'runtime/docker', 'execution/log-buffer', 'execution/services',
   'collab/session',
 ].map(name => 'engine/' + name + '.js')
@@ -70,6 +71,11 @@ function verify(out) {
     run('init')
     const packed = JSON.parse(run('pack', '--json'))
     assert.equal(JSON.parse(run('inspect', packed.outDir, '--json')).bundleDigest, packed.bundleDigest)
+    run('bind', packed.metadata.name, '--transport', 'local', '--target', 'local', '--source', sandbox)
+    const activated = JSON.parse(run('run', packed.outDir, '--json'))
+    assert.equal(activated.status, 'READY')
+    assert.equal(activated.workspace.bundleRef.digest, packed.bundleDigest)
+    assert.ok(lstatSync(path.join(activated.instanceDir, 'activation.json')).isFile())
     return path.join(out, archive)
   } finally {
     rmSync(sandbox, { recursive: true, force: true })

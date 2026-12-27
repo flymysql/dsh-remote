@@ -9,6 +9,8 @@ const { createCollabStore } = await import(new URL('collab/session.js', engine))
 const { createTaskHandoffStore, defaultUnidockHome } = await import(new URL('core/task-ref.js', engine))
 const { scanSecretsRedacted } = await import(new URL('core/secret-scan.js', engine))
 export const { packBundleDirectory, inspectBundleDirectory } = await import(new URL('core/bundle-manifest.js', engine))
+export const { saveBundleBinding } = await import(new URL('core/bundle-bindings.js', engine))
+export const { runBundle } = await import(new URL('core/bundle-runner.js', engine))
 export const home = defaultUnidockHome()
 const team = createCollabStore({ rootDir: path.join(home, 'sessions') })
 const grants = createTaskHandoffStore()
@@ -110,11 +112,16 @@ function activeGrants(filter) {
 }
 
 const tools = new Map()
-function tool(name, description, inputSchema, run) {
-  tools.set(name, { definition: { name, description, inputSchema }, run })
+function tool(name, description, inputSchema, run, annotations) {
+  tools.set(name, { definition: { name, description, inputSchema, annotations }, run })
 }
 tool('bundle_inspect', 'Verify a local .ubundle directory without running recipes.',
   object({ bundleDir: string(4096) }, ['bundleDir']), ({ bundleDir }) => inspectBundleDirectory(bundleDir))
+tool('bundle_run_plan', 'Review a local .ubundle, preflight its target and preview a recipe without writing files or running project code.',
+  object({
+    bundleDir: string(4096), agent: choices('codex', 'claude', 'dsh'), target: string(256),
+    sourceRoot: string(4096), container: string(256), recipeId: string(48, '^[a-z][a-z0-9-]*$'),
+  }, ['bundleDir']), args => runBundle({ ...args, dryRun: true }), { readOnlyHint: true, openWorldHint: false })
 tool('handoff_list', 'List active task or log grants, optionally by workspace.', object({ workspaceId }), activeGrants)
 tool('task_status', 'Read a granted status snapshot and its age in seconds.', grantInput,
   args => statusFields(authorized(args, 'task.inspect')))
