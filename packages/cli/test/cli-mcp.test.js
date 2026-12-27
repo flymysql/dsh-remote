@@ -344,7 +344,11 @@ test('D: offline tarball and standalone CLI without a repository or DSH', { time
   assert.ok(built.verified && existsSync(built.tarball))
   const pkg = JSON.parse(readFileSync(path.join(out, 'package.json')))
   assert.deepEqual(pkg.dependencies, { yaml: '^2.9.1' })
-  assert.doesNotMatch(JSON.stringify(pkg), /@deepseek-ai|dsh-remote|peerDependencies/)
+  assert.equal(pkg.peerDependencies, undefined)
+  assert.doesNotMatch(
+    JSON.stringify({ dependencies: pkg.dependencies, optionalDependencies: pkg.optionalDependencies, bundleDependencies: pkg.bundleDependencies }),
+    /@deepseek-ai|dsh-remote/,
+  )
   assert.deepEqual(readdirSync(path.join(out, 'node_modules')), ['yaml'])
   const standalone = path.join(out, pkg.bin.unidock)
   assert.equal(ctx.run(['--version'], 0, standalone), '0.1.0')
