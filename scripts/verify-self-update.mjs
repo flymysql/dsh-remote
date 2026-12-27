@@ -33,6 +33,22 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isLocalNativeBuildArtifact } from '../lib/update.js'
+import { releaseChannel } from './release-channel.mjs'
+
+/**
+ * Decide how to invoke the previous release's updater against a candidate.
+ * Stable versions exercise the full online registry/SRI path; prerelease RCs
+ * are deliberately rejected by the online updater (`lib/update.js:461`) and
+ * therefore verify tree/bundle integrity via the explicit `tarballPath` path.
+ */
+export function selectUpdateInvocation(candidateVersion, tarballPath) {
+  const { prerelease } = releaseChannel(candidateVersion)
+  if (prerelease) {
+    if (!tarballPath) throw new Error('Prerelease self-update verification requires a local tarballPath')
+    return { mode: 'offline-rc', args: [candidateVersion, { tarballPath }] }
+  }
+  return { mode: 'online', args: [candidateVersion] }
+}
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -329,8 +345,12 @@ async function main() {
     }
     const oldUpdater = await import(pathToFileURL(path.join(prevDir, 'lib', 'update.js')).href)
     if (typeof oldUpdater.applyUpdate !== 'function') fail('previous updater exposes no applyUpdate()')
-    const result = await oldUpdater.applyUpdate(candidateVersion)
-    console.log(`updater says:    ok=${result?.ok} changed=${result?.changed?.length ?? '?'} file(s)`)
+    const invocation = selectUpdateInvocation(candidateVersion, tgz)
+    if (invocation.mode === 'offline-rc') {
+      console.log('SELF-UPDATE GATE: RC offline mode (tarballPath) — verifies staged tree/rollback only; stable releases must pass online mode')
+    }
+    const result = await oldUpdater.applyUpdate(...invocation.args)
+    console.log(`updater says:    mode=${invocation.mode} ok=${result?.ok} changed=${result?.changed?.length ?? '?'} file(s)`)
 
     const verifyEntry = async (file, label) => {
       const mod = await import(pathToFileURL(file).href + '?release-gate=' + fromVersion + '-' + label + '-' + Date.now())

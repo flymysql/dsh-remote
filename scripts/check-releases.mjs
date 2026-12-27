@@ -15,14 +15,12 @@
 // 退出码：全部齐全 0；有缺失 1（便于挂进 CI 或发布后手工跑）。
 
 import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { filterReleaseTags } from './release-channel.mjs'
 
 const REPO = 'flymysql/dsh-remote'
-const PKG = 'dsh-remote'
-
-const args = process.argv.slice(2)
-const wantJson = args.includes('--json')
-const all = args.includes('--all')
-const LIMIT = all ? 200 : 15
+const PACKAGES = { plugin: 'dsh-remote', cli: 'unidock' }
 
 /** 跑一个命令并返回 stdout（失败返回空串）。 */
 function run(cmd, cmdArgs) {
@@ -33,19 +31,20 @@ function run(cmd, cmdArgs) {
   }
 }
 
-/** 语义化排序（把 v0.8.30 排在 v0.8.9 之后）。 */
-function byVersionDesc(a, b) {
-  const pa = a.replace(/^v/, '').split('.').map(Number)
-  const pb = b.replace(/^v/, '').split('.').map(Number)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pb[i] || 0) - (pa[i] || 0)
-    if (d) return d
-  }
-  return 0
+/**
+ * Select tags belonging to a single release track (`plugin` or `cli`),
+ * ensuring standalone `unidock` CLI tags never contaminate `dsh-remote`
+ * plugin release checks (and vice versa).
+ */
+export function selectTagsToCheck(rawTags, { kind = 'plugin', limit = 15 } = {}) {
+  const clean = (rawTags || [])
+    .map((t) => String(t || '').trim())
+    .filter((t) => t && !t.endsWith('^{}'))
+  return filterReleaseTags(clean, kind).slice(0, limit)
 }
 
-async function npmHas(version) {
-  const url = `https://registry.npmjs.org/${PKG}/-/${PKG}-${version}.tgz`
+async function npmHas(pkg, version) {
+  const url = `https://registry.npmjs.org/${pkg}/-/${pkg}-${version}.tgz`
   try {
     const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(20000) })
     return res.ok
@@ -55,52 +54,67 @@ async function npmHas(version) {
 }
 
 async function main() {
-  const tags = run('git', ['ls-remote', '--tags', 'origin'])
+  const args = process.argv.slice(2)
+  const wantJson = args.includes('--json')
+  const all = args.includes('--all')
+  const kindIdx = args.indexOf('--kind')
+  const kind = kindIdx >= 0 ? args[kindIdx + 1] : 'plugin'
+  const pkg = PACKAGES[kind]
+  if (!pkg) {
+    console.error(`unsupported --kind "${kind}" (expected plugin or cli)`)
+    process.exit(1)
+  }
+  const LIMIT = all ? 200 : 15
+
+  const rawTags = run('git', ['ls-remote', '--tags', 'origin'])
     .split('\n')
     .map((l) => (l.split('refs/tags/')[1] || '').trim())
-    .filter((t) => t && !t.endsWith('^{}'))
-    .sort(byVersionDesc)
-    .slice(0, LIMIT)
+  const selected = selectTagsToCheck(rawTags, { kind, limit: LIMIT })
 
-  if (!tags.length) {
-    console.error('no tags found (run from the repo, with a reachable origin)')
+  if (!selected.length) {
+    console.error(`no ${kind} tags found (run from the repo, with a reachable origin)`)
     process.exit(1)
   }
 
-  const releases = new Set(
-    run('gh', ['release', 'list', '--repo', REPO, '--limit', '200', '--json', 'tagName', '--jq', '.[].tagName'])
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean),
-  )
+  const releases = kind === 'plugin'
+    ? new Set(
+      run('gh', ['release', 'list', '--repo', REPO, '--limit', '200', '--json', 'tagName', '--jq', '.[].tagName'])
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    : null
 
   const rows = []
-  for (const tag of tags) {
-    const version = tag.replace(/^v/, '')
+  for (const item of selected) {
     rows.push({
-      tag,
-      release: releases.has(tag),
-      npm: await npmHas(version),
+      tag: item.tag,
+      version: item.version,
+      kind: item.kind,
+      release: releases ? releases.has(item.tag) : null,
+      npm: await npmHas(pkg, item.version),
     })
   }
 
-  const missingRelease = rows.filter((r) => !r.release)
+  const missingRelease = releases ? rows.filter((r) => !r.release) : []
   const missingNpm = rows.filter((r) => !r.npm)
 
   if (wantJson) {
-    console.log(JSON.stringify({ checked: rows.length, rows, missingRelease, missingNpm }, null, 2))
+    console.log(JSON.stringify({ kind, package: pkg, checked: rows.length, rows, missingRelease, missingNpm }, null, 2))
   } else {
     for (const r of rows) {
-      const marks = `${r.release ? 'release' : 'NO-RELEASE'}  ${r.npm ? 'npm' : 'NO-NPM'}`
-      console.log(`  ${r.tag.padEnd(9)} ${marks}`)
+      const relMark = r.release === null ? 'n/a-cli   ' : (r.release ? 'release   ' : 'NO-RELEASE')
+      const marks = `${relMark}  ${r.npm ? 'npm' : 'NO-NPM'}`
+      console.log(`  ${r.tag.padEnd(16)} ${marks}`)
     }
-    console.log(`\nchecked ${rows.length} tag(s)${all ? '' : ' (use --all for every tag)'}`)
+    console.log(`\nchecked ${rows.length} ${kind} tag(s) for ${pkg}${all ? '' : ' (use --all for every tag)'}`)
     if (missingRelease.length) console.log(`  missing GitHub Release: ${missingRelease.map((r) => r.tag).join(', ')}`)
     if (missingNpm.length) console.log(`  not on npm:             ${missingNpm.map((r) => r.tag).join(', ')}`)
-    if (!missingRelease.length && !missingNpm.length) console.log('  all tags have a Release and an npm tarball ✔')
+    if (!missingRelease.length && !missingNpm.length) console.log(`  all ${kind} tags verified ✔`)
   }
 
   process.exit(missingRelease.length || missingNpm.length ? 1 : 0)
 }
 
-main()
+const isMain = !!process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+if (isMain) main()

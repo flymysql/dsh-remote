@@ -16,7 +16,7 @@ export function auditPackagePaths(paths) {
   const missing = required.filter((name) => !paths.includes(name))
   const forbidden = paths.filter((name) => !name.startsWith('package/') || name.split('/').includes('..')
     || /\.(?:node|pyc)$/i.test(name) || !publicFixtures.has(name) && (/\.(?:pem|key)$/i.test(name) || /(?:^|\/)(?:\.env(?:\.[^/]*)?|\.git|\.ssh|machines\.json|id_rsa|id_ed25519)(?:\/|$)/.test(name))
-    || /^package\/(?:test|scripts|artifacts|dev-harness)\//.test(name))
+    || /^package\/(?:test|scripts|artifacts|dev-harness|packages)\//.test(name))
   return { missing, forbidden }
 }
 

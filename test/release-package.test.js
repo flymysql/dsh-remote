@@ -14,8 +14,17 @@ test('release package requires the new runtime files and rejects compiled platfo
   assert.deepEqual(auditPackagePaths([...files, 'package/node_modules/ssh2/test/fixtures/.env']).forbidden, ['package/node_modules/ssh2/test/fixtures/.env'])
   assert.deepEqual(auditPackagePaths(files.slice(0, 5)).missing, files.slice(5))
 })
-test('release package cannot include workspaces, credentials, test fixtures or path traversal', () => {
-  const unsafe = ['package/.env', 'package/.ssh/config', 'package/machines.json', 'package/key.pem', 'package/scripts/manual/fixtures/agent-build-plugin.mjs', 'package/../outside', 'outside']
+test('release package cannot include workspaces, credentials, test fixtures, standalone CLI packages or path traversal', () => {
+  const unsafe = [
+    'package/.env',
+    'package/.ssh/config',
+    'package/machines.json',
+    'package/key.pem',
+    'package/scripts/manual/fixtures/agent-build-plugin.mjs',
+    'package/packages/cli/bin/unidock.js',
+    'package/../outside',
+    'outside',
+  ]
   assert.deepEqual(auditPackagePaths([...files, ...unsafe]).forbidden, unsafe)
 })
 
