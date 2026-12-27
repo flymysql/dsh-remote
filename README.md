@@ -8,9 +8,9 @@
 [![license](https://img.shields.io/github/license/flymysql/dsh-remote)](https://github.com/flymysql/dsh-remote/blob/main/LICENSE)
 [![dsh-plugin](https://img.shields.io/badge/topic-dsh--plugin-7a3ef3)](https://github.com/topics/dsh-plugin)
 
-Maintained by [@flymysql](https://github.com/flymysql) · [Homepage](https://flymysql.github.io/dsh-remote/) · [Usage stats](https://flymysql.github.io/dsh-remote/stats/) · [Blog](https://gitpull.cn) · [Discussions](https://github.com/flymysql/dsh-remote/discussions) · [Issues](https://github.com/flymysql/dsh-remote/issues) · [中文说明](https://github.com/flymysql/dsh-remote/blob/main/README.zh.md)
+Maintained by [@flymysql](https://github.com/flymysql) · [Homepage](https://flymysql.github.io/dsh-remote/) · [Unidock (Cross-Agent)](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md) · [Usage stats](https://flymysql.github.io/dsh-remote/stats/) · [Blog](https://gitpull.cn) · [Discussions](https://github.com/flymysql/dsh-remote/discussions) · [Issues](https://github.com/flymysql/dsh-remote/issues) · [中文说明](https://github.com/flymysql/dsh-remote/blob/main/README.zh.md)
 
-**Work on SSH-hosted code from DeepSeek Harness without moving your build or test environment.**
+**SSH remote development for DeepSeek Harness and AI coding agents — with Docker runtimes, portable Agent Bundles, and multi-agent shared sessions.**
 
 dsh-remote is an MIT-licensed plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Open a directory on a Linux build server or another SSH host from your local DSH session. Inspect files and Git diffs, run a terminal, and let the agent build and test on that same host. Each workspace binds to its own host and directory, so related projects can run side by side without sharing an active host.
 
@@ -35,6 +35,18 @@ dsh plugin --profile web add dsh-remote@2
 Use **dsh-remote 2.2.0** for **DSH 0.4.0-alpha.1**. You can upgrade directly from 1.x or earlier 2.x releases. If Plugin Hub selects an older version, enter `dsh-remote@2.2.0` under **Add plugin**. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
 
 After installation or an upgrade, restart DSH Web and refresh the page. Check automatic-update status under Settings → Remote workspaces → Preferences.
+
+### Using Codex, Claude Code, Cursor, or OpenCode? (`unidock`)
+
+Install the standalone host-neutral CLI, stdio MCP server, and minimalist local live board (`unidock`, zero DSH dependencies) to pack/inspect/run portable `.ubundle` Agent environments, let the lead agent proactively detect and auto-wake sibling agents, and collaborate in shared team sessions:
+
+```bash
+npm install -g unidock
+unidock setup all --apply
+unidock ui --open
+```
+
+See [docs/unidock.md](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md) for `pack` / `inspect` / `bind` / `run`, auto-dispatch, and multi-agent shared team sessions.
 
 ## Start in 3 steps
 

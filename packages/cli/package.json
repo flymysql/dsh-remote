@@ -1,0 +1,31 @@
+{
+  "name": "unidock",
+  "version": "0.2.0",
+  "description": "Portable AgentBundles, auto-dispatch multi-agent teams, and live local board for coding agents",
+  "type": "module",
+  "license": "MIT",
+  "author": "flymysql <flyphp@outlook.com>",
+  "homepage": "https://flymysql.github.io/dsh-remote/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flymysql/dsh-remote.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/flymysql/dsh-remote/issues"
+  },
+  "keywords": [
+    "unidock",
+    "mcp",
+    "coding-agent",
+    "codex",
+    "claude-code",
+    "agent-bundle",
+    "remote-development"
+  ],
+  "bin": { "unidock": "./bin/unidock.js" },
+  "engines": { "node": ">=22" },
+  "files": ["bin", "mcp-server", "adapters", "ui", "engine"],
+  "dependencies": { "yaml": "^2.9.1" },
+  "bundleDependencies": ["yaml"]
+}

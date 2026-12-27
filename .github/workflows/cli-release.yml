@@ -1,0 +1,36 @@
+name: Unidock CLI release
+
+on:
+  push:
+    tags: ['unidock-v*', 'cli-v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Check CLI tag and package version
+        run: |
+          version=$(node -p "require('./packages/cli/package.json').version")
+          [[ "$GITHUB_REF_NAME" == "cli-v$version" || "$GITHUB_REF_NAME" == "unidock-v$version" ]]
+      - name: Install only the locked YAML dependency for the source engine
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/yaml'].version")
+          npm install --prefix "$RUNNER_TEMP/cli-deps" --ignore-scripts --no-audit --no-fund "yaml@$version"
+          mv "$RUNNER_TEMP/cli-deps/node_modules" ./node_modules
+      - name: Test the CLI and stdio MCP server
+        run: node --import ./test/setup-telemetry-off.mjs --test packages/cli/test/cli-mcp.test.js
+      - name: Pack and verify the standalone tarball
+        run: node scripts/package-cli.mjs --verify --out "$RUNNER_TEMP/unidock"
+      - name: Publish the verified CLI tarball to npm
+        run: npm publish "$RUNNER_TEMP"/unidock/unidock-*.tgz --ignore-scripts --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

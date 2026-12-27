@@ -11,13 +11,18 @@ export function auditPackagePaths(paths) {
   const publicFixtures = new Set(['id_rsa', 'https_cert.pem', 'https_key.pem'].map((name) => 'package/node_modules/ssh2/test/fixtures/' + name))
   const required = ['package/package.json', 'package/cordis.patch.yml', 'package/lib/boot.js', 'package/lib/client.js', 'package/lib/index.js', 'package/lib/main.js', 'package/lib/sync-status.js', 'package/lib/auto-update.js', 'package/lib/file-changes.js', 'package/lib/remote-write.js', 'package/lib/workspace-search.js', 'package/lib/remote-git.js',
     'package/lib/studio.js', 'package/lib/studio-worker.js', 'package/lib/studio-flows.js',
-    ...['core','repository','history','jobs','language','resources','monitor','dispatch'].map(part => 'package/lib/studio/' + part + '.py'),
+    'package/lib/engine/core/identity.js', 'package/lib/engine/core/capabilities.js', 'package/lib/engine/core/workspace.js', 'package/lib/engine/core/secret-scan.js', 'package/lib/engine/core/bundle.js', 'package/lib/engine/core/bundle-policy.js', 'package/lib/engine/core/bundle-manifest.js', 'package/lib/engine/core/bundle-bindings.js', 'package/lib/engine/core/bundle-runner.js', 'package/lib/engine/core/task-ref.js',
+    'package/lib/engine/runtime/host.js', 'package/lib/engine/runtime/docker.js',
+    'package/lib/engine/execution/log-buffer.js', 'package/lib/engine/execution/services.js',
+    'package/lib/engine/collab/session.js', 'package/lib/engine/collab/dispatch.js',
+    'package/lib/adapters/dsh/binding.js', 'package/lib/adapters/dsh/handoff.js', 'package/lib/adapters/dsh/bundle-export.js',
+    ...['core','repository','history','runtime','jobs','services','language','resources','monitor','dispatch'].map(part => 'package/lib/studio/' + part + '.py'),
     ...['package.json', 'LICENSE', 'SOURCE.md', 'lib/index.js', 'lib/client.js', 'lib/protocol/SFTP.js', 'lib/protocol/node-fs-compat.js'].map(file => 'package/lib/vendor/ssh2/' + file),
     'package/lib/vendor/jsdiff/patch/create.js', 'package/lib/vendor/jsdiff/diff/base.js', 'package/lib/vendor/jsdiff/diff/line.js', 'package/lib/vendor/jsdiff/util/params.js', 'package/lib/vendor/jsdiff/LICENSE', 'package/lib/vendor/jsdiff/SOURCE.md']
   const missing = required.filter((name) => !paths.includes(name))
   const forbidden = paths.filter((name) => !name.startsWith('package/') || name.split('/').includes('..')
     || /\.(?:node|pyc)$/i.test(name) || !publicFixtures.has(name) && (/\.(?:pem|key)$/i.test(name) || /(?:^|\/)(?:\.env(?:\.[^/]*)?|\.git|\.ssh|machines\.json|id_rsa|id_ed25519)(?:\/|$)/.test(name))
-    || /^package\/(?:test|scripts|artifacts|dev-harness)\//.test(name))
+    || /^package\/(?:test|scripts|artifacts|dev-harness|packages)\//.test(name))
   return { missing, forbidden }
 }
 

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { auditAppliedTree, bundleLoadTargets, relativeRefs, verifySshRuntime } from '../scripts/verify-self-update.mjs'
+import { auditAppliedTree, bundleLoadTargets, relativeRefs, selectUpdateInvocation, verifySshRuntime } from '../scripts/verify-self-update.mjs'
 
 /** Two synthetic trees: what the candidate ships vs what the install ended up with. */
 function makeTrees(candidateFiles, installedFiles) {
@@ -150,6 +150,19 @@ test('relativeRefs picks up static, dynamic and require forms', () => {
     "const e = import('@scope/pkg/lib/x.js')",
   ].join('\n')
   assert.deepEqual(relativeRefs(src).sort(), ['./a.js', './b.cjs', './c.mjs', './d.js'])
+})
+
+test('selectUpdateInvocation routes stable candidates to online registry check and RCs to offline tarballPath', () => {
+  assert.deepEqual(selectUpdateInvocation('2.2.0', '/tmp/dsh-remote-2.2.0.tgz'), {
+    mode: 'online',
+    args: ['2.2.0'],
+  })
+  assert.deepEqual(selectUpdateInvocation('2.2.0-rc.1', '/tmp/dsh-remote-2.2.0-rc.1.tgz'), {
+    mode: 'offline-rc',
+    args: ['2.2.0-rc.1', { tarballPath: '/tmp/dsh-remote-2.2.0-rc.1.tgz' }],
+  })
+  assert.throws(() => selectUpdateInvocation('2.2.0-rc.1', ''), /requires a local tarballPath/)
+  assert.throws(() => selectUpdateInvocation('latest', '/tmp/x.tgz'))
 })
 
 test('#512: the native and OpenSSH backends load only the vendored SSH runtime', () => {

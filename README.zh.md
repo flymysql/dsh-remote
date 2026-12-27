@@ -8,9 +8,9 @@
 [![license](https://img.shields.io/github/license/flymysql/dsh-remote)](https://github.com/flymysql/dsh-remote/blob/main/LICENSE)
 [![dsh-plugin](https://img.shields.io/badge/topic-dsh--plugin-7a3ef3)](https://github.com/topics/dsh-plugin)
 
-由 [@flymysql](https://github.com/flymysql) 维护 · [主页](https://flymysql.github.io/dsh-remote/) · [用量统计](https://flymysql.github.io/dsh-remote/stats/) · [博客](https://gitpull.cn) · [讨论区](https://github.com/flymysql/dsh-remote/discussions) · [Issue](https://github.com/flymysql/dsh-remote/issues) · [English](https://github.com/flymysql/dsh-remote/blob/main/README.md)
+由 [@flymysql](https://github.com/flymysql) 维护 · [主页](https://flymysql.github.io/dsh-remote/) · [Unidock 跨 Agent 文档](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md) · [用量统计](https://flymysql.github.io/dsh-remote/stats/) · [博客](https://gitpull.cn) · [讨论区](https://github.com/flymysql/dsh-remote/discussions) · [Issue](https://github.com/flymysql/dsh-remote/issues) · [English](https://github.com/flymysql/dsh-remote/blob/main/README.md)
 
-**在 DeepSeek Harness 中开发 SSH 主机上的代码，无需搬迁构建和测试环境。**
+**面向 DeepSeek Harness 与多 AI Coding Agent 的 SSH/Docker 远程研发工作台——支持可移植 Agent 环境打包（Unidock Bundle）与多 Agent 共用 Session 团队协作。**
 
 dsh-remote 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的 MIT 开源插件。你可以在本地 DSH 会话中打开 Linux 构建机或其他 SSH 主机上的目录，查看文件与 Git diff、使用终端，并让 Agent 在同一台主机上构建和测试。每个工作区独立绑定自己的主机和目录，不同项目可以并行运行。
 
@@ -35,6 +35,18 @@ dsh plugin --profile web add dsh-remote@2
 **DSH 0.4.0-alpha.1** 请使用 **dsh-remote 2.2.0**。1.x 和此前的 2.x 均可直接升级。如果插件市场选中了旧版，请在「添加插件」中输入 `dsh-remote@2.2.0`。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
+
+### 使用 Codex、Claude Code、Cursor 或 OpenCode？（`unidock`）
+
+安装宿主中立的独立 CLI、stdio MCP Server 与极简本地实时看板（`unidock`，零 DSH 依赖），支持像 Docker 一样打包/校验/运行可移植 `.ubundle` Agent 环境，让主 Agent 主动探测并自动唤起其他 Agent 共用团队 Session 分工协作：
+
+```bash
+npm install -g unidock
+unidock setup all --apply
+unidock ui --open
+```
+
+详见 [Unidock 跨 Agent 与可移植环境文档](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md)。
 
 ## 3 步开始
 

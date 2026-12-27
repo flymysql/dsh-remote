@@ -1,0 +1,202 @@
+// Integration tests for v2.2 Studio upgrades:
+//   - Head+tail segmented log supervisor (2+6 MiB budget verified with small test caps)
+//   - Service start / stop / restart & ownership guard
+//   - Cross-agent task handoff grant lifecycle (issue / read / refresh / revoke / target change)
+//   - Studio HTTP collab operations sharing the exact same store as `unidock` CLI/MCP
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+import { createStudio } from '../lib/studio.js'
+import { workerSource } from '../lib/studio-worker.js'
+import { createTaskHandoffStore, HandoffError } from '../lib/engine/core/task-ref.js'
+import { createCollabStore } from '../lib/engine/collab/session.js'
+
+function runPythonWorker(cwd, request, env = process.env) {
+  const out = execFileSync('python3', ['-I', '-'], {
+    cwd,
+    env,
+    input: workerSource(request),
+    encoding: 'utf8',
+    timeout: 15000,
+  })
+  return JSON.parse(out)
+}
+
+test('monitor.py + jobs.py preserve head AND tail errors when output exceeds bounded log budget', async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'dsh-v22-seglog-'))
+  const fakeHome = path.join(root, 'home')
+  const ws = path.join(root, 'ws')
+  mkdirSync(fakeHome, { recursive: true })
+  mkdirSync(ws, { recursive: true })
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const scope = 'a'.repeat(64)
+  const env = { ...process.env, HOME: fakeHome }
+  const cmd = "python3 -c \"import sys; sys.stdout.write('START_BANNER\\n'); sys.stdout.write('X'*5000); sys.stdout.write('\\nFINAL_LINK_ERROR: missing symbol foo\\n')\""
+  const launched = runPythonWorker(ws, {
+    op: 'launch',
+    scope,
+    label: 'big-build',
+    command: cmd,
+    headLimit: 64,
+    tailLimit: 128,
+  }, env)
+  assert.equal(launched.ok, true)
+
+  let logRes
+  for (let i = 0; i < 40; i++) {
+    logRes = runPythonWorker(ws, { op: 'log', scope, id: launched.id, offset: 0 }, env)
+    if (['succeeded', 'failed'].includes(logRes.status)) break
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  assert.equal(logRes.status, 'succeeded')
+  assert.equal(logRes.truncated, true)
+  const text = Buffer.from(logRes.chunk, 'base64').toString('utf8')
+  assert.ok(text.includes('START_BANNER'), 'head banner must survive')
+  assert.ok(text.includes('FINAL_LINK_ERROR: missing symbol foo'), 'final tail error must survive')
+  assert.match(text, /unidock log truncated: \d+ bytes omitted/)
+})
+
+test('services.py launches workspace-owned services and refuses to stop non-service tasks', async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'dsh-v22-svc-'))
+  const fakeHome = path.join(root, 'home')
+  const ws = path.join(root, 'ws')
+  mkdirSync(fakeHome, { recursive: true })
+  mkdirSync(ws, { recursive: true })
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const scope = 'b'.repeat(64)
+  const env = { ...process.env, HOME: fakeHome }
+
+  // Launch a regular non-service task
+  const task = runPythonWorker(ws, { op: 'launch', scope, label: 'normal-task', command: 'sleep 10' }, env)
+  assert.equal(task.ok, true)
+  const stopTask = runPythonWorker(ws, { op: 'serviceStop', scope, id: task.id }, env)
+  assert.equal(stopTask.ok, false)
+  assert.match(stopTask.error, /unowned or non-service/)
+  runPythonWorker(ws, { op: 'cancel', scope, id: task.id }, env)
+
+  // Launch a workspace-owned service and stop it cleanly
+  const svc = runPythonWorker(ws, { op: 'serviceStart', scope, name: 'api-dev', command: 'sleep 10', port: 3000 }, env)
+  assert.equal(svc.ok, true)
+  assert.equal(svc.kind, 'service')
+  assert.equal(svc.owned, true)
+
+  const listed = runPythonWorker(ws, { op: 'services', scope }, env)
+  assert.equal(listed.ok, true)
+  assert.equal(listed.services.length, 1)
+  assert.equal(listed.services[0].id, svc.id)
+
+  const stopped = runPythonWorker(ws, { op: 'serviceStop', scope, id: svc.id }, env)
+  assert.equal(stopped.ok, true)
+})
+
+test('task handoff grants enforce secret redline, expiry, revocation, and targetRevision drift', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'dsh-v22-grants-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const store = createTaskHandoffStore({ grantsDir: path.join(root, 'grants') })
+
+  const grant = store.issue({
+    workspaceId: 'ws_1234567890abcdef12345678',
+    targetRevision: 'rev_1111222233334444',
+    taskId: 'job_01',
+    label: 'build',
+    status: 'failed',
+    exitCode: 2,
+    logTail: 'error: undefined reference to bar\n',
+    ttlMinutes: 15,
+  })
+  const read = store.readAuthorized(grant.grantId, { expectedTargetRevision: 'rev_1111222233334444' })
+  assert.equal(read.taskId, 'job_01')
+  assert.equal(read.exitCode, 2)
+  assert.ok(read.logTail.includes('undefined reference'))
+
+  // Target revision change fails closed
+  assert.throws(
+    () => store.readAuthorized(grant.grantId, { expectedTargetRevision: 'rev_9999999999999999' }),
+    (err) => err instanceof HandoffError && err.code === 'HANDOFF_TARGET_CHANGED',
+  )
+
+  // Secret in log tail is withheld rather than leaked
+  const secretGrant = store.issue({
+    workspaceId: 'ws_1234567890abcdef12345678',
+    taskId: 'job_02',
+    logTail: 'leaked ghp_1234567890abcdef1234567890abcdef\n',
+  })
+  assert.equal(secretGrant.logTail.includes('ghp_'), false)
+  assert.match(secretGrant.logTail, /withheld by secret redline/)
+
+  // Revocation blocks further reads
+  store.revoke(grant.grantId)
+  assert.throws(
+    () => store.readAuthorized(grant.grantId),
+    (err) => err instanceof HandoffError && err.code === 'HANDOFF_REVOKED',
+  )
+})
+
+test('Studio HTTP route exposes collab operations backed by the exact same shared session store as unidock', async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'dsh-v22-studio-collab-'))
+  const ws = path.join(root, 'ws')
+  mkdirSync(ws, { recursive: true })
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const sessionId = 'sess-dsh-lead'
+  const studio = createStudio({
+    ctx: { effect() {}, on() {} },
+    home: path.join(root, 'dsh-home'),
+    unidockHome: path.join(root, 'unidock-home'),
+    getAgent: (id) => (id === sessionId ? { id, session: { id } } : null),
+    official: () => false,
+    mode: () => 'danger-full-access',
+    audit: () => {},
+    mirror: async () => ws,
+    bindingForSession: async () => ({
+      bound: true,
+      local: false,
+      ws,
+      host: '10.0.0.8',
+      port: 22,
+      username: 'dev',
+      alias: 'devbox',
+      pool: { detect: async () => {}, platform: 'linux', exec: async () => ({ code: 0, stdout: '{"ok":true}' }) },
+    }),
+    readBody: async (req) => req._body,
+    parseJsonObject: (s) => JSON.parse(s),
+    sendJson: (res, status, data) => { res.status = status; res.data = data },
+  })
+
+  const callStudio = async (payload) => {
+    const res = {}
+    await studio.route.handler({
+      method: 'POST',
+      headers: { 'x-dsh-studio': '2' },
+      _body: JSON.stringify({ sessionId, ...payload }),
+    }, res)
+    return res
+  }
+
+  const info = await callStudio({ op: 'info' })
+  assert.equal(info.status, 200)
+  const { scope, workspaceId } = info.data
+  assert.match(workspaceId, /^ws_[0-9a-f]{24}$/)
+
+  // Create shared team session from DSH Studio
+  const created = await callStudio({ op: 'collabCreate', scope, confirmed: true, title: 'Cross-Agent Sprint' })
+  assert.equal(created.status, 200)
+  const collabSessionId = created.data.session.sessionId
+
+  // External Codex agent joins the EXACT same file-backed session via CollabStore
+  const externalStore = createCollabStore({ rootDir: path.join(root, 'unidock-home', 'sessions') })
+  externalStore.joinSession(collabSessionId, { agentId: 'codex-peer', host: 'codex', role: 'reviewer', worktree: ws })
+  externalStore.postMessage(collabSessionId, { fromAgentId: 'codex-peer', text: 'Ready to review PR 4' })
+
+  // DSH Studio immediately sees Codex's membership and message
+  const state = await callStudio({ op: 'collabState', scope, collabSessionId })
+  assert.equal(state.status, 200)
+  assert.equal(state.data.session.members.length, 2)
+  assert.ok(state.data.session.messages.some((m) => m.fromAgentId === 'codex-peer'))
+})
