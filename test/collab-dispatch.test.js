@@ -17,7 +17,7 @@ function makeTempDir(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'collab-dispatch-'))
   t.after(() => {
     try {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 })
     } catch {
       // Best-effort cleanup on Windows.
     }

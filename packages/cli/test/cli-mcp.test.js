@@ -19,7 +19,7 @@ function sandbox(t) {
   const cwd = mkdtempSync(path.join(tmpdir(), 'unidock-e2e-'))
   t.after(() => {
     try {
-      rmSync(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 })
     } catch {
       // Best-effort temp cleanup on Windows when a just-exited child handle lags.
     }
