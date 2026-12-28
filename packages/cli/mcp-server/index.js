@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -23,21 +22,6 @@ const rootDir = path.join(home, 'sessions')
 const team = createCollabStore({ rootDir })
 const dispatcher = createCollabDispatcher({
   collabStore: team, rootDir, unidockHome: home,
-  spawnImpl(binary, args, options) {
-    const child = spawn(binary, args, options)
-    // Another CLI can cancel by PID. Mark the owning dispatcher before its close
-    // handler overwrites the persisted cancellation with a failed exit.
-    child.once('close', (_, signal) => {
-      if (child.killed || !child.pid) return
-      const { UNIDOCK_COLLAB_SESSION: sessionId, UNIDOCK_DISPATCH_RUN: runId } = options.env
-      try {
-        if (signal === 'SIGTERM' || dispatcher.getRun(sessionId, runId).status === 'cancelled') {
-          dispatcher.cancel(sessionId, runId)
-        }
-      } catch { /* Let the engine finalize even if the run record was removed. */ }
-    })
-    return child
-  },
 })
 export const disposeDispatcher = dispatcher.dispose
 const grants = createTaskHandoffStore()

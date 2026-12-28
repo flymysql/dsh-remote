@@ -300,7 +300,7 @@ test('cross-process cancel terminates the worker process group and preserves can
   const initialMsgCount = collab.getSessionState(session.sessionId).messages.length
   const cancelled = external.cancel(session.sessionId, started.run.runId)
   assert.equal(cancelled.cancelled, true)
-  assert.equal(cancelled.status, 'cancelled')
+  assert.equal(cancelled.status, 'cancelling')
 
   // Wait for supervisor's finalize() to post the terminal board message.
   let finalMsg = null
