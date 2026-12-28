@@ -224,6 +224,40 @@ test('service management keeps the resolved mount and checks the original contai
   assert.equal(calls.filter(c => c.op === 'serviceRestart').length, 1)
 })
 
+test('task controls authorize saved targets, including services and policy changes during lookup', async t => {
+  const { http, state, calls } = fixture(t)
+  const { scope } = await http('info')
+  const request = { scope, id: 'record', confirmed: true, container: '', expectedId: 'untrusted' }
+  let saved = { kind: 'task', container: 'dev', containerId: null, status: 'running' }
+  state.worker = req => req.op === 'log' ? saved : { status: 'stopping' }
+  for (const op of ['cancel', 'forget']) assert.equal((await http(op, request)).status, 403)
+  saved = { ...saved, kind: 'service', containerId: 'original', owned: true }
+  for (const op of ['cancel', 'serviceStop', 'serviceRestart']) assert.equal((await http(op, request)).status, 403)
+  assert.ok(calls.every(req => req.op === 'log' && req.metadataOnly))
+
+  state.policy = 'danger-full-access'
+  assert.equal((await http('cancel', request)).status, 'stopping')
+  assert.equal(calls.at(-1).op, 'serviceStop')
+  assert.equal(calls.at(-1).expectedContainer, 'dev')
+  assert.equal(calls.at(-1).expectedId, 'original')
+  assert.equal(calls.at(-1).expectedKind, 'service')
+  saved = { ...saved, status: 'unknown', error: 'Missing supervisor heartbeat' }
+  for (const op of ['cancel', 'forget', 'serviceStop', 'serviceRestart']) {
+    const result = await http(op, request)
+    assert.equal(result.status, 409)
+    assert.match(result.error, /heartbeat/)
+    assert.equal(calls.at(-1).op, 'log')
+  }
+  saved = { kind: 'task', status: 'running' }
+  state.worker = () => { state.policy = 'workspace-write'; return saved }
+  assert.equal((await http('cancel', request)).status, 403)
+  assert.equal(calls.at(-1).op, 'log')
+  state.worker = req => req.op === 'log' ? saved : { status: 'stopping' }
+  assert.equal((await http('cancel', request)).status, 'stopping')
+  assert.equal(calls.at(-1).op, 'cancel')
+  assert.equal(calls.at(-1).expectedContainer, null)
+})
+
 test('quick preview chooses a separate loopback listener and releases it on close or scope change', async t => {
   const { http, inspect, binding, state } = fixture(t)
   const service = createServer().listen(0, '127.0.0.1')

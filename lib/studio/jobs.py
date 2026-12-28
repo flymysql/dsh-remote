@@ -3,26 +3,94 @@ def summary(path):
     info = load(path / "progress") if (path / "progress").exists() else dict(status="starting", heartbeat=meta["created"])
     if info["status"] in ("running", "starting", "stopping") and time.time() - info["heartbeat"] > 20:
         info["status"] = "unknown"
+        info["error"] = "No supervisor heartbeat for 20 seconds. Check the remote process."
+    elif info["status"] in ("running", "starting") and (path / "cancel").exists():
+        info["status"] = "stopping"
     if (path / "failure").exists():
         info["error"] = (path / "failure").read_text()
+    if info["status"] == "unknown":
+        info["exitConfirmed"] = False
+        info.setdefault("error", "Process exit unconfirmed. Check the remote process.")
+    elif meta.get("container") and info["status"] in ("cancelled", "timed-out"):
+        # Ordinary tasks only stop the Docker client. Keep the task status
+        # compatible with prior versions without claiming its children exited.
+        info["exitConfirmed"] = (meta.get("kind") == "service" and bool(meta.get("containerId"))
+                                 and meta.get("containerControl") == "stdin-v1")
+        if not info["exitConfirmed"]:
+            info["warning"] = "Docker client stopped. Processes inside the container may still be running."
     return dict(meta, **info)
 
 
-def _read_combined_log(task, offset, max_bytes=49152):
-    head_file = task / "output"
-    tail_file = task / "tail"
-    head = head_file.read_bytes() if head_file.exists() else b""
-    tail = tail_file.read_bytes() if tail_file.exists() else b""
-    if not tail:
-        return head[offset:offset + max_bytes]
-    meta = summary(task)
-    omitted = max(0, int(meta.get("omittedBytes") or 0))
-    if omitted > 0:
-        banner = f"\n\n--- [unidock log truncated: {omitted} bytes omitted between head and tail] ---\n\n".encode()
-        combined = head + banner + tail
-    else:
-        combined = head + tail
-    return combined[offset:offset + max_bytes]
+def _read_job_log(task, offset, follow, limit=49152):
+    """Offsets count original output bytes, never the synthetic gap notice."""
+    import codecs
+    import fcntl
+
+    def part(path, start, size):
+        if size <= 0:
+            return b""
+        with path.open("rb") as stream:
+            stream.seek(start)
+            return stream.read(size)
+
+    def complete(data):
+        # Leave at most three bytes for the next page, including a live
+        # partial write. Preserve arbitrary bytes inside a binary log.
+        return data[:codecs.utf_8_decode(data, "replace", False)[1]]
+
+    # The monitor replaces tail and progress as a pair under this lock.
+    # Older jobs only have output or omit the split-buffer metadata.
+    with (task / "meta").open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        meta = summary(task)
+        head, tail = task / "output", task / "tail"
+        head_len = head.stat().st_size if head.exists() else 0
+        tail_len = tail.stat().st_size if tail.exists() else 0
+        gap = max(0, int(meta.get("omittedBytes") or 0)) if tail_len else 0
+        tail_start = head_len + gap
+        end = tail_start + tail_len
+
+        def reply(cursor, data, skipped=0):
+            return dict(meta, offset=cursor, skippedBytes=skipped, chunk=base64.b64encode(data).decode())
+
+        if offset >= end:
+            return reply(offset, b"")
+        cursor = offset
+        prefix = b""
+        # Leave room for the gap notice and UTF-8 alignment.
+        notice_space = 128
+        if follow and end - offset > limit:
+            # A live viewer or a handoff needs the latest page immediately.
+            cursor = max(tail_start if gap else 0, end - limit + notice_space)
+        elif gap and offset < tail_start:
+            # Ordinary readers can page through the head, then jump the gap.
+            if offset < head_len:
+                prefix = complete(part(head, offset, min(limit, head_len - offset)))
+                # Cross the gap only with room for a complete UTF-8 character.
+                if len(prefix) > limit - notice_space - 4:
+                    return reply(offset + len(prefix), prefix)
+            cursor = tail_start
+
+        skipped = cursor - offset - len(prefix)
+        remaining = limit - len(prefix) - (notice_space if skipped else 0)
+        # Without a gap the two files form one byte stream. A character may
+        # straddle the file boundary, so decode only after joining the bytes.
+        data = part(head, cursor, min(remaining, head_len - cursor))
+        if tail_len and cursor + len(data) >= tail_start:
+            data += part(tail, cursor + len(data) - tail_start, remaining - len(data))
+        if cursor + len(data) < end or meta["status"] in ("running", "starting", "stopping"):
+            data = complete(data)
+        next_offset = cursor + len(data)
+        if skipped:
+            # The oldest retained byte may be a UTF-8 continuation byte.
+            for _ in range(3):
+                if not data or not 0x80 <= data[0] <= 0xbf:
+                    break
+                data = data[1:]
+                skipped += 1
+            reason = "between head and tail" if gap and cursor == tail_start else "before latest page"
+            prefix += f"\n\n--- [unidock log truncated: {skipped} bytes omitted {reason}] ---\n\n".encode()
+        return reply(next_offset, prefix + data, skipped)
 
 
 # Docker starts each exec in its own session. Refuse to run if the shell is
@@ -47,6 +115,15 @@ echo "dsh-exit:$status" >&2
 kill -KILL "-$$"
 exit 125
 """
+
+
+def require_control_target(meta, req):
+    if "expectedContainer" in req:
+        require((meta.get("container") or None) == req["expectedContainer"], "Task container changed")
+    if "expectedId" in req:
+        require((meta.get("containerId") or None) == req["expectedId"], "Service container changed")
+    if "expectedKind" in req:
+        require((meta.get("kind") or "task") == req["expectedKind"], "Task kind changed")
 
 
 def require_service_control(meta):
@@ -116,7 +193,14 @@ def jobs(req):
         handle.stdin.close()
         return summary(task)
     task = folder / key(req["id"])
+    if op == "log":
+        offset = max(0, int(req.get("offset", 0)))
+        if req.get("metadataOnly") is True:
+            return dict(summary(task), offset=offset, chunk="")
+        return _read_job_log(task, offset, req.get("tail") is True)
     meta = summary(task)
+    if op in ("cancel", "forget"):
+        require_control_target(meta, req)
     if op == "cancel":
         require_service_control(meta)
         require(meta["status"] in ("running", "starting", "stopping"), "Task is not running")
@@ -124,8 +208,7 @@ def jobs(req):
         return dict(meta, status="stopping")
     if op == "forget":
         require(meta["status"] in ("failed", "succeeded", "cancelled", "timed-out"), "Task has not finished")
+        require(meta.get("exitConfirmed") is not False, "Process exit unconfirmed. Keep the job record.")
         shutil.rmtree(task)
         return dict(removed=meta["id"])
-    offset = max(0, int(req.get("offset", 0)))
-    data = _read_combined_log(task, offset, 49152)
-    return dict(meta, offset=offset + len(data), chunk=base64.b64encode(data).decode())
+    raise ValueError("Unknown job operation")
