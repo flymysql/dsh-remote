@@ -1,59 +1,50 @@
-# 静态验证配图在页面里的几何（不依赖浏览器加载，避开 headless 下 lazy 不触发）。
-#
-# 判据随方案演进过两次，这里只保留**当前方案**的要求：
-#   方案：并排图竖向排列，各自 width:100% + height:auto + 逐图 max-width 上限，
-#         绝不放大位图（放大位图 = 模糊）。
-#   （旧的"固定 height + object-fit:cover"方案已被否决：它会把 595x224 的扁图
-#     放大 1.6 倍而模糊，而那正是当初踩过的坑。）
+# 静态检查工作区预览。切换页签前，浏览器可能尚未加载隐藏的图片。
 import re
 import sys
+from pathlib import Path
+
 from PIL import Image
 
-html = open('docs/index.html', encoding='utf-8').read()
+docs = Path(__file__).resolve().parents[1] / 'docs'
+html = (docs / 'index.html').read_text(encoding='utf-8')
+css = re.search(r'<style>(.*?)</style>', html, re.S).group(1)
 
 
-def rule(sel):
-    m = re.search(re.escape(sel) + r'\s*\{([^}]*)\}', html)
-    return m.group(1).strip() if m else None
+def rule(selector):
+    match = re.search(r'(?:^|})\s*' + re.escape(selector) + r'\s*{([^}]*)}', css)
+    if not match:
+        return {}
+    return dict(re.findall(r'([\w-]+)\s*:\s*([^;]+)', match.group(1)))
 
 
-shots_css = rule('.shots figure img') or rule('.shots figure img')
-wide_css = rule('figure.wide')
-shots_grid = rule('.shots')
-
-print('页面引用的配图:')
-for rel in re.findall(r'src="\./(shots/[^"]+)"', html):
-    im = Image.open('docs/' + rel)
-    print(f'  {rel:32} natural={im.size[0]}x{im.size[1]}')
-
-print('\nCSS 约束:')
-print('  .shots            ->', (shots_grid or '(无)').replace('\n', ' ')[:90])
-print('  .shots figure img ->', (shots_css or '(未定义)').replace('\n', ' ')[:110])
-
+# 窄图由各自的选择器限制宽度，宽图受外层 .wrap 限制。
 problems = []
+wrap = re.match(r'min\((\d+)px,', rule('.wrap').get('width', ''))
+if not wrap:
+    sys.exit('无法确定 .wrap 的最大宽度')
+max_width = int(wrap[1])
+panels = re.findall(r'<div class="shot-panel"[^>]* id="([^"]+)"[^>]*>\s*<img ([^>]+)>', html)
+if not panels or len(panels) != html.count('class="shot-panel"'):
+    problems.append('未能读取所有工作区预览图')
 
-if not shots_css:
-    problems.append('.shots figure img 未定义')
-else:
-    # 方案要求：按比例 + 不放大。若回到"固定高度 + cover"就是倒退。
-    if 'height' in shots_css and 'auto' not in shots_css:
-        problems.append('.shots figure img 设了非 auto 高度：会拉伸/压扁位图')
-    if 'object-fit' in shots_css and 'cover' in shots_css:
-        problems.append('.shots figure img 用了 object-fit:cover：扁图会被放大而模糊')
+for panel, attributes in panels:
+    attrs = dict(re.findall(r'(\w+)="([^"]*)"', attributes))
+    with Image.open(docs / attrs['src']) as image:
+        width, height = image.size
+    if (attrs.get('width'), attrs.get('height')) != (str(width), str(height)):
+        problems.append(f'{panel} 标注尺寸与原图 {width}×{height} 不符')
 
-# 逐图必须有 max-width 上限（防止位图被拉到容器宽度而放大）
-inline = re.findall(r'class="shots"[\s\S]*?</div>', html)
-caps = re.findall(r'style="max-width:(\d+)px"', inline[0] if inline else '')
-n_imgs = len(re.findall(r'src="\./shots/', inline[0] if inline else ''))
-print(f'\n并排区: {n_imgs} 张图, {len(caps)} 个 max-width 上限: {caps}')
-if len(caps) < n_imgs:
-    problems.append(f'并排区有 {n_imgs} 张图但只有 {len(caps)} 个 max-width 上限')
+    style = {**rule('img'), **rule('.shot-panel img'), **rule(f'#{panel} img')}
+    if style.get('height') != 'auto' or style.get('object-fit') == 'cover':
+        problems.append(f'{panel} 可能拉伸或裁剪原图')
+    if style.get('width') != '100%':
+        problems.append(f'{panel} 未按容器宽度自适应')
+    cap = re.fullmatch(r'(\d+)px', style.get('max-width', ''))
+    limit = int(cap[1]) if cap else max_width
+    if limit > width:
+        problems.append(f'{panel} 宽度上限 {limit}px 超出原图宽度 {width}px')
+    print(f'{panel}  {width}×{height}  最大宽度 {limit}px')
 
-# 上限不得超过图片真实宽度（否则就是放大）
-for cap, rel in zip(caps, re.findall(r'src="\./(shots/[^"]+)"', inline[0] if inline else '')):
-    im = Image.open('docs/' + rel)
-    if int(cap) > im.size[0]:
-        problems.append(f'{rel}: max-width {cap} > 实际宽度 {im.size[0]}（会放大）')
-
-print('\n问题:', '; '.join(problems) if problems else '无')
+for problem in problems:
+    print(problem, file=sys.stderr)
 sys.exit(1 if problems else 0)

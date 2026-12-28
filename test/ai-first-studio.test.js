@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { EventEmitter, once } from 'node:events'
+import { createServer } from 'node:net'
 import { createStudio } from '../lib/studio.js'
 import { createSshPreflightProbe, runBundle } from '../lib/engine/core/bundle-runner.js'
 import { serializeBundleYaml } from '../lib/engine/core/bundle.js'
@@ -22,10 +24,14 @@ function fixture(t) {
   writeFileSync(join(mirrorDir, 'AGENTS.md'), 'Run tests before reporting results.')
   const sessionId = 'agent-a'
   const state = { policy: 'workspace-write', official: false }
+  const events = new EventEmitter()
+  const dispose = () => events.emit('session/disposed', { id: sessionId })
+  t.after(dispose)
   const calls = []
   const audit = []
   const pool = {
     platform: 'linux',
+    connect: async () => new EventEmitter(),
     async exec(command, { stdin }) {
       const request = JSON.parse(JSON.parse(stdin.split('\n')[1].slice('REQUEST = json.loads('.length, -1)))
       calls.push(request)
@@ -39,7 +45,7 @@ function fixture(t) {
   }
   const binding = { bound: true, ws: '/srv/project', mirrorDir, host: 'dev', username: 'dev', port: 22, pool }
   const studio = createStudio({
-    ctx: { effect() {} }, home: root, unidockHome: join(root, '.unidock'),
+    ctx: { effect() {}, on: events.on.bind(events) }, home: root, unidockHome: join(root, '.unidock'),
     getAgent: id => id === sessionId ? { session: { id } } : null,
     official: () => state.official, mode: () => state.policy, bindingForSession: async () => binding,
     audit: (op, action, code) => audit.push({ op, action, code }),
@@ -49,7 +55,7 @@ function fixture(t) {
   const http = (op, data = {}) => studio.route.handler({
     method: 'POST', headers: { 'x-dsh-studio': '2' }, body: JSON.stringify({ sessionId, op, ...data }),
   }, {})
-  return { root, state, calls, audit, binding, inspect, http }
+  return { root, state, calls, audit, binding, inspect, http, dispose }
 }
 
 test('rw_studio coordinates shared tasks, exclusive claims, directed messages and review handoffs', async t => {
@@ -108,6 +114,7 @@ test('AI manages owned services through the worker, issues and revokes a scoped 
   assert.deepEqual((await inspect('handoffList')).grants, [])
   const restarted = await inspect('serviceRestart', { id })
   assert.notEqual(restarted.id, id)
+  assert.equal((await inspect('log', { id })).status, 'cancelled')
   assert.equal((await inspect('serviceStop', { id: restarted.id })).status, 'stopping')
   for (const action of ['serviceStart', 'serviceRestart', 'serviceStop', 'handoffShare', 'handoffRevoke']) {
     assert.equal(audit.filter(e => e.action === action && e.code === 0).length, 1)
@@ -189,6 +196,111 @@ test('agent allowlist, policy, official mode, UI confirmation and Docker pinning
   container.id = 'replaced'
   await assert.rejects(inspect('serviceStart', { ...spec, container: 'dev' }), /CONTAINER_REPLACED/)
   assert.equal((await inspect('runtimeClear')).bound, false)
+})
+
+test('service management keeps the resolved mount and checks the original container before restart', async t => {
+  const { inspect, state, calls } = fixture(t)
+  state.policy = 'danger-full-access'
+  const container = { name: 'app', id: 'first', running: true, status: 'running', networkMode: 'bridge',
+    mounts: [{ source: '/srv/project', target: '/app' }], ports: [] }
+  const spec = { name: 'web', command: 'serve', container: 'app' }
+  state.worker = req => {
+    if (req.op === 'runtimeInspect') return { available: true, containers: [container] }
+    if (req.op === 'log') return { ...spec, containerId: 'first' }
+    return {}
+  }
+  await inspect('serviceStart', spec)
+  assert.equal(calls.at(-1).directory, '/app')
+  assert.equal(calls.at(-1).containerId, 'first')
+  await inspect('serviceRestart', { id: 'web' })
+  assert.equal(calls.at(-1).expectedId, 'first')
+  container.id = 'second'
+  await assert.rejects(inspect('serviceRestart', { id: 'web' }), /no longer available/)
+  await inspect('runtimeBind', { container: 'app' })
+  await assert.rejects(inspect('serviceStart', { ...spec, expectedId: 'first' }), /Container ID changed/)
+  await assert.rejects(inspect('serviceRestart', { id: 'web' }), /Rebind the original/)
+  state.policy = 'workspace-write'
+  await assert.rejects(inspect('serviceStop', { id: 'web' }), /full access/)
+  assert.equal(calls.filter(c => c.op === 'serviceRestart').length, 1)
+})
+
+test('quick preview chooses a separate loopback listener and releases it on close or scope change', async t => {
+  const { http, inspect, binding, state } = fixture(t)
+  const service = createServer().listen(0, '127.0.0.1')
+  t.after(() => service.close())
+  await once(service, 'listening')
+  const { scope } = await http('info')
+  const args = { scope, autoListen: true, targetPort: service.address().port }
+  assert.equal((await http('preview', args)).status, 403)
+  await assert.rejects(inspect('preview', args), /unsupported/)
+  args.confirmed = true
+  const { url, targetPort } = await http('preview', args)
+  assert.equal(new URL(url).hostname, '127.0.0.1')
+  assert.notEqual(Number(new URL(url).port), targetPort)
+  assert.equal(targetPort, service.address().port)
+  assert.equal((await http('preview', { ...args, listenPort: 0 })).status, 400)
+  assert.equal((await http('preview', { ...args, targetPort: 80 })).status, 400)
+  assert.equal((await http('info')).preview, url)
+  state.worker = () => ({ services: [], ports: [] })
+  assert.equal((await http('liveSummary')).preview, url)
+  assert.equal((await http('closePreview', args)).closed, true)
+  assert.equal((await http('info')).preview, '')
+  const listenPort = Number(new URL(url).port)
+  assert.equal((await http('preview', { ...args, listenPort, autoListen: false })).url, url)
+  binding.ws = '/srv/another'
+  assert.equal((await http('info')).preview, '')
+  const reused = createServer().listen(listenPort, '127.0.0.1')
+  t.after(() => reused.close())
+  await once(reused, 'listening')
+})
+
+test('a disposed session cannot finish starting a preview', async t => {
+  const { http, binding, dispose } = fixture(t)
+  const { scope } = await http('info')
+  const connecting = Promise.withResolvers()
+  const connected = Promise.withResolvers()
+  binding.pool.connect = () => { connecting.resolve(); return connected.promise }
+  const opening = http('preview', { scope, autoListen: true, confirmed: true, targetPort: 8080 })
+  await connecting.promise
+  dispose()
+  const client = new EventEmitter()
+  connected.resolve(client)
+  assert.equal((await opening).status, 409)
+  assert.equal(client.listenerCount('close'), 0)
+  assert.equal((await http('info')).preview, '')
+})
+
+test('bound container preview selects published TCP over a same-number host port and rejects stale mappings', async t => {
+  const { inspect, http, state, calls } = fixture(t)
+  state.policy = 'danger-full-access'
+  const { scope } = await http('info')
+  const container = { name: 'dev', id: 'abc123', running: true, status: 'running', networkMode: 'bridge',
+    mounts: [{ source: '/srv/project', target: '/app' }], ports: [
+      { containerPort: 3000, hostPort: 15200, protocol: 'udp', hostIp: '0.0.0.0' },
+      { containerPort: 3000, hostPort: 15300, protocol: 'tcp', hostIp: '::1' },
+      { containerPort: 3000, hostPort: 15400, protocol: 'tcp', hostIp: '127.0.0.1' },
+    ] }
+  const service = { status: 'running', label: 'web', port: 3000, container: 'dev', containerId: 'abc123' }
+  state.worker = req => req.op === 'runtimeInspect'
+    ? { available: true, containers: [container] }
+    : { services: [service], ports: [{ scope: 'host', port: 3000 }] }
+  const args = { scope, confirmed: true, autoListen: true, containerPort: 3000, targetPort: 15400 }
+  assert.equal((await http('preview', args)).status, 409)
+  await inspect('runtimeBind', { container: 'dev' })
+  const { ports } = await http('liveSummary')
+  assert.equal(ports.find(p => p.scope === 'host').targetPort, 3000)
+  assert.equal(ports.find(p => p.scope === 'container-published').targetPort, 15400)
+  assert.equal((await http('preview', args)).targetPort, 15400)
+  assert.equal(calls.at(-1).expectedId, 'abc123')
+  await inspect('runtimeClear')
+  assert.equal((await http('info')).preview, '')
+  await inspect('runtimeBind', { container: 'dev' })
+  container.ports[2].hostPort = 15500
+  assert.equal((await http('preview', args)).status, 409)
+  container.ports.pop()
+  assert.equal((await http('preview', args)).status, 409)
+  container.id = 'replaced'
+  assert.match((await http('preview', args)).error, /CONTAINER_REPLACED/)
 })
 
 test('agent and UI serialize writes while liveSummary remains available', async t => {

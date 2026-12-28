@@ -56,7 +56,10 @@ const run = spawnSync(
   // client.js statement-coverage wobble (42.7…55.1% on identical code).
   // Serial + natural exit makes every chain land identically every run; the
   // 40s per-test timeout is still the watchdog against a genuinely hung file.
-  ['--import', './test/setup-telemetry-off.mjs', '--import', './test/setup-coverage.mjs', '--test', '--test-timeout=40000', '--test-concurrency=1'],
+  // Leave the only flush to Node's natural exit. An explicit v8.takeCoverage()
+  // resets counters, and a second snapshot in the same millisecond can overwrite
+  // the complete file with just Node's shutdown code on both Node 22 and 24.
+  ['--import', './test/setup-telemetry-off.mjs', '--test', '--test-timeout=40000', '--test-concurrency=1'],
   // The whole suite's TAP plus V8 diagnostics must fit. The Node default is
   // only 1 MiB; when it is exceeded spawnSync throws ENOBUFS and no test
   // summary reaches the log. Also keep run.error/signal visible below — a

@@ -7,6 +7,7 @@ Backward compatible with legacy readers that only read `output`.
 """
 import json
 import os
+import re
 import selectors
 import signal
 import subprocess
@@ -53,35 +54,55 @@ def report(status, code=None):
 def supervise():
     global total, head_written, tail_buf
     report("starting")
+    docker_service = options.get("dockerService")
     with (folder / "output").open("wb", buffering=0) as output:
-        proc = subprocess.Popen(options["argv"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, start_new_session=True)
+        proc = subprocess.Popen(options["argv"], stdin=subprocess.PIPE if docker_service else subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE if docker_service else subprocess.STDOUT,
+                                start_new_session=True)
         with selectors.DefaultSelector() as events:
             events.register(proc.stdout, selectors.EVENT_READ)
+            if docker_service:
+                events.register(proc.stderr, selectors.EVENT_READ)
+                control = b""
             stopping = None
+            sent_signal = None
             last = 0
             tail_dirty = False
-            while True:
+            while events.get_map() or proc.poll() is None:
                 now = time.time()
                 if not stopping and ((folder / "cancel").exists() or now - started >= options["timeout"]):
                     stopping = now
-                if stopping:
-                    try:
-                        os.killpg(proc.pid, signal.SIGTERM if now - stopping < 3 else signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                    if docker_service:
+                        # EOF reaches the in-container watcher. Killing only the
+                        # client leaves its service and listening port alive.
+                        proc.stdin.close()
+                if stopping and docker_service and now - stopping >= 4:
+                    proc.kill()
+                    break
+                if stopping and not docker_service:
+                    # Each shutdown phase signals the group once. A second
+                    # TERM can interrupt cleanup or hit EPERM on macOS as
+                    # the last process exits between pipe EOF and wait().
+                    sig = signal.SIGTERM if now - stopping < 3 else signal.SIGKILL
+                    if sig != sent_signal:
+                        try:
+                            os.killpg(proc.pid, sig)
+                        except ProcessLookupError:
+                            pass
+                        sent_signal = sig
                 if now - last >= 1:
                     if tail_dirty:
                         flush_tail()
                         tail_dirty = False
                     report("stopping" if stopping else "running")
                     last = now
-                if events.select(0.25):
-                    chunk = os.read(proc.stdout.fileno(), 65536)
-                    if not chunk and proc.poll() is not None:
-                        break
+                for event, _ in events.select(0.25):
+                    chunk = os.read(event.fd, 65536)
                     if not chunk:
-                        time.sleep(0.1)
+                        events.unregister(event.fd)
+                        continue
+                    if event.fileobj is proc.stderr:
+                        control = (control + chunk)[-500:]
                         continue
                     offset = 0
                     if head_written < head_limit:
@@ -101,7 +122,20 @@ def supervise():
                     total += len(chunk)
         if tail_dirty:
             flush_tail()
-        code = proc.wait()
+        code = proc.wait(timeout=1)
+        if docker_service:
+            # The supervisor ends its whole group with SIGKILL even on
+            # natural exit. Recover the command's status after group cleanup,
+            # including when a cancel arrived too late to stop the command.
+            natural = re.search(rb"(?:^|\n)dsh-exit:([0-9]{1,3})\n\Z", control)
+            if code == 137 and natural and int(natural[1]) <= 255:
+                code = int(natural[1])
+                stopping = None
+            elif not (code == 137 and stopping and re.search(rb"(?:^|\n)dsh-stop\n\Z", control)):
+                (folder / "failure").write_text("Docker service exit unconfirmed. Check the container. "
+                                                + control.decode(errors="replace"))
+                report("unknown", code)
+                return
         report(("cancelled" if (folder / "cancel").exists() else "timed-out") if stopping else
                ("failed" if code else "succeeded"), code)
 
@@ -110,4 +144,4 @@ try:
     supervise()
 except Exception as error:
     (folder / "failure").write_text(str(error)[:500])
-    report("failed", 1)
+    report("unknown" if options.get("dockerService") else "failed", 1)

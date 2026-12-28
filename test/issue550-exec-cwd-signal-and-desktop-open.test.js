@@ -36,16 +36,24 @@ test('#550: wrapRemoteExecCwd formats cwd for Windows cmd, PowerShell, persisten
 })
 
 test('#550: rw_dsh_install forwards exec.signal and fails with [cancelled] when aborted', async (t) => {
+  const ac = new AbortController()
+  let host, abortTimer
   const ssh = await startFakeSsh({
     onExec(cmd) {
-      if (cmd.includes('uname')) return { stdout: 'Linux\n', code: 0 }
+      if (!cmd.includes('command -v dsh')) return null
+      // A slow handshake must not turn this into a pre-aborted call.
+      abortTimer = setTimeout(() => ac.abort(), 150)
       return { stdout: '', code: 0, delayMs: 5000 }
     },
   })
-  t.after(() => ssh.close())
+  t.after(async () => {
+    clearTimeout(abortTimer)
+    try { await host?.dispose() } finally { await ssh.close() }
+  })
   const m = machine({ id: 'm1', host: '127.0.0.1', port: ssh.port, username: 'root', password: 'pw', hostKeyMode: 'off' })
-  const host = await createHost({ machines: [m], currentId: m.id })
-  t.after(() => host.dispose())
+  // The mirror binds the session. Setting currentId would also start an
+  // unrelated SSH restore that can reconnect while the listener shuts down.
+  host = await createHost({ machines: [m] })
 
   const mirror = path.join(host.root, `127.0.0.1-root-${ssh.port}`, 'proj')
   mkdirSync(mirror, { recursive: true })
@@ -53,8 +61,6 @@ test('#550: rw_dsh_install forwards exec.signal and fails with [cancelled] when 
     host: '127.0.0.1', port: ssh.port, username: 'root', remotePath: '/srv/proj',
   }))
 
-  const ac = new AbortController()
-  setTimeout(() => ac.abort(), 150)
   await assert.rejects(
     () => host.tool('rw_dsh_install').execute({ probeOnly: true }, {
       agent: { session: { id: 's1', header: { cwd: mirror } } },
@@ -62,6 +68,7 @@ test('#550: rw_dsh_install forwards exec.signal and fails with [cancelled] when 
     }),
     /rw_dsh_install \[cancelled\]/,
   )
+  assert.ok(ssh.execLog.some(cmd => cmd.includes('command -v dsh')))
 })
 
 test('#550: openLocalPath reports non-zero xdg-open exit as failure and runPick treats Linux zenity exit 1 as cancelled', { skip: process.platform !== 'linux' }, async (t) => {

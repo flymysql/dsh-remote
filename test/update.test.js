@@ -619,6 +619,19 @@ test('fetchLatestVersion reports a plain network failure', async () => {
   } finally { globalThis.fetch = real }
 })
 
+test('a prerelease advertised as npm latest never reaches the stable automatic updater', async () => {
+  const real = globalThis.fetch
+  try {
+    globalThis.fetch = async url => {
+      if (!String(url).includes('registry.npmjs.org')) throw new Error('no GitHub fallback fixture')
+      return { ok: true, status: 200, json: async () => ({ version: '2.3.0-rc.1' }) }
+    }
+    const result = await fetchLatestVersion(100)
+    assert.equal(result.reason, 'malformed')
+    assert.equal(result.version, undefined)
+  } finally { globalThis.fetch = real }
+})
+
 test('fetchLatestVersion rejects a malformed payload rather than returning junk', async () => {
   const real = globalThis.fetch
   try {
