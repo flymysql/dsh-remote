@@ -131,29 +131,31 @@ Automatic mode starts checking immediately when enabled, checks every 30 minutes
 
 ### DSH version compatibility
 
-**DSH 0.4.0-alpha.1** requires dsh-remote 2.2.0 or a later release that explicitly supports it. If Plugin Hub selects an older version, enter `dsh-remote@2.2.0` in **Add plugin** and restart DSH.
+**DSH 0.4.0-rc.1, 0.4.0-alpha.3 and 0.4.0-alpha.2** require dsh-remote 2.2.1 or a later release that explicitly supports your host ([#664](https://github.com/flymysql/dsh-remote/issues/664)). If Plugin Hub selects 2.2.0, enter `dsh-remote@2.2.1` in **Add plugin**. On Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.2.1` locally. Restart DSH and refresh the page. Support for 0.4.0-alpha.1 started in 2.2.0.
 
-**DSH 0.3.0-rc.4 rejects 2.0.0 ([#461](https://github.com/flymysql/dsh-remote/issues/461)).** In Desktop, open **Plugins → Add plugin** and enter `dsh-remote@2.2.0`. For Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.2.0`. Restart DSH after installation. Version 2.0.1 adds rc.4 support, so no compatibility exemption is needed.
+In 2.2.1, the built-in file browser reads remote files using the new workspace roots, including in multi-folder workspaces. Requests with an explicit host ID stay with DSH. You can select a remote folder when editing a workspace and see its SSH host and directory in the session’s **Environment** section.
+
+**DSH 0.3.0-rc.4 rejects 2.0.0 ([#461](https://github.com/flymysql/dsh-remote/issues/461)).** In Desktop, open **Plugins → Add plugin** and enter `dsh-remote@2.2.1`. For Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.2.1`. Restart DSH after installation. Version 2.0.1 adds rc.4 support, so no compatibility exemption is needed.
 
 **DSH 0.3.0-rc.3 rejects 1.6.11 ([#453](https://github.com/flymysql/dsh-remote/issues/453)).** During pnpm’s [default 24-hour waiting period](https://pnpm.io/settings/dependency-resolution#minimumreleaseage), both a bare package name and `@latest` can select an older release. Use `dsh-remote@2` to request the 2.x line or enter `dsh-remote@2.0.0` in the **Package name or address** field under **Add plugin**. `dsh-remote@1.6.12` also supports rc.3. The plugin’s automatic updater is enabled by default and may upgrade it to 2.x. If your environment strictly enforces the waiting period, retry once the release is old enough. Leave compatibility checks enabled.
 
-The plugin supports the 0.1 and 0.2 versions listed below plus `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.3.0-rc.5` and `0.4.0-alpha.1`. DSH checks compatibility before loading a bundle. When the versions are incompatible, it skips the entire bundle, including the settings panel and `rw_*` tools. The log shows a message like this.
+DSH checks compatibility before loading a bundle. When the versions are incompatible, it skips the entire bundle, including the settings panel and `rw_*` tools. The log shows a message like this.
 
 ```
 dsh: skipping profile bundle "dsh-remote": Error: Plugin dsh-remote@… is incompatible …
 ```
 
-A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with exact exceptions for the verified `0.2.3-alpha.4`, `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.3.0-rc.5` and `0.4.0-alpha.1`. These loaders prefer top-level `engines.dsh`, while normal npm peer resolution uses default semver rules; both are covered. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
+A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with exact exceptions for the verified `0.2.3-alpha.4`, `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.3.0-rc.5`, `0.4.0-alpha.1`, `0.4.0-alpha.2`, `0.4.0-alpha.3` and `0.4.0-rc.1`. These loaders prefer top-level `engines.dsh`, while normal npm peer resolution uses default semver rules. The package covers both checks. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
 
 ### Official SSH Environment coexistence
 
 Execution remains on the existing `rw_*` / dsh-remote path by default; workspaces are not migrated automatically. To opt in:
 
-1. Enable the official exec-host client bundle in the same Web profile (`@deepseek-ai/dsh-client-ui-exec-host` on 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4 and 0.3.0-rc.5, `@deepseek-ai/dsh-client-ui-environment` on 0.2.3-alpha.4) so the concrete `Host` alias used by your workspace is registered as an exec host. Using official exec-host independently in a plain local workspace does not require this plugin.
-2. Create the dsh-remote mirror through **that same alias**, open a session in it, then click **Use official SSH** in the session header or call `rw_environment(action="official")`. The plugin validates the alias, official handle and canonical directory before recording through the host service (`execHostPolicy` and `execHosts` on 0.4.0-alpha.1, `toolExecHosts` on 0.3.0 RCs, `toolEnvironments` on 0.2.3-alpha.4). Literal connections, mismatched directories, Windows and other connection types keep the existing path.
+1. Enable the official exec-host client bundle in the same Web profile (`@deepseek-ai/dsh-client-ui-exec-host` on the supported 0.3.0 and 0.4.0 prereleases listed above, `@deepseek-ai/dsh-client-ui-environment` on 0.2.3-alpha.4) so the concrete `Host` alias used by your workspace is registered as an exec host. Using official exec-host independently in a plain local workspace does not require this plugin.
+2. Create the dsh-remote mirror through **that same alias**, open a session in it, then click **Use official SSH** in the session header or call `rw_environment(action="official")`. The plugin validates the alias, official handle and canonical directory before recording through the host service (`execHostPolicy` and `execHosts` on supported 0.4.0 prereleases, `toolExecHosts` on 0.3.0 RCs, `toolEnvironments` on 0.2.3-alpha.4). Literal connections, mismatched directories, Windows and other connection types keep the existing path.
 3. Use built-in `read` / `write` / `edit` / `grep` / `glob` / `bash` for source, builds and runs. Legacy `rw_*` entries are hidden from native schemas, the PTC SDK and dispatch, leaving only the independent `rw_environment` status/switch entry so plugin SSH cannot bypass official permissions. The header identifies the active backend; **Return to dsh-remote** switches back explicitly.
 
-The file tree, editor, Git diff and terminal keep their workspace binding; only Agent tool execution changes. The remote needs a POSIX shell, supported Node (`^24.22.3 || >=26.13.1`) and a trusted or pinned host key. Restricted shell commands also need an official sandbox runner (normally bubblewrap on Linux); if it is missing, the official error is preserved rather than falling back to plugin SSH. Verification covers the host versions listed above with matching SSH config aliases.
+The file tree, editor, Git diff and terminal keep their workspace binding; only Agent tool execution changes. The remote needs a POSIX shell, supported Node (`^24.22.3 || >=26.13.1`) and a trusted or pinned host key. Restricted shell commands also need an official sandbox runner (normally bubblewrap on Linux); if it is missing, the official error is preserved rather than falling back to plugin SSH. The 0.4.0 coexistence tests run on alpha.1, alpha.2, alpha.3 and rc.1 with matching SSH config aliases.
 
 ### Official Desktop compatibility (experimental)
 
