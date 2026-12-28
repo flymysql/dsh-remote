@@ -55,18 +55,10 @@ assert.equal(srv.fs.readText('/home/user/b.txt'), 'x')   // 真落盘
 
 ## 3. 量化（union 覆盖，`npm run test:coverage`）
 
-`--experimental-test-coverage` 对本仓库**不可用**：测试刻意用 `?host=…` 缓存破坏导入
-`lib/index.js`（插件状态在模块级，共享实例会串味），V8 按 URL 聚合 → 同一源文件被算成 N 份脚本，
-**加测试反而掉百分比**（实测 38%→35%）。`scripts/coverage-union.mjs` 用 `NODE_V8_COVERAGE` +
-`v8.takeCoverage()`（能活过 `--test-force-exit`）按源文件取并集：
+测试通过带有不同查询参数的 URL 加载独立插件实例。V8 按 URL 记录结果，`scripts/coverage-union.mjs` 会去掉查询参数，对同一源文件的覆盖范围取并集。
 
-```
-weighted line coverage: 80.3%   （全部 33 个 lib 文件加权；870+ 条测试，约 50s）
-```
+覆盖率任务使用 `NODE_V8_COVERAGE` 串行运行用例，等待测试进程自然退出，由 Node 写入一次数据。不要在退出钩子中额外调用 `v8.takeCoverage()`。Node 22 和 24 在同一毫秒内写入两次时，第二份快照会覆盖第一份，导致已通过的用例丢失覆盖记录。可用 `NODE_DEBUG_NATIVE=INSPECTOR_PROFILER` 检查同一文件名是否出现两次。
 
-加这套脚手架之前同一指标是 **41.3%**。最弱处（都是「需要真机/真 OS」的分支）：
-`openssh.js` 56%（需要本机 `ssh`，真机夜跑见 nightly.yml）、`binding.js` 66%、
-`hostkey.js` 68%、`forwards.js` 69%、`client.js` 72%、`pool.js` 72%。门禁是双层的：
 `--gate 70` 管加权均值，`--file-gate 60` 管每一个文件的下限（例外在脚本 `FILE_FLOORS`
 里逐条注明原因——当前无例外；若新增例外且之后不再必要，会被 stale 检查点名要求删除）。
 
