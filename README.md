@@ -32,13 +32,13 @@ In DSH, open **Plugins → Add plugin**, enter `dsh-remote@2` in **Package name 
 dsh plugin --profile web add dsh-remote@2
 ```
 
-For **DSH 0.4.0-rc.1**, **0.4.0-alpha.3** or **0.4.0-alpha.2**, install **dsh-remote 2.2.1**. You can upgrade directly from 1.x or earlier 2.x releases. If Plugin Hub selects an older version, enter `dsh-remote@2.2.1` under **Add plugin**. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
+For **DSH 0.4.0-rc.1**, **0.4.0-alpha.3** or **0.4.0-alpha.2**, install **dsh-remote 2.3.0**. You can upgrade directly from 1.x or earlier 2.x releases. If Plugin Hub selects an older version, enter `dsh-remote@2.3.0` under **Add plugin**. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
 
 After installation or an upgrade, restart DSH Web and refresh the page. Check automatic-update status under Settings → Remote workspaces → Preferences.
 
 ### Using Codex, Claude Code, Cursor, or OpenCode? (`unidock`)
 
-The standalone CLI works without DSH. Use it to inspect portable bundles and share a task board. Preview the MCP changes for your editor before applying them. The **2.3.0 development branch** adds the Preview and Team tabs in DSH. The published **2.2.1** plugin keeps its existing workbench.
+The standalone CLI works without DSH. Use it to inspect portable bundles and share a task board. Preview the MCP changes for your editor before applying them. DSH users can skip the global install. Starting with 2.3.0, the plugin checks for a compatible CLI at startup and uses npm to install a private copy if needed. To opt out, set `DSH_REMOTE_AUTO_UNIDOCK=0` before starting DSH. Editor MCP settings only change when you explicitly apply them.
 
 ```bash
 npm install -g unidock
@@ -58,9 +58,9 @@ After reviewing the preview, run `unidock setup codex --apply`. Replace `codex` 
 
 ## AI activity
 
-Open **AI activity** from the remote file tree, file view or Git panel. Select a turn to see what changed and how it was checked.
+Open **AI activity** from the remote file tree, file view or Git panel. In **Progress**, select a turn to see what changed and how it was checked. **Preview** opens a remote service through an SSH tunnel on a free loopback port. **Team** shows shared tasks, owners and messages. Choose **More** for the detailed reports.
 
-These screenshots follow a real DSH Web session. DSH connected to a temporary Linux project over SSH. The locally configured Kimi model fixed a build error in a C routing function, then ran the tests and benchmark. The remote commands had finished while the main session was still generating its summary. Select an image to enlarge it.
+These screenshots show the earlier report layout in a real DSH Web session. DSH connected to a temporary Linux project over SSH. The locally configured Kimi model fixed a build error in a C routing function, then ran the tests and benchmark. The remote commands had finished while the main session was still generating its summary. Select an image to enlarge it.
 
 | Overview | Code impact |
 | --- | --- |
@@ -80,7 +80,7 @@ These screenshots follow a real DSH Web session. DSH connected to a temporary Li
 
 Each run timed 500 batches of 256 C function calls from Python. P99 measures a whole batch, including Python overhead. Host charts sample over SSH only while visible. This host returned no NVIDIA GPU metrics. The call graph here was inferred from the edit, without a full static analysis.
 
-[Remote workspace 2.2](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) covers snapshots, durable tasks and parallel worktrees under **Manual tools**. These tools and live resource charts require Python 3.9+ on a POSIX remote.
+[Remote workspace 2.3](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) covers snapshots, durable tasks and parallel worktrees under **Manual tools**. These tools and live resource charts require Python 3.9+ on a POSIX remote.
 
 ## Local workspaces too
 
@@ -130,7 +130,7 @@ Tool cards show applied changes, actual exit codes and build output, with compil
 
 ## Compatibility and limits
 
-- Primarily targets **DSH Web 0.2.x**. **dsh-remote 2.2.1** supports DSH **0.3.0-rc.1** through **rc.5**, **0.4.0-alpha.1** through **alpha.3** and **0.4.0-rc.1**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
+- Primarily targets **DSH Web 0.2.x**. **dsh-remote 2.3.0** supports DSH **0.3.0-rc.1** through **rc.5**, **0.4.0-alpha.1** through **alpha.3** and **0.4.0-rc.1**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
 - On **0.2.3-alpha.4** and the 0.3.0 and 0.4.0 prereleases listed above, a workspace bound through a concrete SSH config alias can explicitly opt into official SSH Environment / exec-host. The header shows the active backend and lets you switch back. The default is dsh-remote. Official sandbox failures never fall back to plugin SSH. See [coexistence requirements and limits](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#official-ssh-environment-coexistence).
 - Files access the remote host directly; mirrors sync on demand. Drafts live in page memory and can be lost after a crash or forced exit.
 - Manual tools can invoke language servers and LLDB or GDB installed on the remote host. The plugin does not host extensions. Only connect to trusted hosts. The agent runs commands as your configured SSH user.

@@ -26,9 +26,9 @@ unidock ui --open
 
 If the preview looks right, run `unidock setup codex --apply`. The other supported setup targets are `claude`, `cursor`, `opencode` and `all`. Review the changes for each editor you intend to configure.
 
-### DSH integration on the 2.3.0 development branch
+### DSH integration in 2.3.0
 
-The 2.2.1 plugin does not install Unidock. In the 2.3.0 development build, the installed plugin first looks for a compatible stable CLI (0.2.0 or newer). If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
+Starting with 2.3.0, the installed plugin checks for a compatible stable CLI (0.2.0 or newer) in the background when DSH starts. If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
 
 Set `DSH_REMOTE_AUTO_UNIDOCK=0` in the DSH host environment before starting it, or set `autoInstallUnidock: false` in the plugin configuration to disable automatic installation. Existing CLIs remain usable. An unavailable registry does not block the team board or dispatch through an installed agent driver. In workspace-write mode, dispatch requires a local workspace mirror and the resolved working directory must stay inside it. The external CLI runs locally under its own permissions.
 

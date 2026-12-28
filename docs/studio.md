@@ -1,11 +1,11 @@
 # dsh-remote 远程工作台
 
-## 升级到 2.2.1
+## 升级到 2.3.0
 
-1.x 和旧版 2.x 可直接升级到 2.2.1。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+1.x 和旧版 2.x 可直接升级到 2.3.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.2.1
+dsh plugin --profile web add --save-exact dsh-remote@2.3.0
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -14,15 +14,15 @@ dsh plugin --profile web add --save-exact dsh-remote@2.2.1
 
 在 Windows 上连接 POSIX 远端时，可以直接打开会话中指向本地报告的盘符和 UNC 链接。镜像内文件仍从远端读取。如果同步状态损坏，自动推送会暂停。请先对比本地和远端文件，确认要保留的改动，再手动推送。
 
-## 2.3.0 开发版
+## 2.3.0 的 AI 工作记录
 
-以下三个入口位于开发分支。使用正式版 2.2.1 时请参考下方的八个展示视图和手动工具。
+打开「AI 工作记录」后，可在以下三个页签之间切换。页面可见时，当前页签约每 4 秒刷新一次运行状态。
 
-- **进展** 汇总当前轮次的计划、编辑和验证结果。代码影响、构建测试、性能曲线、机器资源、交付物和架构图移到「更多细节」。
+- **进展** 汇总当前轮次的计划、编辑和验证结果。从「更多细节」进入代码影响、构建测试、性能曲线、机器资源、交付文件或调用架构。
 - **预览** 在点击「打开」后通过 SSH 创建仅绑定 `127.0.0.1` 的临时转发，由系统分配空闲端口。浏览器应与 DSH 宿主在同一台机器上。切换页签后可继续查看。「关闭预览」只断开隧道，远端服务会继续运行。已绑定容器的服务需使用 host 网络，或发布可经宿主机 IPv4 回环访问的 TCP 端口。容器被替换时需重新绑定。
 - **协作** 展示共享会话的成员、任务认领和最新消息。使用同一 `UNIDOCK_HOME` 的进程可共享看板。外部 Agent 在本机运行，使用自己的权限。工作区写入模式要求本地镜像，工作目录解析符号链接后必须仍在镜像内。
 
-已安装的开发版插件默认在需要时将 Unidock CLI 安装到 `~/.unidock/runtime`，可通过 `UNIDOCK_HOME` 指定其他根目录。启动 DSH 前设置 `DSH_REMOTE_AUTO_UNIDOCK=0` 或将插件配置 `autoInstallUnidock` 设为 `false` 可关闭自动安装。已有 CLI 仍可使用。编辑器的 MCP 配置需要[手动预览和应用](./unidock.md)。
+插件启动后默认检查本机的 Unidock CLI，缺少兼容版本时会通过 npm 在后台安装到 `~/.unidock/runtime`，可通过 `UNIDOCK_HOME` 指定其他根目录。启动 DSH 前设置 `DSH_REMOTE_AUTO_UNIDOCK=0` 或将插件配置 `autoInstallUnidock` 设为 `false` 可关闭自动安装。已有 CLI 仍可使用。编辑器的 MCP 配置需要[手动预览和应用](./unidock.md)。
 
 ## 从这里开始
 
@@ -32,20 +32,21 @@ dsh plugin --profile web add --save-exact dsh-remote@2.2.1
 
 时间线展示远程工具调用的结果、耗时和编译诊断，耗时条以本轮最长的一项为基准。展开文件查看修改，展开事件查看已记录的输出。命令成功数按调用次数统计。同一主机和工作目录中，相同命令失败后又成功时会标记「重试成功」。这不能证明全部测试都已通过。
 
-概览、代码影响、构建测试、性能、交付物列表和架构视图读取当前会话已加载的记录，不会重新执行命令或启动语言服务器。文件统计只包含已记录的成功编辑，多次编辑按次累计。Shell 写入和历史记录中缺失的内容可能没有显示。
+进展中的历史记录、代码影响、构建测试、性能曲线、交付文件和调用架构使用已加载的会话数据，不会重新执行命令或启动语言服务器。文件统计只包含已记录的成功编辑，多次编辑按次累计。Shell 写入和历史记录中缺失的内容可能没有显示。
 
-## 八个展示视图
+## 各视图的数据来源
 
 | 视图 | 数据和解读 |
 |---|---|
-| 概览 | 展示本轮目标、最新成功写入的 todo_write 计划、执行中步骤、阻塞和最近测试。没有计划时仅统计已观察到的调用，不估算任务完成百分比。 |
+| 进展 | 展示本轮目标、最新成功写入的 todo_write 计划、执行中步骤、阻塞和最近测试。没有计划时仅统计已观察到的调用，不估算任务完成百分比。 |
+| 预览 | 查看当前工作区的服务和运行状态。点击「打开」可建立临时 SSH 隧道。 |
+| 协作 | 展示共享看板中的成员、任务和消息，以及本轮委派工具记录和本次宿主运行期间由当前会话创建的工作树会话。回看历史轮次时实时部分仍对应当前会话。 |
 | 代码影响 | 从成功编辑的差异上下文提取模块、附近定义、依赖及调用名。可能的调用方按其他改动文件里的同名调用匹配。只覆盖可见片段，重载、跨文件解析和动态调用可能不准确。 |
 | 构建测试 | 按次展示命令结果、诊断和重试。支持 Node/TAP、pytest、CTest 等摘要。通过率为通过数除以通过数与失败数之和，跳过数单列。未识别用例数时不推测通过率。 |
-| 性能 | 从本轮最近 120 次调用的命令输出识别 QPS、P99、吞吐量、延迟和 Go Benchmark 等。每条曲线按主机、目录、名称及单位区分，最多 24 组，每组 240 点。首末变化率只反映样本差异，工作负载和参数是否可比由读者判断。 |
-| 资源 | 展示当前绑定主机的 CPU、内存、工作区磁盘和非回环网络。Linux 使用 /proc，有可用 nvidia-smi 时报告 NVIDIA GPU 及显存，macOS 使用系统计数器。仅页面可见时通过 SSH 和 Python 3.9+ 每 5 秒采样，保留最近 60 次。切走暂停，关闭面板后丢弃。CPU 和网络速率需要两个有效样本。内存为系统口径的估算值，网络为各接口合计，可能包含虚拟接口。 |
-| 多 Agent | 展示本轮委派工具记录和本次宿主运行期间由当前会话创建的工作树会话。打开时每 5 秒向宿主读取子会话的状态和最近事件，显示任务、计划、调用和可见回答摘要。回看历史轮次时实时部分仍对应当前会话。 |
-| 交付物 | 从成功编辑、命令输出、编译器目标、重定向和回答链接提取候选路径。明确点击后才读取或下载绝对路径，不自动运行 HTML 或可执行文件。 |
-| 架构 | 从编辑片段推断模块依赖和调用链。可识别 AI 回答中的简单箭头关系和消息序列，复杂 Mermaid 语法可能无法识别。 |
+| 性能曲线 | 从本轮最近 120 次调用的命令输出识别 QPS、P99、吞吐量、延迟和 Go Benchmark 等。每条曲线按主机、目录、名称及单位区分，最多 24 组，每组 240 点。首末变化率只反映样本差异，工作负载和参数是否可比由读者判断。 |
+| 机器资源 | 展示当前绑定主机的 CPU、内存、工作区磁盘和非回环网络。Linux 使用 /proc，有可用 nvidia-smi 时报告 NVIDIA GPU 及显存，macOS 使用系统计数器。仅页面可见时通过 SSH 和 Python 3.9+ 每 5 秒采样，保留最近 60 次。切走暂停，关闭面板后丢弃。CPU 和网络速率需要两个有效样本。内存为系统口径的估算值，网络为各接口合计，可能包含虚拟接口。 |
+| 交付文件 | 从成功编辑、命令输出、编译器目标、重定向和回答链接提取候选路径。明确点击后才读取或下载绝对路径，不自动运行 HTML 或可执行文件。 |
+| 调用架构 | 从编辑片段推断模块依赖和调用链。可识别 AI 回答中的简单箭头关系和消息序列，复杂 Mermaid 语法可能无法识别。 |
 
 例如，以下命令输出会自动生成两条按样本排列的曲线。
 
@@ -60,12 +61,12 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 
 在「AI 工作记录」右上角进入「手动工具」。从文件页进入时会带入当前路径和光标位置。
 
-本版在 DSH 0.3.0-rc.3 上验收。手动工具通过已有的 SSH 连接在 POSIX 远端调用 `python3 -I -`，要求 Python 3.9 及以上。没有常驻安装程序。浏览器和宿主之间复用 DSH 的连接授权。没有项目绑定、处于只读模式、已改用官方 SSH 时，工作台不执行远端命令。设置页不会因为工作台而自动登录。原有文件浏览、编辑和终端仍可独立使用。
+在「运行与联调」管理服务、打开预览或查看实时日志。手动工具通过已有的 SSH 连接在 POSIX 远端调用 `python3 -I -`，要求 Python 3.9 及以上。没有常驻安装程序。浏览器和宿主之间复用 DSH 的连接授权。没有项目绑定、处于只读模式、已改用官方 SSH 时，工作台不执行远端命令。设置页不会因为工作台而自动登录。原有文件浏览、编辑和终端仍可独立使用。
 
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.2.1.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.3.0.tgz
 dsh web
 ```
 
@@ -93,7 +94,9 @@ dsh web
 ]
 ```
 
-「预览」通过当前 SSH 连接，将远端回环服务映射到 DSH 宿主的回环地址。两侧端口范围 1024–65535。需要在 DSH 宿主上使用浏览器。服务禁止 iframe 时可另开标签。用完点击「关闭预览」。
+在「运行与联调」中停止 Docker 服务或服务超时时，插件会请求容器内的服务进程组退出。无法确认退出时会阻止重启。自行脱离进程组的守护进程仍需手动检查。此机制仅适用于服务，普通容器任务仍有上文所述限制。若开发版启动的服务缺少控制信息，请在容器中手动检查并停止旧服务，再用 2.3.0 重新创建。
+
+手动建立预览时，在 1024–65535 范围内指定远端和本机端口。直接点击服务旁的「预览」或「AI 工作记录」中的「打开」时，系统自动分配本机端口。通过 SSH 转发至 DSH 宿主的回环地址后，在该宿主上使用浏览器。服务禁止 iframe 时可另开标签。用完点击「关闭预览」。
 
 ## Git 和并行开发
 
@@ -129,7 +132,7 @@ fixtures | 为边界条件补上回归样例
 - Agent 可用 `rw_studio` 查看任务和日志、等待任务、查看快照差异、工作树或调用语言查询。它不能提交新的工作台任务、创建 PR 或撤销文件。
 - 仅在信任的项目中运行构建、Git、语言服务器和调试器。远端程序使用已登录账户的权限。工作台没有额外的远程操作系统隔离层。
 
-DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 需要 2.2.1 或明确兼容的后续版本。DSH 0.4.0-alpha.1 也可使用 2.2.0。以下回退命令适用于 DSH 0.3.0-rc.3 等仍兼容 1.6.12 的宿主。支持 DSH 0.3.0-rc.4 的最低插件版本是 2.0.1，支持 0.3.0-rc.5 的最低版本是 2.1.2。
+DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 需要 2.2.1 或明确兼容的后续版本。回退至 2.2.1 时，在原 profile 手动安装 `dsh-remote@2.2.1`，详见[升级指南](./migration-1.0.md)。DSH 0.4.0-alpha.1 也可使用 2.2.0。以下回退命令适用于 DSH 0.3.0-rc.3 等仍兼容 1.6.12 的宿主。支持 DSH 0.3.0-rc.4 的最低插件版本是 2.0.1，支持 0.3.0-rc.5 的最低版本是 2.1.2。
 
 ```sh
 dsh plugin --profile web add --save-exact dsh-remote@1.6.12
@@ -137,9 +140,9 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-To upgrade to 2.2.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.2.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.3.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.3.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
-**2.3.0 development only** — Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation. The following sections cover stable 2.2.1.
+Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation.
 
 If you use OpenSSH, check for `<DSH_HOME>/remote-workspaces/known_hosts`. While that file exists, the plugin checks both it and `~/.ssh/known_hosts` in place of custom `UserKnownHostsFile` settings. Either file can supply a matching key. Verify fingerprints and migrate the records you need to your configured SSH files before moving the legacy file aside.
 
@@ -147,11 +150,12 @@ On Windows with a POSIX remote, drive and UNC links outside the mirror open loca
 
 Switch worktrees in the file tree to browse a different checkout while the agent keeps its original working directory. In the Git panel, **Commit history** shows per-file diffs against the first parent.
 
-Open **AI activity** from the remote file tree, file view or Git panel. Overview, Impact, Checks, Benchmarks, Artifacts and Architecture use the loaded transcript. Symbol names and diagram edges are inferred from visible edits and simple arrow notation. Only opening or downloading a file reads its contents. The Agents view combines recorded delegations with the host’s live worktree sessions. Resources samples the current SSH host through Python every five seconds while visible and keeps at most 60 samples in memory. GPU reporting requires NVIDIA tools on Linux. Command totals count attempts, including failed retries. File totals cover recorded edits only. **Manual tools** target DSH Web 0.3.0-rc.3 on POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
+Open **AI activity** from the remote file tree, file view or Git panel. Historical data in Progress, Impact, Checks, Benchmarks, Artifacts and Architecture comes from the loaded transcript. Symbol names and diagram edges are inferred from visible edits and simple arrow notation. Only opening or downloading a file reads its contents. Team shows shared tasks, owners and messages alongside recorded delegations and live worktree sessions. Resources samples the current SSH host through Python every five seconds while visible and keeps at most 60 samples in memory. GPU reporting requires NVIDIA tools on Linux. Command totals count attempts, including failed retries. File totals cover recorded edits only. **Manual tools** require POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
 
 - **Snapshots** compare Git-tracked and unignored files. Capture manually or opt into capture around agent edits for this session. Restore selected files or a hunk after reviewing other writers’ changes. Maximum 24 snapshots, 1 MiB per file and 128 MiB per capture. Restore checks the current revision and leaves the Git index alone.
-- **Tasks** run detached on the remote and retain the first 8 MiB of logs. Choose an existing Docker container and its working directory to run a container task. Stopping the Docker client may leave container processes running.
+- **Tasks** run detached on the remote and retain the first 8 MiB of logs. Choose an existing Docker container and its working directory to run a container task. Stopping the Docker client may leave container processes running for ordinary tasks.
+- **Run & Debug** requests termination of a Docker service’s process group inside the container on stop or timeout. If shutdown cannot be confirmed, the restart is blocked. Check separately for daemons that have left the group. For services created by a development build without shutdown control, check and stop the old process in the container before creating a new service in 2.3.0.
 - **Git** supports staging, committing, branches, stash, conflicts, pushes and draft PRs or MRs through configured gh or glab clients. **Agents** creates up to six independent worktrees and sessions per batch. Commit before merging, stop running tasks and remove only clean, merged worktrees.
 - **Language** queries saved files through clangd, Pyright, gopls, rust-analyzer or TypeScript. Breakpoint runs launch a fresh program with LLDB or GDB.
 - **Workflows** use the current session or another session ID per step. Review targets and commands. Schedule intervals start at five minutes. The DSH host and referenced sessions must be available. Arrange code and artifact transport explicitly. **Preview** opens a loopback-only SSH tunnel for a browser on the DSH host.
-- Plans under `$DSH_HOME/studio-flows/` contain commands. Keep secrets out. Remote data lives under `~/.dsh-remote-studio/`. Stop schedules and jobs before rolling back. On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, keep 2.2.1 or a later compatible version. DSH 0.4.0-alpha.1 can also load 2.2.0. The earliest compatible plugin is 2.0.1 for DSH 0.3.0-rc.4 and 2.1.2 for DSH 0.3.0-rc.5. Do not delete active worktrees.
+- Plans under `$DSH_HOME/studio-flows/` contain commands. Keep secrets out. Remote data lives under `~/.dsh-remote-studio/`. Stop schedules and jobs before rolling back. On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, keep 2.2.1 or a later compatible version. To roll back to 2.2.1, reinstall `dsh-remote@2.2.1` in the same profile. See the [upgrade guide](./migration-1.0.md). DSH 0.4.0-alpha.1 can also load 2.2.0. The earliest compatible plugin is 2.0.1 for DSH 0.3.0-rc.4 and 2.1.2 for DSH 0.3.0-rc.5. Do not delete active worktrees.
