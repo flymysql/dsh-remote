@@ -20,6 +20,13 @@ function makeTempDir(t) {
 }
 
 function makeFakeAgentBin(dir, name, jsBody) {
+  if (process.platform === 'win32') {
+    const jsPath = path.join(dir, `${name}.cjs`)
+    const cmdPath = path.join(dir, `${name}.cmd`)
+    writeFileSync(jsPath, `${jsBody}\n`)
+    writeFileSync(cmdPath, `@echo off\r\n"${process.execPath}" "${jsPath}" %*\r\n`)
+    return cmdPath
+  }
   const binPath = path.join(dir, name)
   writeFileSync(binPath, `#!/usr/bin/env node\n${jsBody}\n`, { mode: 0o755 })
   chmodSync(binPath, 0o755)

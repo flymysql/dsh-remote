@@ -30,9 +30,17 @@ test('unidock ui serves loopback minimalist board with CSP, live sessions, bindi
   })
   const task = team.createTask(session.sessionId, { actorId: 'codex-lead', title: 'Review API contract' })
 
-  const fakeCodex = path.join(dir, 'fake-codex')
-  writeFileSync(fakeCodex, '#!/usr/bin/env node\nsetInterval(() => {}, 500)\n', { mode: 0o755 })
-  chmodSync(fakeCodex, 0o755)
+  let fakeCodex
+  if (process.platform === 'win32') {
+    const jsPath = path.join(dir, 'fake-codex.cjs')
+    fakeCodex = path.join(dir, 'fake-codex.cmd')
+    writeFileSync(jsPath, 'setInterval(() => {}, 500)\n')
+    writeFileSync(fakeCodex, `@echo off\r\n"${process.execPath}" "${jsPath}" %*\r\n`)
+  } else {
+    fakeCodex = path.join(dir, 'fake-codex')
+    writeFileSync(fakeCodex, '#!/usr/bin/env node\nsetInterval(() => {}, 500)\n', { mode: 0o755 })
+    chmodSync(fakeCodex, 0o755)
+  }
 
   const dispatcher = createCollabDispatcher({
     collabStore: team,
