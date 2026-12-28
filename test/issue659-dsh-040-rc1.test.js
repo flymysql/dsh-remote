@@ -287,18 +287,24 @@ test('DSH 0.4.0 client slots: registers workspace.dialogs.directoryFlow and conv
     if (id === 'react') return fakeReact
     throw new Error(`module not found: ${id}`)
   })
-  const ctx = {
-    slots: {
-      inject(_name, cb) { cb(); return () => {} },
-      register(decl, comp) {
-        registered.push({ name: decl.name, id: decl.id, order: decl.order, comp })
-        return () => {}
-      },
+  const slots = {
+    inject(_name, cb) { cb(); return () => {} },
+    register(decl, comp) {
+      registered.push({ name: decl.name, id: decl.id, order: decl.order, comp })
+      return () => {}
     },
-    locale: { register() { return () => {} } },
+  }
+  const locale = { register() { return () => {} } }
+  const ctx = {
+    slots,
+    locale,
     inject() {},
     effect() {},
-    get() { return undefined },
+    get(name) {
+      if (name === 'slots') return slots
+      if (name === 'locale') return locale
+      return undefined
+    },
   }
   clientMod.apply(ctx)
   assert.ok(
