@@ -7,6 +7,7 @@ import http from 'node:http'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
+const { version: cliVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const engine = new URL(existsSync(new URL('../engine/', import.meta.url)) ? '../engine/' : '../../../lib/engine/', import.meta.url)
 const { createCollabStore } = await import(new URL('collab/session.js', engine))
 const { assessCollabOpportunity, createCollabDispatcher } = await import(new URL('collab/dispatch.js', engine))
@@ -177,7 +178,7 @@ function renderHtml(version) {
       <div class="brand">
         <span class="dot pulse" style="background:var(--green)"></span>
         <h1>Unidock</h1>
-        <span class="ver">v${String(version || '0.2.0').replace(/[<>&"]/g, '')}</span>
+        <span class="ver">v${String(version).replace(/[<>&"]/g, '')}</span>
       </div>
       <div id="drivers" class="drivers">正在同步…</div>
     </header>
@@ -313,9 +314,10 @@ function renderHtml(version) {
 export async function startUiServer({
   unidockHome = defaultUnidockHome(),
   port = 0,
-  version = '0.2.0',
+  version,
   env = process.env,
 } = {}) {
+  version ||= cliVersion
   const home = path.resolve(unidockHome)
   const sessionsDir = path.join(home, 'sessions')
   const team = createCollabStore({ rootDir: sessionsDir })

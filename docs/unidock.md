@@ -26,9 +26,15 @@ unidock ui --open
 
 If the preview looks right, run `unidock setup codex --apply`. The other supported setup targets are `claude`, `cursor`, `opencode` and `all`. Review the changes for each editor you intend to configure.
 
+### Upgrading to Unidock 0.2.1
+
+If you installed Unidock globally, run `npm install -g unidock@0.2.1` and check `unidock --version`. Restart any running MCP servers or live boards that use that installation.
+
+When a background worker exits, its supervisor still has to finish reading output and save the result. In 0.2.1, `team runs`, MCP and the live board show `running` during that interval. Checking a run from another process no longer overwrites its final result with a premature `failed` status.
+
 ### DSH integration in 2.3.0
 
-Starting with 2.3.0, the installed plugin checks for a compatible stable CLI (0.2.0 or newer) in the background when DSH starts. If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
+The dsh-remote 2.3.0 plugin checks for a compatible stable CLI in the background when DSH starts. It accepts 0.2.0 or newer, so an existing 0.2.0 installation will not automatically upgrade to 0.2.1. If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
 
 Set `DSH_REMOTE_AUTO_UNIDOCK=0` in the DSH host environment before starting it, or set `autoInstallUnidock: false` in the plugin configuration to disable automatic installation. Existing CLIs remain usable. An unavailable registry does not block the team board or dispatch through an installed agent driver. In workspace-write mode, dispatch requires a local workspace mirror and the resolved working directory must stay inside it. The external CLI runs locally under its own permissions.
 
@@ -64,12 +70,21 @@ The `run` command checks the bundle and prepares the selected agent context. Use
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Passed / Ready |
+| `0` | The command completed. A `run` plan can still report `BLOCKED`. |
+| `1` | A recipe failed verification, or a run with `--confirm-recipe` was blocked from executing. |
 | `2` | Schema or CLI argument error |
 | `3` | Sensitive content or portable policy violation |
 | `4` | Integrity / digest / manifest check failed |
 | `5` | Unsupported bundle version or feature |
 | `6` | Filesystem read/write error |
+
+For automation, use `unidock run ./dist/payment-api.ubundle --dry-run --json` and check the top-level `status` field even when the command exits with `0`.
+
+- `READY` means the runtime and required bindings passed preflight.
+- `READY_WITH_LIMITATIONS` means some capabilities are unavailable. Check `slots` and `disabledRecipes` before choosing a recipe.
+- `BLOCKED` means Unidock skipped activation and execution. Check `preflight` and `slots` for missing requirements.
+
+A dry run only reviews the plan, even with `--confirm-recipe`. To verify a local execution, look for both `recipe.confirmed: true` and `recipe.verified: true`. The latter checks the actual exit code against the expected code in the bundle.
 
 ---
 

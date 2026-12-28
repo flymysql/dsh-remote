@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import {
   chmodSync, copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync,
   readdirSync, readFileSync, rmSync,
@@ -8,7 +8,7 @@ import {
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -41,7 +41,36 @@ function assemble(out) {
   }
 }
 
-function verify(out) {
+// Run both sides from the unpacked archive. A CLI reader can see a dead
+// worker while its supervisor is still draining output before the close event.
+async function verifyDispatch(pkg, home, run) {
+  const engine = name => import(pathToFileURL(path.join(pkg, 'engine', 'collab', name)))
+  const { createCollabStore } = await engine('session.js')
+  const { createCollabDispatcher } = await engine('dispatch.js')
+  const rootDir = path.join(home, 'sessions')
+  const collabStore = createCollabStore({ rootDir })
+  const { sessionId } = collabStore.createSession({ workspaceId: 'verify', title: 'CLI verification' })
+  const read = id => JSON.parse(run('team', 'runs', sessionId, '--run', id, '--json')).run
+  let interim
+  const owner = createCollabDispatcher({
+    rootDir, collabStore, unidockHome: home, env: { UNIDOCK_AGENT_CODEX_BIN: process.execPath },
+    spawnImpl(file, args, options) {
+      const child = spawn(process.execPath, ['-e', 'process.exit(0)'], options)
+      child.once('exit', () => {
+        // Read synchronously to hold close until the second process has observed the run.
+        try { interim = read(options.env.UNIDOCK_DISPATCH_RUN) } catch (err) { interim = err }
+      })
+      return child
+    },
+  })
+  const { run: finished } = await owner.dispatch({ sessionId, host: 'codex', cwd: home })
+  if (interim instanceof Error) throw interim
+  assert.equal(interim.status, 'running', 'CLI reader must wait for the supervisor to save the final result')
+  assert.equal(interim.supervisorPid, process.pid)
+  assert.equal(read(finished.runId).status, 'completed')
+}
+
+async function verify(out) {
   const sandbox = mkdtempSync(path.join(tmpdir(), 'unidock-verify-'))
   try {
     const env = { ...process.env, HOME: sandbox, USERPROFILE: sandbox, UNIDOCK_HOME: path.join(sandbox, '.unidock') }
@@ -76,6 +105,7 @@ function verify(out) {
     assert.equal(activated.status, 'READY')
     assert.equal(activated.workspace.bundleRef.digest, packed.bundleDigest)
     assert.ok(lstatSync(path.join(activated.instanceDir, 'activation.json')).isFile())
+    await verifyDispatch(pkg, env.UNIDOCK_HOME, run)
     return path.join(out, archive)
   } finally {
     rmSync(sandbox, { recursive: true, force: true })
@@ -85,5 +115,5 @@ function verify(out) {
 const { values } = parseArgs({ options: { out: { type: 'string' }, verify: { type: 'boolean' } } })
 const outDir = values.out ? path.resolve(values.out) : mkdtempSync(path.join(tmpdir(), 'unidock-package-'))
 assemble(outDir)
-const tarball = values.verify ? verify(outDir) : undefined
+const tarball = values.verify ? await verify(outDir) : undefined
 console.log(JSON.stringify({ outDir, verified: Boolean(values.verify), tarball }))
