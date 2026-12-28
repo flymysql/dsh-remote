@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, readFileSync, realpathSync, rmSync, symlinkSync, existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, realpathSync, rmSync, symlinkSync, existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -344,12 +344,25 @@ test('studio: interactive batch binds each agent to a checkout, guarded plan tok
   assert.equal(resumes, 1)
   const trees = (await send('trees',{scope})).data.trees
   assert.equal(trees.length,2)
+  // A corrupted/non-git directory under worktrees must be flagged as changed
+  // rather than breaking the entire listing for healthy checkouts.
+  const broken = join(dirname(trees[0].path), 'broken')
+  mkdirSync(broken)
+  const listed = (await send('trees', { scope })).data.trees
+  assert.equal(listed.length, 3)
+  assert.equal(listed.find(tree => tree.name === 'broken')?.changed, true)
+  rmSync(broken, { recursive: true, force: true })
   for (const tree of trees) {
     assert.equal(tree.path,sessions.get(tree.sessionId).ws)
     const removed = await send('treeRemove',{scope,name:tree.name})
     assert.equal(removed.status,200)
   }
   assert.deepEqual(JSON.parse(readFileSync(index, 'utf8')).children, [])
+  // A valid non-object JSON index file must not crash session lookup on restart.
+  writeFileSync(index, 'null')
+  route = boot().route
+  assert.equal((await send('team', { scope })).status, 200)
+  assert.deepEqual((await send('team', { scope })).data.agents, [])
   assert.equal(prompts.length, 2)
   const { token } = (await send('plan',{scope,steps:[{name:'job',command:'printf flow'}]})).data
   assert.ok(token)
