@@ -211,11 +211,13 @@ function renderHtml(version) {
   }
 
   async function stopRun(sessionId, runId) {
-    await fetch('/api/cancel', {
+    const response = await fetch('/api/cancel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Unidock-UI': '1' },
       body: JSON.stringify({ sessionId, runId }),
     });
+    const result = await response.json();
+    if (result.error) window.alert(result.error);
     await refresh();
   }
   window.__unidockStop = stopRun;

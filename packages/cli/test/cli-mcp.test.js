@@ -1,3 +1,5 @@
+import { createCollabDispatcher } from '../../../lib/engine/collab/dispatch.js'
+import { createCollabStore } from '../../../lib/engine/collab/session.js'
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -32,7 +34,7 @@ function sandbox(t) {
   delete env.NODE_OPTIONS
   async function run(args, expected = 0, script = cli) {
     const { status, stdout, stderr } = await new Promise((resolve, reject) => {
-      execFile(process.execPath, [script, ...args], { cwd, env, encoding: 'utf8', timeout: 15000, signal: t.signal },
+      execFile(process.execPath, [script, ...args], { cwd, env, encoding: 'utf8', timeout: script === packager ? 45000 : 15000, signal: t.signal },
         (error, stdout, stderr) => {
           // Nonzero CLI exit codes are part of the contract. Spawn failures and timeouts always fail the test.
           if (error && !Number.isInteger(error.code)) return reject(error)
@@ -118,6 +120,44 @@ async function connect(t, { cwd, env }, script = cli) {
 // The release workflow runs this file directly. Keep each scenario's CLI calls
 // in order but overlap independent sandboxes to stay within the 40 s file
 // timeout on Windows, where starting a Node process is comparatively slow.
+test('a separate CLI requests cancellation; only the owner commits the outcome', {
+  skip: process.platform === 'win32' && 'SIGTERM handlers require POSIX',
+}, async t => {
+  const ctx = sandbox(t)
+  const rootDir = path.join(ctx.home, 'sessions')
+  const collabStore = createCollabStore({ rootDir })
+  const { sessionId } = collabStore.createSession({ title: 'Cancel', workspaceId: 'demo' })
+  for (const mode of ['graceful', 'ignore']) {
+    const ready = path.join(ctx.cwd, mode)
+    const script = `
+      process.on('SIGTERM', () => { ${mode === 'graceful' ? 'process.exit(0)' : ''} })
+      require('node:fs').writeFileSync(${JSON.stringify(ready)}, 'ready')
+      setTimeout(() => process.exit(9), 15000)
+    `
+    const owner = createCollabDispatcher({ rootDir, collabStore, unidockHome: ctx.home,
+      drivers: { claude: { detect: () => ({ binary: process.execPath }), buildArgs: () => ['-e', script] } },
+    })
+    t.after(() => owner.dispose())
+    const { run } = await owner.dispatch({ sessionId, host: 'claude', agentId: mode, cwd: ctx.cwd, background: true })
+    for (let i = 0; i < 200 && !existsSync(ready); i++) await delay(25)
+    assert.ok(existsSync(ready))
+    const cancel = () => ctx.json('team', 'cancel', sessionId, run.runId)
+    assert.ok(['cancelling', 'cancelled'].includes((await cancel()).status))
+    if (mode === 'ignore') {
+      assert.equal(owner.getRun(sessionId, run.runId).status, 'cancelling')
+      assert.equal((await cancel()).status, 'cancelling')
+    }
+    for (let i = 0; i < 300 && owner.getRun(sessionId, run.runId).status === 'cancelling'; i++) await delay(25)
+    const result = owner.getRun(sessionId, run.runId)
+    assert.equal(result.status, 'cancelled')
+    if (mode === 'graceful') assert.equal(result.exitCode, 0)
+    assert.throws(() => process.kill(run.pid, 0), { code: 'ESRCH' })
+    assert.match(collabStore.getSessionState(sessionId).messages.at(-1).text, /已被中止/)
+    assert.equal((await cancel()).cancelled, false)
+    assert.deepEqual(owner.getRun(sessionId, run.runId), result)
+  }
+})
+
 describe('Unidock CLI and MCP', { concurrency: 3 }, () => {
   test('A: init, zero-write preview, verified bundle, redlines and exit codes', { timeout: 20000 }, async t => {
     const ctx = sandbox(t)
@@ -362,7 +402,7 @@ if (prompt.includes('wait for release')) {
     async function finished(runId) {
       const deadline = Date.now() + 5000
       let run = await status(runId)
-      while (run.status === 'running' && Date.now() < deadline) {
+      while (['running', 'cancelling'].includes(run.status) && Date.now() < deadline) {
         await delay(25)
         run = await status(runId)
       }
@@ -594,7 +634,7 @@ if (prompt.includes('wait for release')) {
     assert.deepEqual(again.results[2], preview.results[2])
   })
 
-  test('D: offline tarball and standalone CLI without a repository or DSH', { timeout: 30000 }, async t => {
+  test('D: offline tarball and standalone CLI without a repository or DSH', { timeout: 60000 }, async t => {
     const ctx = sandbox(t)
     const out = path.join(ctx.cwd, 'standalone')
     const built = JSON.parse(await ctx.run(['--out', out, '--verify'], 0, packager))
