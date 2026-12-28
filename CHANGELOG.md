@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.4.0 — 2026-12-28
+
+### Docker 任务与并行工作树
+
+- 启动前核对 Docker 容器 ID、挂载、工作目录和命令。流水线每次运行前重新检查目标。容器被替换、挂载或端口映射变化时，需要重新确认计划。
+- 普通 Docker 任务取消或超时时会请求容器内进程组退出。正常结束保留原命令退出码。无法确认退出时保留记录并暂停周期重跑。旧版启动的任务和自行脱离进程组的守护进程仍需手动核查。
+- 同时显示文件树浏览目录和 Agent 执行目录。在原父会话的「并行开发」页可恢复本版记录的子会话，找回对应工作树、任务和产物。恢复时核对绑定，不会重发提示词（[讨论 #596](https://github.com/flymysql/dsh-remote/discussions/596)）。
+- 周期任务提交前先保存本轮任务 ID，降低宿主重启后重复执行的风险。升级前保存编辑，已有 Docker 定时计划请重新核对后启动。
+
+### Docker tasks and parallel worktrees
+
+- Review the container ID, mounts, working directory and command before starting. Workflows recheck the target on each run. Review the plan again if the container is replaced or mounts or published ports change.
+- Cancelling or timing out a Docker task requests termination of its process group inside the container. Natural exits preserve the original status. Unconfirmed exits retain the record and pause scheduled repeats. Check older tasks and daemons that left the group separately.
+- See the browsing and Agent execution directories together. Restore linked child sessions recorded by this version from the parent’s **Agents** panel. Session bindings are checked before showing results. Restoration never resends prompts ([discussion #596](https://github.com/flymysql/dsh-remote/discussions/596)).
+- Persist repeat job IDs before submission to avoid duplicate runs after host restarts. Save edits before upgrading and review existing Docker schedules before starting them again.
+
 ## 2.3.1 — 2026-12-28
 
 ### 日志、任务停止与协作

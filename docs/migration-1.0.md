@@ -1,14 +1,18 @@
 # 工作区升级指南 / Upgrade guide
 
-## 2.3.1
+## 2.4.0
 
-DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 请安装 `dsh-remote@2.3.1`。1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。保存编辑后，在原 profile 的「添加插件」中输入完整包名和版本。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。
+DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 请安装 `dsh-remote@2.4.0`。1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。保存编辑后，在原 profile 的「添加插件」中输入完整包名和版本。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。
 
-On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, install `dsh-remote@2.3.1`. Upgrade directly from 1.x or any earlier 2.x release. You can skip 2.1.2. Save edits, then enter the exact package name and version in **Add plugin** in the same profile. On Web, you can also run the following command locally. Restart DSH and refresh the page.
+On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, install `dsh-remote@2.4.0`. Upgrade directly from 1.x or any earlier 2.x release. You can skip 2.1.2. Save edits, then enter the exact package name and version in **Add plugin** in the same profile. On Web, you can also run the following command locally. Restart DSH and refresh the page.
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.3.1
+dsh plugin --profile web add --save-exact dsh-remote@2.4.0
 ```
+
+已有 Docker 定时计划需要重新核对容器和目录。升级前启动的普通任务仍然只能停止 Docker 客户端，请在容器内核查。仅本版起记录的工作树可从父会话恢复原子会话。
+
+Review existing Docker schedules and their target directories again. For tasks started on older versions, check the processes inside the container after stopping the client. Worktree links are recorded starting with this version.
 
 **升级后**，打开「AI 工作记录」查看「进展」「预览」和「协作」。原有报告在「更多细节」中。插件启动后默认检查本机是否有 Unidock 0.2.1 或更高版本，缺少时会通过 npm 安装到 `$UNIDOCK_HOME/runtime`（默认 `~/.unidock/runtime`）。如需关闭自动安装，请在首次启动前设置 `DSH_REMOTE_AUTO_UNIDOCK=0` 或将插件配置 `autoInstallUnidock` 设为 `false`。编辑器 MCP 设置需手动应用。
 
@@ -37,7 +41,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.3.1
 使用 DSH 的插件管理器或已有的插件更新入口。Web profile 示例：
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.3.1
+dsh plugin --profile web add --save-exact dsh-remote@2.4.0
 ```
 
 本机全局 `npm install` 不会自动替你配置另一个 DSH profile。升级后如果仍显示旧界面，先保存工作再刷新客户端；需要时重启当前 DSH profile。不要为了修复界面删除远程项目或镜像目录。
