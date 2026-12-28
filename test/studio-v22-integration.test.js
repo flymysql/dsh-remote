@@ -26,7 +26,7 @@ function runPythonWorker(cwd, request, env = process.env) {
   return JSON.parse(out)
 }
 
-test('monitor.py + jobs.py preserve head AND tail errors when output exceeds bounded log budget', async (t) => {
+test('monitor.py + jobs.py preserve head AND tail errors when output exceeds bounded log budget', { skip: process.platform === 'win32' }, async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), 'dsh-v22-seglog-'))
   const fakeHome = path.join(root, 'home')
   const ws = path.join(root, 'ws')
@@ -61,7 +61,7 @@ test('monitor.py + jobs.py preserve head AND tail errors when output exceeds bou
   assert.match(text, /unidock log truncated: \d+ bytes omitted/)
 })
 
-test('services.py launches workspace-owned services and refuses to stop non-service tasks', async (t) => {
+test('services.py launches workspace-owned services and refuses to stop non-service tasks', { skip: process.platform === 'win32' }, async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), 'dsh-v22-svc-'))
   const fakeHome = path.join(root, 'home')
   const ws = path.join(root, 'ws')
@@ -157,7 +157,7 @@ test('Studio HTTP route exposes collab operations backed by the exact same share
     bindingForSession: async () => ({
       bound: true,
       local: false,
-      ws,
+      ws: '/srv/app',
       host: '10.0.0.8',
       port: 22,
       username: 'dev',
