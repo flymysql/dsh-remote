@@ -26,15 +26,17 @@ unidock ui --open
 
 If the preview looks right, run `unidock setup codex --apply`. The other supported setup targets are `claude`, `cursor`, `opencode` and `all`. Review the changes for each editor you intend to configure.
 
-### Upgrading to Unidock 0.2.1
+### Upgrading to Unidock 0.2.2
 
-If you installed Unidock globally, run `npm install -g unidock@0.2.1` and check `unidock --version`. Restart any running MCP servers or live boards that use that installation.
+For a global install, run `npm install -g unidock@0.2.2` and check `unidock --version`. Restart any MCP servers and live boards that use this installation. Update the plugin to dsh-remote 2.4.1 as well.
 
-When a background worker exits, its supervisor still has to finish reading output and save the result. In 0.2.1, `team runs`, MCP and the live board show `running` during that interval. Checking a run from another process no longer overwrites its final result with a premature `failed` status.
+When another process calls `unidock team cancel SESSION RUN`, the owner of the run receives a cancellation request. A response of `cancelling` means the request is pending. Use `team runs SESSION --run RUN --json` to check the outcome. On POSIX the supervisor signals the worker's process group and checks for remaining processes. On Windows it controls the direct child. Check independently detached workers separately.
+
+If the result is `unconfirmed`, check the worker before starting another run. For work started by an older supervisor, cancel in the original host. A new CLI does not send signals to a PID read from an older run file.
 
 ### DSH integration
 
-dsh-remote 2.4.0 requires Unidock 0.2.1 or later. If it finds only an older version, the plugin refreshes the npm version and installs a private copy unless automatic installation is disabled. It leaves user-managed binaries and editor settings in place. Update any external MCP server that still points to an older CLI separately.
+dsh-remote 2.4.1 requires Unidock 0.2.2 or later. If it finds only an older version, the plugin refreshes the npm version and installs a private copy unless automatic installation is disabled. It leaves user-managed binaries and editor settings in place. Update any external MCP server that still points to an older CLI separately.
 
 The dsh-remote 2.3.0 plugin checks for a compatible stable CLI in the background when DSH starts. It accepts 0.2.0 or newer, so an existing 0.2.0 installation will not automatically upgrade to 0.2.1. If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
 
