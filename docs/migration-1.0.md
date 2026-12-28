@@ -1,14 +1,18 @@
 # 工作区升级指南 / Upgrade guide
 
-## 2.2.0
+## 2.2.1
 
-1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。请先保存编辑。若旧版无法联网更新，或 DSH 0.4.0-alpha.1 无法加载旧插件，请在原 profile 的「添加插件」中输入 `dsh-remote@2.2.0`。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。回退前请确认旧版兼容当前宿主，2.1.2 不支持 DSH 0.4.0-alpha.1。
+DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 请安装 `dsh-remote@2.2.1`。1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。保存编辑后，在原 profile 的「添加插件」中输入完整包名和版本。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。
 
-Upgrade directly from 1.x or any earlier 2.x release. Save edits first. If the updater cannot connect or DSH 0.4.0-alpha.1 skips the old plugin, install `dsh-remote@2.2.0` in the same profile, restart DSH and refresh the page. On Web, use the command below. Check host compatibility before rolling back. Version 2.1.2 cannot load on DSH 0.4.0-alpha.1.
+On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, install `dsh-remote@2.2.1`. Upgrade directly from 1.x or any earlier 2.x release. You can skip 2.1.2. Save edits, then enter the exact package name and version in **Add plugin** in the same profile. On Web, you can also run the following command locally. Restart DSH and refresh the page.
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.2.0
+dsh plugin --profile web add --save-exact dsh-remote@2.2.1
 ```
+
+**回退前检查宿主版本。** 上述三个 DSH 版本均无法加载插件 2.2.0。若需回退，请先切换到兼容目标插件的 DSH 版本。DSH 0.4.0-alpha.1 支持插件 2.2.0，无法加载 2.1.2。
+
+**Check the host before rolling back.** None of the three DSH versions above can load plugin 2.2.0. To roll back, first switch to a compatible DSH version. DSH 0.4.0-alpha.1 supports plugin 2.2.0 and rejects 2.1.2.
 
 ## 1.0
 
@@ -29,7 +33,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.2.0
 使用 DSH 的插件管理器或已有的插件更新入口。Web profile 示例：
 
 ```sh
-dsh plugin --profile web add dsh-remote
+dsh plugin --profile web add --save-exact dsh-remote@2.2.1
 ```
 
 本机全局 `npm install` 不会自动替你配置另一个 DSH profile。升级后如果仍显示旧界面，先保存工作再刷新客户端；需要时重启当前 DSH profile。不要为了修复界面删除远程项目或镜像目录。

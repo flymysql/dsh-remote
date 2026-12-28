@@ -1,11 +1,11 @@
 # dsh-remote 2.2 远程工作台
 
-## 升级到 2.2.0
+## 升级到 2.2.1
 
-1.x 和旧版 2.x 可直接升级到 2.2.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+1.x 和旧版 2.x 可直接升级到 2.2.1。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.2.0
+dsh plugin --profile web add --save-exact dsh-remote@2.2.1
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -55,7 +55,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.2.0.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.2.1.tgz
 dsh web
 ```
 
@@ -119,7 +119,7 @@ fixtures | 为边界条件补上回归样例
 - Agent 可用 `rw_studio` 查看任务和日志、等待任务、查看快照差异、工作树或调用语言查询。它不能提交新的工作台任务、创建 PR 或撤销文件。
 - 仅在信任的项目中运行构建、Git、语言服务器和调试器。远端程序使用已登录账户的权限。工作台没有额外的远程操作系统隔离层。
 
-DSH 0.4.0-alpha.1 请保留 2.2.0，或选用明确支持该宿主的版本。以下回退命令适用于 DSH 0.3.0-rc.3 等仍兼容 1.6.12 的宿主。DSH 0.3.0-rc.4 和 0.3.0-rc.5 需要保留 2.0.1 或其他明确支持对应版本的版本。
+DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 需要 2.2.1 或明确兼容的后续版本。DSH 0.4.0-alpha.1 也可使用 2.2.0。以下回退命令适用于 DSH 0.3.0-rc.3 等仍兼容 1.6.12 的宿主。支持 DSH 0.3.0-rc.4 的最低插件版本是 2.0.1，支持 0.3.0-rc.5 的最低版本是 2.1.2。
 
 ```sh
 dsh plugin --profile web add --save-exact dsh-remote@1.6.12
@@ -127,7 +127,7 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-To upgrade to 2.2.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.2.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.2.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.2.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 If you use OpenSSH, check for `<DSH_HOME>/remote-workspaces/known_hosts`. While that file exists, the plugin checks both it and `~/.ssh/known_hosts` in place of custom `UserKnownHostsFile` settings. Either file can supply a matching key. Verify fingerprints and migrate the records you need to your configured SSH files before moving the legacy file aside.
 
@@ -142,4 +142,4 @@ Open **AI activity** from the remote file tree, file view or Git panel. Overview
 - **Git** supports staging, committing, branches, stash, conflicts, pushes and draft PRs or MRs through configured gh or glab clients. **Agents** creates up to six independent worktrees and sessions per batch. Commit before merging, stop running tasks and remove only clean, merged worktrees.
 - **Language** queries saved files through clangd, Pyright, gopls, rust-analyzer or TypeScript. Breakpoint runs launch a fresh program with LLDB or GDB.
 - **Workflows** use the current session or another session ID per step. Review targets and commands. Schedule intervals start at five minutes. The DSH host and referenced sessions must be available. Arrange code and artifact transport explicitly. **Preview** opens a loopback-only SSH tunnel for a browser on the DSH host.
-- Plans under `$DSH_HOME/studio-flows/` contain commands. Keep secrets out. Remote data lives under `~/.dsh-remote-studio/`. Stop schedules and jobs before rolling back. On DSH 0.4.0-alpha.1, keep 2.2.0 or use another explicitly compatible version. DSH 0.3.0-rc.4 and 0.3.0-rc.5 cannot load 1.6.12 or 2.0.0. Do not delete active worktrees.
+- Plans under `$DSH_HOME/studio-flows/` contain commands. Keep secrets out. Remote data lives under `~/.dsh-remote-studio/`. Stop schedules and jobs before rolling back. On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, keep 2.2.1 or a later compatible version. DSH 0.4.0-alpha.1 can also load 2.2.0. The earliest compatible plugin is 2.0.1 for DSH 0.3.0-rc.4 and 2.1.2 for DSH 0.3.0-rc.5. Do not delete active worktrees.

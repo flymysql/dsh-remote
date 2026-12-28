@@ -17,8 +17,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(here, '..', 'package.json'), 'utf8'))
-const verifiedPrereleases = ['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1']
-const unverifiedVersions = ['0.2.3-alpha.5', '0.3.0-rc.6', '0.3.0', '0.4.0-alpha.2', '0.4.0']
+const verifiedPrereleases = ['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1']
+const unverifiedVersions = ['0.2.3-alpha.5', '0.3.0-rc.6', '0.3.0', '0.4.0-rc.2', '0.4.0']
 
 // semver 只作为 devDependency 存在；装不到就跳过（不让 CI 因缺依赖而红）。
 let semver
@@ -131,6 +131,9 @@ test('cordis admits both existing hosts and the alpha.4 host under npm rules', (
   assert.ok(semver.satisfies('4.2.0', range)) // 0.3.0-rc.1 hosts run cordis 4.2.0
   assert.ok(semver.satisfies('4.2.1', range)) // 0.3.0-rc.3 and rc.4 hosts run cordis 4.2.1
   assert.ok(semver.satisfies('4.2.2-alpha.3', range)) // 0.4.0-alpha.1 hosts run cordis 4.2.2-alpha.3
+  assert.ok(semver.satisfies('4.2.2-alpha.4', range)) // DSH 0.4.0-alpha.2 and alpha.3
+  assert.ok(semver.satisfies('4.2.2', range))
+  assert.ok(semver.satisfies('4.3.0', range)) // 0.4.0-rc.1 hosts run cordis 4.3.0
 })
 
 test('lockfile root manifest has the same compatibility declarations', () => {
