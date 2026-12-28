@@ -317,6 +317,21 @@ test('malformed URL escapes do not break sidebar routing', async () => {
 
 // ── the mapping ────────────────────────────────────────────────────────────
 
+test('#659: an explicit exec-host owns its file links even in a warm mirror session', async () => {
+  const { types, bodies } = bootWithSidebar({
+    routes: { '/dsh-remote/bindings': { mirrors: [MIRROR] } },
+    sessions: [{ id: 'remote-1', cwd: MIRROR.dir }],
+  })
+  await new Promise((r) => setImmediate(r))
+  const link = types.get('dsh-remote/remote-link')
+  const address = 'dsh-resource://file/session/remote-1/src/main.c'
+  assert.equal(link.canOpen(address + '#L42'), true)
+  for (const query of ['?host=official', '?view=src&host=ssh%3Aserver-2#L42']) {
+    assert.equal(link.canOpen(address + query), false)
+    assert.equal(remotePathFor(bodies, address + query, 'remote-1'), null)
+  }
+})
+
 test('canOpen ACCEPTS a remote link once the registry is warm', async () => {
   const { types, requests } = bootWithSidebar({
     routes: { '/dsh-remote/bindings': { mirrors: [MIRROR] } },
