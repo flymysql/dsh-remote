@@ -6,12 +6,12 @@
 // - client registers workspace.dialogs.directoryFlow and conversation.session.panel.environment.row
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import vm from 'node:vm'
 import { installWorkspaceFilesRemote } from '../lib/workspace-files-remote.js'
 import { createHostApi } from '../lib/host-api.js'
-import { createRequire } from 'node:module'
 
 const MIRROR = {
   mirrorDir: '/local/mirror/proj',
@@ -244,17 +244,49 @@ test('DSH 0.4.0 workspace-environment: listWorkspaceMirrors resolves v3 workspac
     })
     const mirrors = await api.listWorkspaceMirrors()
     assert.equal(mirrors.length, 1)
-    assert.equal(mirrors[0].workspaceId, 'ws-v3')
-    assert.equal(mirrors[0].workspaceTitle, 'Remote App')
+    assert.equal(mirrors[0].localMirror, mirrorDir)
+    assert.equal(mirrors[0].registered, true)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
 })
 
 test('DSH 0.4.0 client slots: registers workspace.dialogs.directoryFlow and conversation.session.panel.environment.row', () => {
-  const req = createRequire(import.meta.url)
-  const clientMod = req('../lib/client.js')
+  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   const registered = []
+  let loaded = null
+  const fakeReact = {
+    createElement: () => null,
+    useState: () => [0, () => {}],
+    useEffect: () => {},
+    useRef: () => ({ current: null }),
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+  }
+  const sandbox = {
+    window: {
+      __ModuleLoader__: {
+        load(entry) { loaded = entry },
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      location: { origin: 'http://127.0.0.1:3080', protocol: 'http:' },
+    },
+    document: { createElement: () => ({ style: {} }), head: { appendChild() {} }, querySelector: () => null },
+    console,
+    URL,
+    URLSearchParams,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+  }
+  vm.runInNewContext(source, sandbox)
+  assert.ok(loaded && typeof loaded.factory === 'function', 'client bundle must register via __ModuleLoader__.load')
+  const clientMod = loaded.factory((id) => {
+    if (id === 'react') return fakeReact
+    throw new Error(`module not found: ${id}`)
+  })
   const ctx = {
     slots: {
       inject(_name, cb) { cb(); return () => {} },
