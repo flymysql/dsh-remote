@@ -100,3 +100,18 @@ test('resolvePreviewCandidates prevents confusing unpublished container ports wi
   assert.equal(hostNetResult[0].targetPort, 8080)
   assert.equal(hostNetResult[0].scope, 'host-network')
 })
+
+test('quick preview only offers ports reachable through IPv4 loopback over TCP', () => {
+  const host = resolvePreviewCandidates({
+    listeningPorts: ['127.0.0.1', '0.0.0.0', '*', '::1', '192.0.2.1'].map((bind, i) => ({ port: 8000 + i, bind })),
+  })
+  assert.deepEqual(host.map(p => p.previewable), [true, true, true, false, false])
+  const ports = resolvePreviewCandidates({
+    runtime: { kind: 'docker' }, listeningPorts: [{ port: 8080 }],
+    containerPublishedPorts: [
+      { protocol: 'udp', hostIp: '127.0.0.1', containerPort: 8080, hostPort: 18080 },
+      { protocol: 'tcp', hostIp: '::', containerPort: 8080, hostPort: 18081 },
+    ],
+  })
+  assert.equal(ports[0].previewable, false)
+})

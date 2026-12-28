@@ -38,15 +38,15 @@ After installation or an upgrade, restart DSH Web and refresh the page. Check au
 
 ### Using Codex, Claude Code, Cursor, or OpenCode? (`unidock`)
 
-Install the standalone host-neutral CLI, stdio MCP server, and minimalist local live board (`unidock`, zero DSH dependencies) to pack/inspect/run portable `.ubundle` Agent environments, let the lead agent proactively detect and auto-wake sibling agents, and collaborate in shared team sessions:
+The standalone CLI works without DSH. Use it to inspect portable bundles and share a task board. Preview the MCP changes for your editor before applying them. The **2.3.0 development branch** adds the Preview and Team tabs in DSH. The published **2.2.1** plugin keeps its existing workbench.
 
 ```bash
 npm install -g unidock
-unidock setup all --apply
+unidock setup codex --dry-run
 unidock ui --open
 ```
 
-See [docs/unidock.md](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md) for `pack` / `inspect` / `bind` / `run`, auto-dispatch, and multi-agent shared team sessions.
+After reviewing the preview, run `unidock setup codex --apply`. Replace `codex` with `claude`, `cursor` or `opencode` for another editor. See [docs/unidock.md](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md) for `pack` / `inspect` / `bind` / `run`, auto-dispatch, and multi-agent shared team sessions.
 
 ## Start in 3 steps
 

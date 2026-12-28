@@ -47,7 +47,7 @@ def jobs(req):
             # If caller pinned an expected container ID, verify live identity before executing.
             if container_id:
                 verify_container_target(container, expected_id=container_id)
-            argv = ["docker", "exec", "-w", cwd, key(container), "sh", "-c", command]
+            argv = ["docker", "exec", "-w", cwd, key(container_id or container), "sh", "-c", command]
         ident = key(req.get("jobId") or uuid.uuid4().hex)
         task = folder / ident
         if task.exists():

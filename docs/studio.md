@@ -1,4 +1,4 @@
-# dsh-remote 2.2 远程工作台
+# dsh-remote 远程工作台
 
 ## 升级到 2.2.1
 
@@ -13,6 +13,16 @@ dsh plugin --profile web add --save-exact dsh-remote@2.2.1
 如果使用 OpenSSH，请在升级前检查 `<DSH_HOME>/remote-workspaces/known_hosts`。文件存在时，插件会同时读取它和 `~/.ssh/known_hosts`，临时覆盖自定义的 `UserKnownHostsFile`。任一文件中的普通密钥匹配都可能通过校验。请核实指纹，确认所需记录都已迁入 SSH 配置指定的文件后，再移走旧文件。原生后端的 JSON 记录不受影响。
 
 在 Windows 上连接 POSIX 远端时，可以直接打开会话中指向本地报告的盘符和 UNC 链接。镜像内文件仍从远端读取。如果同步状态损坏，自动推送会暂停。请先对比本地和远端文件，确认要保留的改动，再手动推送。
+
+## 2.3.0 开发版
+
+以下三个入口位于开发分支。使用正式版 2.2.1 时请参考下方的八个展示视图和手动工具。
+
+- **进展** 汇总当前轮次的计划、编辑和验证结果。代码影响、构建测试、性能曲线、机器资源、交付物和架构图移到「更多细节」。
+- **预览** 在点击「打开」后通过 SSH 创建仅绑定 `127.0.0.1` 的临时转发，由系统分配空闲端口。浏览器应与 DSH 宿主在同一台机器上。切换页签后可继续查看。「关闭预览」只断开隧道，远端服务会继续运行。已绑定容器的服务需使用 host 网络，或发布可经宿主机 IPv4 回环访问的 TCP 端口。容器被替换时需重新绑定。
+- **协作** 展示共享会话的成员、任务认领和最新消息。使用同一 `UNIDOCK_HOME` 的进程可共享看板。外部 Agent 在本机运行，使用自己的权限。工作区写入模式要求本地镜像，工作目录解析符号链接后必须仍在镜像内。
+
+已安装的开发版插件默认在需要时将 Unidock CLI 安装到 `~/.unidock/runtime`，可通过 `UNIDOCK_HOME` 指定其他根目录。启动 DSH 前设置 `DSH_REMOTE_AUTO_UNIDOCK=0` 或将插件配置 `autoInstallUnidock` 设为 `false` 可关闭自动安装。已有 CLI 仍可使用。编辑器的 MCP 配置需要[手动预览和应用](./unidock.md)。
 
 ## 从这里开始
 
@@ -128,6 +138,8 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 ## English
 
 To upgrade to 2.2.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.2.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+
+**2.3.0 development only** — Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation. The following sections cover stable 2.2.1.
 
 If you use OpenSSH, check for `<DSH_HOME>/remote-workspaces/known_hosts`. While that file exists, the plugin checks both it and `~/.ssh/known_hosts` in place of custom `UserKnownHostsFile` settings. Either file can supply a matching key. Verify fingerprints and migrate the records you need to your configured SSH files before moving the legacy file aside.
 

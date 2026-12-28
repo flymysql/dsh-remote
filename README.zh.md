@@ -38,15 +38,15 @@ dsh plugin --profile web add dsh-remote@2
 
 ### 使用 Codex、Claude Code、Cursor 或 OpenCode？（`unidock`）
 
-安装宿主中立的独立 CLI、stdio MCP Server 与极简本地实时看板（`unidock`，零 DSH 依赖），支持像 Docker 一样打包/校验/运行可移植 `.ubundle` Agent 环境，让主 Agent 主动探测并自动唤起其他 Agent 共用团队 Session 分工协作：
+独立 CLI 可用于检查可移植环境包和共享任务看板，无需安装 DSH。建议先预览编辑器的 MCP 配置差异，确认后再应用。**2.3.0 开发分支**在 DSH 中新增「预览」和「协作」入口，**2.2.1 正式版**仍沿用原有工作台。
 
 ```bash
 npm install -g unidock
-unidock setup all --apply
+unidock setup codex --dry-run
 unidock ui --open
 ```
 
-详见 [Unidock 跨 Agent 与可移植环境文档](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md)。
+确认差异后可执行 `unidock setup codex --apply`。使用其他编辑器时，将 `codex` 换成 `claude`、`cursor` 或 `opencode`。详见 [Unidock 跨 Agent 与可移植环境文档](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md)。
 
 ## 3 步开始
 

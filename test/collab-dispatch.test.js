@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { EventEmitter, getEventListeners } from 'node:events'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -120,6 +121,42 @@ test('createCollabDispatcher wakes a worker synchronously, auto-joins, captures 
   assert.doesNotMatch(leakRes.run.summary, /ghp_/)
 })
 
+test('foreground dispatch rejects before launch or after aborting and persisting a cancelled run', async (t) => {
+  const dir = makeTempDir(t)
+  const collab = createCollabStore({ rootDir: dir })
+  const { sessionId } = collab.createSession({ workspaceId: 'ws_abort', title: 'Stop worker', agentId: 'lead', host: 'dsh' })
+  const controller = new AbortController()
+  const signals = []
+  let validated = 0
+  const child = new EventEmitter()
+  child.kill = (sig) => signals.push(sig)
+  const dispatcher = createCollabDispatcher({
+    collabStore: collab, rootDir: dir,
+    env: { UNIDOCK_AGENT_CODEX_BIN: process.execPath },
+    onValidated: () => { validated++ },
+    spawnImpl: () => {
+      controller.abort()
+      return child
+    },
+  })
+  t.after(() => dispatcher.dispose())
+  const request = { sessionId, host: 'codex', cwd: dir }
+  await assert.rejects(dispatcher.dispatch({ ...request, signal: AbortSignal.abort() }), { name: 'AbortError' })
+  assert.equal(validated, 0)
+  assert.deepEqual(dispatcher.listRuns(sessionId), [])
+
+  // Abort can happen during spawn, before the child has a close listener.
+  const result = dispatcher.dispatch({ ...request, signal: controller.signal })
+  const [{ runId }] = dispatcher.listRuns(sessionId)
+  dispatcher.cancel(sessionId, runId)
+  assert.equal(validated, 1)
+  assert.deepEqual(signals, ['SIGTERM'])
+  child.emit('close', 0)
+  await assert.rejects(result, { name: 'AbortError' })
+  assert.equal(dispatcher.getRun(sessionId, runId).status, 'cancelled')
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0)
+})
+
 test('createCollabDispatcher supports background launch and clean cancellation', async (t) => {
   const dir = makeTempDir(t)
   const workDir = path.join(dir, 'repo')
@@ -128,26 +165,30 @@ test('createCollabDispatcher supports background launch and clean cancellation',
   const collab = createCollabStore({ rootDir: sessionsDir })
   const session = collab.createSession({ workspaceId: 'ws_2', title: 'BG wake', agentId: 'dsh-lead', host: 'dsh', role: 'lead' })
 
-  const sleeper = makeFakeAgentBin(dir, 'claude-stub', `
-    setInterval(() => {}, 1000);
-  `)
   const dispatcher = createCollabDispatcher({
     collabStore: collab,
     rootDir: sessionsDir,
     unidockHome: dir,
-    env: { ...process.env, UNIDOCK_AGENT_CLAUDE_BIN: sleeper },
+    drivers: { claude: {
+      detect: () => ({ binary: process.execPath }),
+      buildArgs: () => ['-e', 'setTimeout(() => {}, 3000)'],
+    } },
   })
   t.after(() => dispatcher.dispose())
 
+  const controller = new AbortController()
   const started = await dispatcher.dispatch({
     sessionId: session.sessionId,
     host: 'claude',
     agentId: 'claude-qa',
     cwd: workDir,
     background: true,
+    signal: controller.signal,
     prompt: 'Run long test',
   })
   assert.equal(started.background, true)
+  controller.abort()
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0)
   assert.equal(started.run.status, 'running')
   assert.equal(dispatcher.listRuns(session.sessionId)[0].runId, started.run.runId)
 
@@ -188,7 +229,10 @@ test('DSH rw_studio drives collabDrivers/collabDispatch, enforces cwd confinemen
     bound: true, ws: '/srv/project', mirrorDir, host: 'dev', username: 'dev', port: 22,
     pool: { platform: 'linux', exec: async () => ({ code: 0, stdout: JSON.stringify({ ok: true, services: [], ports: [] }) }) },
   }
+  let ensures = 0
   const studio = createStudio({
+    ensureUnidock: () => { ensures++; return new Promise(() => {}) },
+    getUnidockStatus: () => ({ status: 'disabled', autoInstall: false, binary: '/private/user', error: 'private' }),
     ctx: { effect() {} },
     home: dir,
     unidockHome: path.join(dir, '.unidock'),
@@ -201,7 +245,7 @@ test('DSH rw_studio drives collabDrivers/collabDispatch, enforces cwd confinemen
     parseJsonObject: JSON.parse,
     sendJson: (_, status, data) => ({ status, ...data }),
   })
-  const ai = async (action, args = {}) => JSON.parse(await studio.inspect(sessionId, { action, ...args }))
+  const ai = async (action, args = {}, signal) => JSON.parse(await studio.inspect(sessionId, { action, ...args }, signal))
 
   const { drivers } = await ai('collabDrivers')
   assert.equal(drivers.find((d) => d.host === 'codex').available, true)
@@ -213,6 +257,17 @@ test('DSH rw_studio drives collabDrivers/collabDispatch, enforces cwd confinemen
     ai('collabDispatch', { collabSessionId: session.sessionId, host: 'codex', cwd: outsideDir }),
     /must stay inside the bound workspace mirror/,
   )
+
+  const escape = path.join(mirrorDir, 'link')
+  symlinkSync(outsideDir, escape, process.platform === 'win32' ? 'junction' : 'dir')
+  const dispatch = cwd => ai('collabDispatch', { collabSessionId: session.sessionId, host: 'codex', cwd })
+  await assert.rejects(dispatch(escape), /must stay inside/)
+  await assert.rejects(dispatch(path.join(mirrorDir, 'missing')), /Working directory does not exist/)
+  binding.mirrorDir = ''
+  await assert.rejects(dispatch(outsideDir), /must stay inside/)
+  binding.mirrorDir = mirrorDir
+  await assert.rejects(ai('collabDispatch', { collabSessionId: session.sessionId, host: 'unknown' }), /Unsupported agent/)
+  assert.equal(ensures, 0)
 
   const dispatched = await ai('collabDispatch', {
     collabSessionId: session.sessionId,
@@ -232,8 +287,36 @@ test('DSH rw_studio drives collabDrivers/collabDispatch, enforces cwd confinemen
     headers: { 'x-dsh-studio': '2' },
     body: JSON.stringify({ sessionId, op: 'liveSummary' }),
   }, {})
+  assert.equal(ensures, 1)
+  assert.deepEqual(live.unidock, { status: 'disabled', autoInstall: false })
   assert.equal(live.activeDispatches.length, 1)
   assert.equal(live.activeDispatches[0].agentId, 'codex-rev')
+
+  // While the foreground call owns the workspace lock, both the explicit
+  // cancellation route and the original host request signal must still work.
+  mkdirSync(path.join(mirrorDir, 'subdir'))
+  // Use "node exec ..." directly so cmd.exe cannot outlive or orphan the
+  // test worker on Windows. A finite timeout also bounds failure cases.
+  writeFileSync(path.join(mirrorDir, 'subdir', 'exec'), 'setTimeout(() => {}, 3000)\n')
+  process.env.UNIDOCK_AGENT_CODEX_BIN = process.execPath
+  const team = { collabSessionId: session.sessionId }
+  const waitArgs = { ...team, host: 'codex', cwd: 'subdir' }
+  const explicit = ai('collabDispatch', waitArgs)
+  await new Promise(resolve => setImmediate(resolve))
+  const running = (await ai('collabDispatchStatus', team)).runs.find(run => run.status === 'running')
+  assert.equal(running.cwd, realpathSync(path.join(mirrorDir, 'subdir')))
+  const cancel = await ai('collabDispatchCancel', { ...team, runId: running.runId })
+  assert.equal(cancel.cancelled, true)
+  assert.equal((await explicit).run.status, 'cancelled')
+
+  const controller = new AbortController()
+  const aborted = ai('collabDispatch', waitArgs, controller.signal)
+  await new Promise(resolve => setImmediate(resolve))
+  const current = (await ai('collabDispatchStatus', team)).runs.find(run => run.status === 'running')
+  assert.ok(current)
+  controller.abort()
+  await assert.rejects(aborted, { name: 'AbortError' })
+  assert.equal((await ai('collabDispatchStatus', { ...team, runId: current.runId })).run.status, 'cancelled')
 
   // read-only / official must refuse
   state.policy = 'read-only'

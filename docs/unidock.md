@@ -17,13 +17,20 @@ unidock doctor
 # Generate a starter unidock.yaml in your project
 unidock init
 
-# Configure Codex, Claude Code, Cursor, OpenCode, or all detected hosts (preview first)
-unidock setup all --dry-run
-unidock setup all --apply
+# Review the changes for one editor
+unidock setup codex --dry-run
 
-# Open the zero-form minimalist live board in your browser (loopback 127.0.0.1)
+# Open the local task board on 127.0.0.1
 unidock ui --open
 ```
+
+If the preview looks right, run `unidock setup codex --apply`. The other supported setup targets are `claude`, `cursor`, `opencode` and `all`. Review the changes for each editor you intend to configure.
+
+### DSH integration on the 2.3.0 development branch
+
+The 2.2.1 plugin does not install Unidock. In the 2.3.0 development build, the installed plugin first looks for a compatible stable CLI (0.2.0 or newer). If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
+
+Set `DSH_REMOTE_AUTO_UNIDOCK=0` in the DSH host environment before starting it, or set `autoInstallUnidock: false` in the plugin configuration to disable automatic installation. Existing CLIs remain usable. An unavailable registry does not block the team board or dispatch through an installed agent driver. In workspace-write mode, dispatch requires a local workspace mirror and the resolved working directory must stay inside it. The external CLI runs locally under its own permissions.
 
 ---
 
@@ -50,6 +57,8 @@ unidock bind payment-api --transport local --target local-dev --source /path/to/
 # 5. Run 7-step verify → preflight → slot resolve → isolated host context activation
 unidock run ./dist/payment-api.ubundle --agent codex
 ```
+
+The `run` command checks the bundle and prepares the selected agent context. Use `--recipe ID` to review an execution plan. Only a local binding with a local runtime can execute a recipe, and it requires `--confirm-recipe`. SSH and Docker support preflight checks only. A successful preflight does not mean the recipe ran.
 
 ### Exit Codes (`pack` / `inspect` / `run`)
 
