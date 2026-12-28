@@ -161,6 +161,33 @@ test('concurrent requests share one attempt, respect the lock and back off offli
   assert.equal(attempts.length, 1)
 })
 
+test('an outdated private CLI refreshes the registry tag once and verifies the installed binary', async t => {
+  const { create, installedBin } = fixture(t)
+  mkdirSync(path.dirname(installedBin), { recursive: true })
+  writeFileSync(installedBin, '', { mode: 0o700 })
+  const installs = []
+  let version = '0.2.0'
+  const manager = create({
+    minVersion: '0.2.1',
+    execFileImpl(file, args, opts, cb) {
+      if (file === installedBin) return cb(null, version)
+      if (args[0] !== 'install') return cb(new Error('unexpected command'))
+      installs.push(args)
+      if (args.includes('--prefer-online')) version = '0.2.1'
+      cb(null, '')
+    },
+  })
+  const result = await manager.ensure()
+  assert.equal(result.status, 'ready')
+  assert.equal(result.version, '0.2.1')
+  assert.equal(result.installedByUs, true)
+  assert.equal(result.binary, installedBin)
+  assert.equal((await manager.ensure()).version, '0.2.1')
+  assert.equal(installs.length, 1)
+  assert.ok(installs[0].includes('unidock@latest'))
+  assert.ok(installs[0].includes('--ignore-scripts'))
+})
+
 test('a second process finishing during discovery is noticed before npm starts', async t => {
   const { create, installedBin } = fixture(t)
   mkdirSync(path.dirname(installedBin), { recursive: true })
