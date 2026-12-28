@@ -2,6 +2,19 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.4.1 — 2026-12-28
+
+### 后台协作与工作树恢复
+
+- 修复跨进程取消后台 Agent 后，子进程残留或状态变成失败的问题。请同时更新到 Unidock 0.2.2，重启外部 MCP 服务和看板。正在取消时请等待结果。若无法确认退出，请先核查任务。旧版启动的任务请在原宿主中取消。POSIX 会检查所在进程组，Windows 只控制直接子进程（[#675](https://github.com/flymysql/dsh-remote/issues/675)）。
+- 异常工作树不再阻断其他工作树的列表和恢复。会话索引为空值时跳过，重新打开前检查仓库、分支和 Git 状态（[#677](https://github.com/flymysql/dsh-remote/issues/677)）。
+- 感谢 @Luca4Don3 提交两份报告和修复。
+
+### Background agents and worktree recovery
+
+- The supervisor handles cancellation requested from another process and reports the outcome. Update to Unidock 0.2.2 and restart external MCP servers and boards. Wait for a final result before retrying. Check unconfirmed exits manually. Cancel older runs in the original host. POSIX checks the worker process group. Windows controls the direct child.
+- A broken checkout or a null session index no longer blocks healthy worktrees. Opening a checkout rechecks the repository, branch and Git status.
+
 ## 2.4.0 — 2026-12-28
 
 ### Docker 任务与并行工作树
