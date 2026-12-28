@@ -236,6 +236,100 @@ test('createCollabDispatcher supports background launch and clean cancellation',
   assert.equal(dispatcher.getRun(session.sessionId, started.run.runId).status, 'cancelled')
 })
 
+test('cross-process cancel terminates the worker process group and preserves cancelled status after supervisor finalize', async (t) => {
+  const dir = makeTempDir(t)
+  const workDir = path.join(dir, 'repo')
+  mkdirSync(workDir, { recursive: true })
+  const sessionsDir = path.join(dir, 'sessions')
+  const collab = createCollabStore({ rootDir: sessionsDir })
+  const session = collab.createSession({
+    title: 'Cross-process cancel test',
+    workspaceId: 'ws_cross_cancel',
+    creator: { agentId: 'dsh-lead', host: 'dsh', role: 'coordinator' },
+  })
+
+  const nestedPidFile = path.join(dir, 'nested.pid')
+  const workerScript = `
+    const { spawn } = require('node:child_process');
+    const fs = require('node:fs');
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], { stdio: 'ignore' });
+    fs.writeFileSync(${JSON.stringify(nestedPidFile)}, String(child.pid));
+    setTimeout(() => {}, 10000);
+  `
+  const supervisor = createCollabDispatcher({
+    collabStore: collab,
+    rootDir: sessionsDir,
+    unidockHome: dir,
+    drivers: { claude: {
+      detect: () => ({ binary: process.execPath }),
+      buildArgs: () => ['-e', workerScript],
+    } },
+  })
+  const external = createCollabDispatcher({
+    collabStore: collab,
+    rootDir: sessionsDir,
+    unidockHome: dir,
+  })
+  let nestedPid = 0
+  t.after(() => {
+    supervisor.dispose()
+    external.dispose()
+    if (nestedPid > 0) {
+      try { process.kill(nestedPid, 'SIGKILL') } catch {}
+    }
+  })
+
+  const started = await supervisor.dispatch({
+    sessionId: session.sessionId,
+    host: 'claude',
+    agentId: 'claude-worker',
+    cwd: workDir,
+    background: true,
+    prompt: 'Long running task',
+  })
+
+  for (let i = 0; i < 60; i++) {
+    try {
+      const raw = readFileSync(nestedPidFile, 'utf8').trim()
+      if (raw) { nestedPid = Number(raw); break }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  assert.ok(nestedPid > 0, 'nested worker process should have started')
+
+  const initialMsgCount = collab.getSessionState(session.sessionId).messages.length
+  const cancelled = external.cancel(session.sessionId, started.run.runId)
+  assert.equal(cancelled.cancelled, true)
+  assert.equal(cancelled.status, 'cancelled')
+
+  // Wait for supervisor's finalize() to post the terminal board message.
+  let finalMsg = null
+  for (let i = 0; i < 80; i++) {
+    const msgs = collab.getSessionState(session.sessionId).messages
+    if (msgs.length > initialMsgCount) {
+      finalMsg = msgs[msgs.length - 1]
+      break
+    }
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  assert.ok(finalMsg, 'supervisor finalize() should post terminal status')
+  assert.match(finalMsg.text, /已被中止/)
+  assert.equal(supervisor.getRun(session.sessionId, started.run.runId).status, 'cancelled')
+
+  if (process.platform !== 'win32') {
+    let alive = true
+    for (let i = 0; i < 40; i++) {
+      try {
+        process.kill(nestedPid, 0)
+      } catch (err) {
+        if (err?.code === 'ESRCH') { alive = false; break }
+      }
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    assert.equal(alive, false, 'nested child process should be terminated with the process group')
+  }
+})
+
 test('DSH rw_studio drives collabDrivers/collabDispatch, enforces cwd confinement and exposes live dispatches', async (t) => {
   const dir = makeTempDir(t)
   const mirrorDir = path.join(dir, 'mirror')
