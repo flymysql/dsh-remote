@@ -42,6 +42,28 @@ test('a failed stop is surfaced on its workflow step and does not retry indefini
   assert.match(step.error, /target changed/)
 })
 
+test('a workflow preserves the actual exit code if the worker exits before cancellation', async t => {
+  for (const [status, exitCode] of [['failed', 23], ['succeeded', 0]]) {
+    const ops = []
+    const { manager, flow, step } = flowFixture(t, req => {
+      ops.push(req.op)
+      if (req.op === 'cancel') throw new Error('Task is not running')
+      if (req.op === 'log') assert.equal(req.metadataOnly, true)
+      return ops.includes('cancel') ? { status, exitCode } : { status: 'running' }
+    })
+    await manager.tick()
+    manager.change('owner', flow.id, false)
+    await manager.tick()
+    await manager.tick()
+    assert.deepEqual(ops, ['launch', 'log', 'cancel', 'log'])
+    assert.equal(step.status, status)
+    assert.equal(step.exitCode, exitCode)
+    assert.equal(flow.next, null)
+    const record = JSON.parse(readFileSync(join(manager.root, flow.id + '.json')))
+    assert.equal(record.steps[0].exitCode, exitCode)
+  }
+})
+
 test('unconfirmed container exit prevents a scheduled duplicate and preserves the reason', async t => {
   const { manager, flow, step } = flowFixture(t, () => ({
     status: 'timed-out', exitConfirmed: false, warning: 'Docker client stopped',
