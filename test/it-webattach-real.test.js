@@ -67,7 +67,11 @@ test('a real tunnel to the remote dsh web serves the UI over loopback', { skip: 
     }
     assert.ok(exchange, 'the tunnel must answer at all')
     assert.equal(exchange.status, 303, `the token URL must redirect after the exchange, got ${exchange.status}`)
-    assert.equal(exchange.headers.get('location'), '/', 'and redirect to the clean root')
+    // DSH may send '/' or './'. Resolve it exactly as a browser would and
+    // require the clean loopback root, including the original port.
+    const location = exchange.headers.get('location')
+    assert.ok(location, 'the token exchange needs a Location header')
+    assert.ok(new URL(location, url).href === attach.cleanUrl, 'the redirect must resolve to the clean root')
     const setCookies = typeof exchange.headers.getSetCookie === 'function'
       ? exchange.headers.getSetCookie()
       : [exchange.headers.get('set-cookie')].filter(Boolean)
