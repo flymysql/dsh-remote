@@ -348,10 +348,35 @@ test('studio: interactive batch binds each agent to a checkout, guarded plan tok
   // rather than breaking the entire listing for healthy checkouts.
   const broken = join(dirname(trees[0].path), 'broken')
   mkdirSync(broken)
+  const unmanaged = join(dirname(broken), 'bad name')
+  mkdirSync(unmanaged)
   const listed = (await send('trees', { scope })).data.trees
   assert.equal(listed.length, 3)
   assert.equal(listed.find(tree => tree.name === 'broken')?.changed, true)
   rmSync(broken, { recursive: true, force: true })
+  rmSync(unmanaged, { recursive: true, force: true })
+
+  // A valid branch can still have a damaged index. Revalidate direct opens,
+  // not only the UI's changed flag. Healthy sibling bindings must survive.
+  const one = trees.find(tree => tree.name === 'one')
+  const gitDir = readFileSync(join(one.path, '.git'), 'utf8').trim().slice('gitdir: '.length)
+  const gitIndex = join(gitDir, 'index')
+  const backup = readFileSync(gitIndex)
+  try {
+    writeFileSync(gitIndex, 'invalid index')
+    route = boot().route
+    const partial = (await send('trees', { scope })).data.trees
+    assert.equal(partial.find(tree => tree.name === 'two').sessionId, 'child2')
+    const damaged = partial.find(tree => tree.name === 'one')
+    assert.equal(damaged.changed, true)
+    assert.equal(damaged.sessionId, undefined)
+    assert.equal(damaged.resumeScope, undefined)
+    for (const op of ['treeOpen', 'treeRemove']) assert.notEqual((await send(op, { scope, name: 'one' })).status, 200)
+    assert.equal(prompts.length, 2)
+  } finally {
+    writeFileSync(gitIndex, backup)
+  }
+  assert.equal((await send('trees', { scope })).data.trees.find(tree => tree.name === 'one').sessionId, 'child1')
   for (const tree of trees) {
     assert.equal(tree.path,sessions.get(tree.sessionId).ws)
     const removed = await send('treeRemove',{scope,name:tree.name})
