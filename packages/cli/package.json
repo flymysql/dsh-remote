@@ -1,6 +1,6 @@
 {
   "name": "unidock",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Portable AgentBundles, auto-dispatch multi-agent teams, and live local board for coding agents",
   "type": "module",
   "license": "MIT",
