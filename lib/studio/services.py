@@ -123,6 +123,7 @@ def services_action(req):
             require(meta.get("containerId") == req["expectedId"], "Service container changed")
         if op == "serviceStop":
             return jobs(dict(op="cancel", id=req["id"]))
+        require_service_control(meta)
         if meta["status"] in ("running", "starting", "stopping"):
             (task / "cancel").touch()
             # Allow the supervisor's SIGTERM grace period before binding the

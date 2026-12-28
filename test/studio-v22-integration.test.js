@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -93,6 +93,85 @@ test('services.py launches workspace-owned services and refuses to stop non-serv
 
   const stopped = runPythonWorker(ws, { op: 'serviceStop', scope, id: svc.id }, env)
   assert.equal(stopped.ok, true)
+})
+
+// Emulate Docker's private exec session, separate stderr and 128 + signal exit
+// codes. The actual in-container POSIX shell supervisor runs unchanged.
+function dockerServices(t) {
+  const root = mkdtempSync(path.join(tmpdir(), 'dsh-docker-services-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  writeFileSync(path.join(root, 'docker'), `#!/usr/bin/env python3
+import json, subprocess, sys, time
+args = sys.argv[1:]
+ident = "a" * 64
+if args == ["inspect", "--type=container", "dev"]:
+    print(json.dumps([dict(Id=ident, State=dict(Status="running", Running=True))]))
+    sys.exit(0)
+assert args[:5] == ["exec", "-i", "-w", "/app", ident]
+if args[-1] == "disconnect":
+    sys.stderr.write("x"*200000 + "client disconnected")
+    sys.exit(1)
+if args[-1] in ("hang", "bad-ack"):
+    sys.stdin.read()
+    if args[-1] == "hang":
+        time.sleep(20)
+    print("not-dsh-stop", file=sys.stderr)
+    sys.exit(137)
+code = subprocess.run(args[5:], start_new_session=True).returncode
+sys.exit(128 - code if code < 0 else code)
+`, { mode: 0o700 })
+  const env = { ...process.env, HOME: root, PATH: root + path.delimiter + process.env.PATH }
+  const run = (op, data) => runPythonWorker(root, { scope: 'c'.repeat(64), op, ...data }, env)
+  const start = (command, timeout = 15) =>
+    run('serviceStart', { name: 'web', directory: '/app', container: 'dev', command, timeout })
+  const wait = async (id, status) => {
+    for (let i = 0; i < 60; i++) {
+      const result = run('log', { id })
+      if (result.status === status) return result
+      assert.ok(['starting', 'running', 'stopping'].includes(result.status), JSON.stringify(result))
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    assert.fail('service did not reach ' + status)
+  }
+  return { run, start, wait }
+}
+
+test('Docker service restart, stop and timeout use only the pinned exec process group', { skip: process.platform === 'win32' }, async t => {
+  const { run, start, wait } = dockerServices(t)
+  const service = start('trap "" TERM; sleep 15 & wait')
+  assert.equal(service.containerId, 'a'.repeat(64))
+  const timed = start('exec sleep 15', 1)
+  // An ignored TERM must not let a background child outlive its parent.
+  const failed = start('trap "" TERM; (sleep 2; echo leaked) & echo service-error >&2; exit 42')
+  const finished = start('exit 0')
+  assert.match(run('serviceStop', { id: service.id, expectedId: 'b'.repeat(64) }).error, /changed/)
+  const next = run('serviceRestart', { id: service.id, expectedId: service.containerId })
+  assert.equal(next.ok, true, next.error)
+  assert.notEqual(next.id, service.id)
+  assert.equal(run('serviceStop', { id: next.id }).status, 'stopping')
+  assert.equal((await wait(service.id, 'cancelled')).exitCode, 137)
+  assert.equal((await wait(next.id, 'cancelled')).exitCode, 137)
+  assert.equal((await wait(timed.id, 'timed-out')).exitCode, 137)
+  assert.equal((await wait(finished.id, 'succeeded')).exitCode, 0)
+  const log = await wait(failed.id, 'failed')
+  assert.equal(log.exitCode, 42)
+  assert.equal(Buffer.from(log.chunk, 'base64').toString(), 'service-error\n')
+})
+
+test('Docker service restart refuses a lost client, missing shutdown acknowledgement or hung exec', { skip: process.platform === 'win32' }, async t => {
+  const { run, start, wait } = dockerServices(t)
+  const hung = start('hang')
+  assert.equal(run('serviceStop', { id: hung.id }).status, 'stopping')
+  const disconnected = start('disconnect')
+  const badAck = start('bad-ack')
+  assert.match(run('serviceRestart', { id: badAck.id }).error, /has not stopped/)
+  for (const { id } of [disconnected, badAck, hung]) {
+    const result = await wait(id, 'unknown')
+    assert.match(result.error, /unconfirmed/)
+    if (id === disconnected.id) assert.match(result.error, /client disconnected/)
+    assert.match(run('serviceRestart', { id }).error, /has not stopped/)
+  }
+  assert.equal(run('services').services.length, 3)
 })
 
 test('task handoff grants enforce secret redline, expiry, revocation, and targetRevision drift', (t) => {
