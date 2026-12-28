@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-28T08:44:31.327Z",
+  "generatedAt": "2026-12-28T10:21:12.300Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-12-28T08:44:30.821Z",
+    "generatedAt": "2026-12-28T10:21:11.871Z",
     "tz": "Asia/Shanghai",
     "daily": [
       {
@@ -123,24 +123,24 @@
       },
       {
         "day": "2026-12-28",
-        "dau": 3482
+        "dau": 3607
       }
     ],
-    "wau": 7843,
-    "mau": 16935,
-    "installs": 21076,
+    "wau": 7894,
+    "mau": 16968,
+    "installs": 21107,
     "byVersion": [
       {
         "version": "1.6.7",
-        "n": 7616
+        "n": 7617
       },
       {
         "version": "1.6.8",
-        "n": 6298
+        "n": 6299
       },
       {
         "version": "1.6.5",
-        "n": 5188
+        "n": 5189
       },
       {
         "version": "1.6.10",
@@ -148,15 +148,15 @@
       },
       {
         "version": "2.1.2",
-        "n": 4762
+        "n": 4767
       },
       {
         "version": "2.0.0",
-        "n": 4757
+        "n": 4758
       },
       {
         "version": "2.1.1",
-        "n": 4417
+        "n": 4420
       },
       {
         "version": "2.0.1",
@@ -164,7 +164,7 @@
       },
       {
         "version": "1.6.11",
-        "n": 3674
+        "n": 3675
       },
       {
         "version": "1.6.3",
@@ -172,7 +172,7 @@
       },
       {
         "version": "2.2.0",
-        "n": 2971
+        "n": 2983
       },
       {
         "version": "1.6.4",
@@ -182,15 +182,15 @@
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 11104
+        "n": 11123
       },
       {
         "platform": "linux",
-        "n": 2984
+        "n": 2991
       },
       {
         "platform": "darwin",
-        "n": 2809
+        "n": 2816
       },
       {
         "platform": "android",
@@ -209,8 +209,8 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-12-28T08:44:30.851Z",
-    "latest": "2.3.0",
+    "checkedAt": "2026-12-28T10:21:11.897Z",
+    "latest": "2.3.1",
     "lastWeek": 194750,
     "lastMonth": 703743,
     "daily": [
@@ -342,6 +342,6 @@
     "stars": 498,
     "forks": 89,
     "openIssues": 1,
-    "pushedAt": "2026-12-28T08:43:44Z"
+    "pushedAt": "2026-12-28T09:59:50Z"
   }
 }
