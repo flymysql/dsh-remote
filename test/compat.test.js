@@ -131,7 +131,8 @@ test('cordis admits both existing hosts and the alpha.4 host under npm rules', (
   assert.ok(semver.satisfies('4.2.0', range)) // 0.3.0-rc.1 hosts run cordis 4.2.0
   assert.ok(semver.satisfies('4.2.1', range)) // 0.3.0-rc.3 and rc.4 hosts run cordis 4.2.1
   assert.ok(semver.satisfies('4.2.2-alpha.3', range)) // 0.4.0-alpha.1 hosts run cordis 4.2.2-alpha.3
-  assert.ok(semver.satisfies('4.2.2', range)) // 0.4.0-alpha.2/alpha.3 hosts run cordis 4.2.2
+  assert.ok(semver.satisfies('4.2.2-alpha.4', range)) // DSH 0.4.0-alpha.2 and alpha.3
+  assert.ok(semver.satisfies('4.2.2', range))
   assert.ok(semver.satisfies('4.3.0', range)) // 0.4.0-rc.1 hosts run cordis 4.3.0
 })
 
