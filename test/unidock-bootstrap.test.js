@@ -13,7 +13,13 @@ import {
 
 function makeTempDir(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'unidock-bootstrap-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.after(() => {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 })
+    } catch {
+      // Best-effort cleanup on Windows.
+    }
+  })
   return dir
 }
 
@@ -32,12 +38,24 @@ test('findInstalledUnidock skips outdated versions and picks an up-to-date binar
   mkdirSync(oldDir, { recursive: true })
   mkdirSync(newDir, { recursive: true })
 
-  const oldBin = path.join(oldDir, 'unidock')
-  const newBin = path.join(newDir, 'unidock')
-  writeFileSync(oldBin, '#!/usr/bin/env node\nconsole.log("0.1.0")\n', { mode: 0o755 })
-  writeFileSync(newBin, '#!/usr/bin/env node\nconsole.log("0.2.0")\n', { mode: 0o755 })
-  chmodSync(oldBin, 0o755)
-  chmodSync(newBin, 0o755)
+  let oldBin, newBin
+  if (process.platform === 'win32') {
+    const oldJs = path.join(oldDir, 'unidock.cjs')
+    const newJs = path.join(newDir, 'unidock.cjs')
+    oldBin = path.join(oldDir, 'unidock.cmd')
+    newBin = path.join(newDir, 'unidock.cmd')
+    writeFileSync(oldJs, 'console.log("0.1.0")\n')
+    writeFileSync(newJs, 'console.log("0.2.0")\n')
+    writeFileSync(oldBin, `@echo off\r\n"${process.execPath}" "${oldJs}" %*\r\n`)
+    writeFileSync(newBin, `@echo off\r\n"${process.execPath}" "${newJs}" %*\r\n`)
+  } else {
+    oldBin = path.join(oldDir, 'unidock')
+    newBin = path.join(newDir, 'unidock')
+    writeFileSync(oldBin, '#!/usr/bin/env node\nconsole.log("0.1.0")\n', { mode: 0o755 })
+    writeFileSync(newBin, '#!/usr/bin/env node\nconsole.log("0.2.0")\n', { mode: 0o755 })
+    chmodSync(oldBin, 0o755)
+    chmodSync(newBin, 0o755)
+  }
 
   const found = await findInstalledUnidock({
     unidockHome: path.join(dir, '.unidock'),
@@ -91,8 +109,15 @@ test('bootstrapper installs into private prefix, symlinks cleanly, auto-configur
   mkdirSync(cleanBinDir, { recursive: true })
   const npmTarget = path.join(nodeDir, process.platform === 'win32' ? 'npm.cmd' : 'npm')
   const { symlinkSync } = await import('node:fs')
-  symlinkSync(process.execPath, path.join(cleanBinDir, path.basename(process.execPath)))
-  if (existsSync(npmTarget)) symlinkSync(npmTarget, path.join(cleanBinDir, path.basename(npmTarget)))
+  if (process.platform === 'win32') {
+    writeFileSync(path.join(cleanBinDir, 'node.cmd'), `@echo off\r\n"${process.execPath}" %*\r\n`)
+    if (existsSync(npmTarget)) {
+      writeFileSync(path.join(cleanBinDir, 'npm.cmd'), `@echo off\r\ncall "${npmTarget}" %*\r\n`)
+    }
+  } else {
+    symlinkSync(process.execPath, path.join(cleanBinDir, path.basename(process.execPath)))
+    if (existsSync(npmTarget)) symlinkSync(npmTarget, path.join(cleanBinDir, path.basename(npmTarget)))
+  }
 
   const isolated = createUnidockBootstrapper({
     unidockHome,
@@ -113,8 +138,12 @@ test('bootstrapper installs into private prefix, symlinks cleanly, auto-configur
   assert.equal(res.installedByUs, true)
   assert.equal(res.version, '0.2.0')
   assert.equal(res.setupApplied, true)
-  assert.ok(existsSync(path.join(unidockHome, 'bin', 'unidock')))
-  assert.ok(existsSync(path.join(localBinDir, 'unidock')))
+  if (process.platform !== 'win32') {
+    assert.ok(existsSync(path.join(unidockHome, 'bin', 'unidock')))
+    assert.ok(existsSync(path.join(localBinDir, 'unidock')))
+  } else {
+    assert.ok(existsSync(res.binary))
+  }
 
   const codexCfg = readFileSync(path.join(codexHome, 'config.toml'), 'utf8')
   assert.match(codexCfg, /\[mcp_servers\.unidock\]/)

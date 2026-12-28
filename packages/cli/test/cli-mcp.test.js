@@ -17,7 +17,13 @@ const secret = 'ghp_' + 'abcdef1234567890'.repeat(2)
 
 function sandbox(t) {
   const cwd = mkdtempSync(path.join(tmpdir(), 'unidock-e2e-'))
-  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  t.after(() => {
+    try {
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 })
+    } catch {
+      // Best-effort temp cleanup on Windows when a just-exited child handle lags.
+    }
+  })
   const home = path.join(cwd, '.unidock')
   const env = { ...process.env, HOME: cwd, USERPROFILE: cwd, CODEX_HOME: path.join(cwd, '.codex'), UNIDOCK_HOME: home }
   delete env.CURSOR_HOME

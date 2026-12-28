@@ -15,11 +15,24 @@ import { createStudio } from '../lib/studio.js'
 
 function makeTempDir(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'collab-dispatch-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.after(() => {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 })
+    } catch {
+      // Best-effort cleanup on Windows.
+    }
+  })
   return dir
 }
 
 function makeFakeAgentBin(dir, name, jsBody) {
+  if (process.platform === 'win32') {
+    const jsPath = path.join(dir, `${name}.cjs`)
+    const cmdPath = path.join(dir, `${name}.cmd`)
+    writeFileSync(jsPath, `${jsBody}\n`)
+    writeFileSync(cmdPath, `@echo off\r\n"${process.execPath}" "${jsPath}" %*\r\n`)
+    return cmdPath
+  }
   const binPath = path.join(dir, name)
   writeFileSync(binPath, `#!/usr/bin/env node\n${jsBody}\n`, { mode: 0o755 })
   chmodSync(binPath, 0o755)
