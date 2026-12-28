@@ -11,7 +11,13 @@ import { startUiServer } from '../packages/cli/ui/server.js'
 
 function makeTempDir(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'unidock-ui-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.after(() => {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    } catch {
+      // Best-effort cleanup on Windows when a cancelled child handle lags.
+    }
+  })
   return dir
 }
 

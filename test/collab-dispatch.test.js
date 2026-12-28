@@ -15,7 +15,13 @@ import { createStudio } from '../lib/studio.js'
 
 function makeTempDir(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'collab-dispatch-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.after(() => {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    } catch {
+      // Best-effort cleanup on Windows.
+    }
+  })
   return dir
 }
 
