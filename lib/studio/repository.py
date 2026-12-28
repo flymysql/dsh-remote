@@ -90,6 +90,9 @@ def worktree(req):
             if not d.is_dir() or d.is_symlink():
                 continue
             ref = "dsh/" + key(d.name)
+            if git("-C", str(d), "branch", "--show-current").strip() != ref:
+                rows.append(dict(path=str(d), name=d.name, ref=ref, changed=True))
+                continue
             changes = git("-C", str(d), "status", "--short")
             rows.append(dict(path=str(d), name=d.name, ref=ref, changes=changes,
                              commits=git("log", "--oneline", "-20", "HEAD.." + ref)))

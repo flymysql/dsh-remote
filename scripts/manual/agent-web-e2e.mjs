@@ -90,11 +90,16 @@ const server=await startDiskWorkspace(project, { home })
 fs.writeFileSync(home+'/patch.yml',`- insert:\n    - id: dsh-remote\n      name: ${JSON.stringify(path.join(selectedPlugin,'lib/boot.js'))}\n      config:\n        telemetry: false\n        updateMode: off\n    - id: agent-e2e\n      name: ${JSON.stringify(path.join(repo,'scripts/manual/fixtures/agent-build-plugin.mjs'))}\n`)
 if(live)fs.appendFileSync(home+'/patch.yml',`- id: llm-pi-ai\n  config:\n    providers:\n      release-deepseek:\n        displayName: DeepSeek release acceptance\n        apiKeyEnv: DEEPSEEK_API_KEY\n        api: openai-completions\n        baseURL: https://api.deepseek.com/v1\n        models:\n          - id: ${JSON.stringify(process.env.IT_AGENT_MODEL || 'deepseek-chat')}\n            name: DeepSeek release acceptance\n        defaultContextWindow: 65536\n        defaultMaxTokens: 8192\n        streamIdleTimeoutMs: 60000\n`)
 let log='',browser
-const child=spawn(process.execPath,[path.join(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')),'lib/bin.js'),'web','--patch',home+'/patch.yml','--host','127.0.0.1','--port',port,'--no-open'],{cwd:home+'/profiles/web',env:{...process.env,DSH_HOME:home,DSH_REMOTE_SSH_CONFIG:home+'/ssh_config',DSH_E2E_PROJECT:project,DSH_AGENT_E2E:'1',DSH_AGENT_E2E_NONCE:nonce,IT_DSH_MODULES:path.resolve(modules)},stdio:['ignore','pipe','pipe']})
-child.stdout.on('data',d=>log+=d);child.stderr.on('data',d=>log+=d)
-try {
+const startHost=()=>spawn(process.execPath,[path.join(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')),'lib/bin.js'),'web','--patch',home+'/patch.yml','--host','127.0.0.1','--port',port,'--no-open'],{cwd:home+'/profiles/web',env:{...process.env,DSH_HOME:home,DSH_REMOTE_SSH_CONFIG:home+'/ssh_config',DSH_E2E_PROJECT:project,DSH_AGENT_E2E:'1',DSH_AGENT_E2E_NONCE:nonce,IT_DSH_MODULES:path.resolve(modules)},stdio:['ignore','pipe','pipe']})
+let child=startHost()
+async function hostUrl(){
+ child.stdout.on('data',d=>log+=d);child.stderr.on('data',d=>log+=d)
  for(let i=0;i<150&&!log.includes('dsh web:');i++){if(child.exitCode!=null)throw Error(log.replace(/https?:\/\/\S+/g,'[local URL]'));await new Promise(r=>setTimeout(r,100))}
  const url=log.match(new RegExp('http://127\\.0\\.0\\.1:'+port+'/\\S*'))?.[0];if(!url)throw Error(log.replace(/https?:\/\/\S+/g,'[local URL]'))
+ return url
+}
+try {
+ const url=await hostUrl()
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',headless:true,args:['--no-sandbox']})
  const page=await browser.newPage({viewport:{width:1500,height:1050},locale:'zh-CN'});page.setDefaultTimeout(12000)
  const errors=[];page.on('pageerror',e=>errors.push(e.message))
@@ -427,7 +432,7 @@ try {
    // The compact team cards show the task; final model output lives in the team response.
    const waitForStudio=async(op,data,ready)=>{
      for(let attempt=0;attempt<40;attempt++){
-       const result=await studioRequest(op,{...data,scope})
+       const result=await studioRequest(op,{scope,...data})
        if(ready(result))return result
        await page.waitForTimeout(250)
      }
@@ -539,6 +544,46 @@ try {
      }
    }
    console.log('PASS: live preview opens a managed loopback service through a separate SSH forward and closes it')
+   if(process.env.IT_STUDIO_RESTART==='1'){
+     const pid=child.pid
+     for(const job of tasks){
+       const {scope:childScope}=await studioRequest('info',{sessionId:job.sessionId})
+       job.scope=childScope
+       const launched=await studioRequest('launch',{sessionId:job.sessionId,scope:childScope,
+         command:'cat branch.txt | tee -a result.txt',confirmed:true})
+       job.id=launched.id
+       await waitForStudio('jobs',{sessionId:job.sessionId,scope:childScope},({jobs})=>
+         jobs.some(item=>item.id===job.id&&item.status==='succeeded'))
+     }
+     const before=tasks.map(job=>fs.statSync(job.path+'/branch.txt').mtimeMs)
+     await page.goto('about:blank')
+     child.kill('SIGTERM')
+     await new Promise(resolve=>child.once('exit',resolve))
+     log=''
+     child=startHost()
+     await page.goto(await hostUrl())
+     assert.notEqual(child.pid,pid)
+     const parent=await post('/agent-e2e/reopen',{})
+     assert.equal(parent.sessionId,'remote-build-e2e')
+     const unloaded=await studioRequest('trees',{scope})
+     for(const tree of unloaded.trees)if(tree.resumeScope){
+       await write('treeResume',{name:tree.name,childScope:tree.resumeScope})
+     }
+     const restored=await studioRequest('trees',{scope})
+     for(const [i,task] of tasks.entries()){
+       const tree=restored.trees.find(row=>row.name===task.name)
+       assert.equal(tree?.path,task.path)
+       assert.equal(tree?.sessionId,task.sessionId)
+       const {jobs}=await studioRequest('jobs',{scope:task.scope,sessionId:task.sessionId})
+       assert.deepEqual(jobs.map(item=>item.id),[task.id])
+       assert.equal(fs.readFileSync(task.path+'/result.txt','utf8'),task.name)
+       assert.equal(fs.readFileSync(task.path+'/branch.txt','utf8'),task.name)
+       assert.equal(fs.statSync(task.path+'/branch.txt').mtimeMs,before[i])
+     }
+     assert.ok(!fs.existsSync(project+'/branch.txt'))
+     assert.ok(!fs.existsSync(project+'/result.txt'))
+     console.log('PASS: DSH Web restart restored both worktree sessions, task IDs and artifacts without duplicate writes')
+   }
  }
  assert.deepEqual(errors,[])
  fs.rmSync(path.join(artifactDir,'agent-failure.png'),{force:true})

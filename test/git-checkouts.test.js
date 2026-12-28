@@ -17,8 +17,11 @@ const commit = (root, file, content, message) => {
 }
 
 async function setup(t) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-checkouts-'))
-  const worktree = path.join(path.dirname(directory), 'wt-feature')
+  // Parallel Node matrices must not share a sibling checkout or its cleanup.
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-checkouts-'))
+  const directory = path.join(base, 'main')
+  const worktree = path.join(base, 'wt-feature')
+  fs.mkdirSync(directory)
   git(directory, 'init', '-q', '-b', 'main')
   commit(directory, 'a.txt', 'one\n', 'first commit')
   git(directory, 'worktree', 'add', worktree, '-b', 'feature')
@@ -26,8 +29,7 @@ async function setup(t) {
   const pool = new SshPool({ host: '127.0.0.1', port: server.port, username: 'root', password: 'test-only', hostKeyMode: 'off', connectTimeoutMs: 5000, commandTimeoutMs: 5000, maxOutputChars: 40000 })
   t.after(async () => {
     pool.close(); await server.close()
-    fs.rmSync(directory, { recursive: true, force: true })
-    fs.rmSync(worktree, { recursive: true, force: true })
+    fs.rmSync(base, { recursive: true, force: true })
   })
   // macOS exposes /var as a symlink to /private/var. The remote `pwd` is
   // canonical, so compare against real paths rather than the mkdtemp spelling.

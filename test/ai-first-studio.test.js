@@ -469,3 +469,30 @@ test('runBundle selects SSH by default and blocks missing or unverified tool ver
   fakeSsh('')
   assert.equal(runBundle(options).status, 'BLOCKED')
 })
+
+test('Docker task confirmation binds one immutable reviewed command, directory and container', async t => {
+  const { state, calls, http } = fixture(t)
+  const { scope } = await http('info')
+  const live = { id: 'a'.repeat(64), name: 'dev', running: true, status: 'running',
+    mounts: [{ source: '/srv', target: '/mnt', readOnly: true }] }
+  state.worker = req => req.op === 'runtimeInspect' ? { containers: [live] } : { id: 'job' }
+  const spec = { command: 'make', label: 'compile', container: 'dev', scope }
+  assert.equal((await http('planTask', spec)).status, 403)
+  state.policy = 'danger-full-access'
+  assert.equal((await http('launch', { ...spec, confirmed: true })).ok, false)
+  const { token, steps } = await http('planTask', spec)
+  assert.equal(steps[0].directory, '/mnt/project')
+  assert.equal(steps[0].docker.runtime.mounts[0].readOnly, true)
+  const confirm = { scope, token, confirmed: true }
+  assert.equal((await http('startFlow', confirm)).ok, false)
+  assert.equal((await http('launch', { ...confirm, command: 'false', directory: '/', container: 'other' })).id, 'job')
+  const launch = calls.at(-1)
+  assert.equal(launch.command, 'make')
+  assert.equal(launch.directory, '/mnt/project')
+  assert.equal(launch.containerId, live.id)
+  assert.equal((await http('launch', confirm)).ok, false)
+  const next = await http('planTask', spec)
+  live.id = 'b'.repeat(64)
+  assert.match((await http('launch', { ...confirm, token: next.token })).error, /REPLACED/)
+  assert.equal(calls.filter(req => req.op === 'launch').length, 1)
+})
