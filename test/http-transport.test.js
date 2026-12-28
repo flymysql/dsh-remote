@@ -124,20 +124,22 @@ test('alpha admit uses a Connection proxy scoped with its authentication service
     get(name) { assert.equal(name, 'connection'); return parentConnection },
   }, [route])
 
-  let authenticationInjected = false
+  const injectedKeys = []
   let admissions = 0
   const scopedConnection = {
-    admit() { assert.equal(authenticationInjected, true); admissions++; return { peer: {} } },
+    admit() { assert.ok(injectedKeys.length > 0); admissions++; return { peer: {} } },
   }
   pending.get('connection')({
     get() { return parentConnection },
     effect(fn) { fn() },
     inject(names, fn) {
-      assert.deepEqual(names, ['connection.authentication'])
-      authenticationInjected = true
-      fn({ get: () => scopedConnection, effect(fn) { fn() } })
+      injectedKeys.push(names[0])
+      if (names[0] === 'connection:authentication') {
+        fn({ get: () => scopedConnection, effect(fn) { fn() } })
+      }
     },
   })
+  assert.deepEqual(injectedKeys, ['connection:authentication', 'connection.authentication'])
   let web
   pending.get('webServer')({
     get() { return { register(r) { web = r; return () => {} } } },
