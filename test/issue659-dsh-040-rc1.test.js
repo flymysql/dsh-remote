@@ -72,7 +72,7 @@ class CoreService {
   changes(...args) { this.coreCalls.push(['changes', ...args]); return 'core-changes' }
 }
 
-function mountSeam(service, pool, { binding = MIRROR, logger } = {}) {
+function mountSeam(service, pool, { binding = MIRROR, bindings = [binding], logger } = {}) {
   const ctx = {
     inject(_names, cb) {
       cb({
@@ -82,8 +82,8 @@ function mountSeam(service, pool, { binding = MIRROR, logger } = {}) {
     },
   }
   return installWorkspaceFilesRemote(ctx, {
-    resolveBinding: (cwd) => (cwd === binding.mirrorDir ? binding : null),
-    poolForMachine: () => pool,
+    resolveBinding: (cwd) => bindings.find(item => item.mirrorDir === cwd),
+    poolForMachine: typeof pool === 'function' ? pool : () => pool,
     logger,
   })
 }
@@ -159,6 +159,53 @@ test('#659: workspaceFiles routes read/readBytes/stat/list/search via DSH 0.4.0 
   } finally {
     handle.dispose()
   }
+})
+
+test('#659: explicit local roots own their files alongside a mirror, including nested roots and byte resources', async (t) => {
+  const service = new CoreService()
+  const sftp = fakeSftp({ files: {
+    '/srv/proj/doc.md': { content: 'doc' },
+    '/srv/proj/image.png': { content: 'image' },
+    '/tmp/report.txt': { content: 'report' },
+  } })
+  let opened = 0
+  const handle = mountSeam(service, { sftp: async () => { opened++; return sftp } })
+  t.after(() => handle.dispose())
+  const scope = { roots: ['/local', MIRROR.mirrorDir, '/local/mirror/proj/local-only']
+    .map(rootDir => ({ host: { kind: 'local' }, rootDir })) }
+  const dir = { path: '/local/mirror/proj/local-only' }
+  const file = { path: dir.path + '/notes.md' }
+  assert.equal(await service.stat(scope, { path: '/local/other.txt' }), 'core-stat')
+  assert.equal(await service.read(scope, file, {}), 'core-read')
+  assert.equal(await service.readBytes(scope, { path: 'image.png' }, { baseFile: file.path }), 'core-readBytes')
+  assert.equal(await service.list(scope, dir), 'core-list')
+  assert.equal(await service.search(scope, dir, { query: 'notes' }), 'core-search')
+  assert.equal(await service.stat(scope, { path: '/local/mirror/proj/src/../local-only/a' }), 'core-stat')
+  assert.equal(opened, 0)
+  const bytes = await service.readBytes(scope, { path: 'image.png' }, { baseFile: MIRROR.mirrorDir + '/doc.md' })
+  assert.equal(bytes.data.toString(), 'image')
+  assert.equal((await service.read(scope, { path: '/tmp/report.txt' }, {})).text, 'report')
+})
+
+test('#659: absolute remote paths and base files select the correct mirror without guessing between hosts', async (t) => {
+  const service = new CoreService()
+  const bindings = [MIRROR, { mirrorDir: '/second', remotePath: '/srv/second', machine: { host: 'second' } }]
+  const sftp = fakeSftp({ files: {
+    '/srv/second/doc.md': { content: 'doc' },
+    '/srv/second/image.png': { content: 'image' },
+  } })
+  const handle = mountSeam(service, machine => {
+    assert.equal(machine.host, 'second')
+    return { sftp: async () => sftp }
+  }, { bindings })
+  t.after(() => handle.dispose())
+  const scope = { roots: bindings.map(b => ({ host: { kind: 'local' }, rootDir: b.mirrorDir })) }
+  const bytes = await service.readBytes(scope, { path: 'image.png' }, { baseFile: '/second/doc.md' })
+  assert.equal(bytes.absolutePath, '/srv/second/image.png')
+  assert.equal((await service.stat(scope, { path: '/srv/second/doc.md' })).absolutePath, '/srv/second/doc.md')
+  assert.equal(await service.stat(scope, { path: '/tmp/ambiguous' }), 'core-stat')
+  bindings[1].remotePath = MIRROR.remotePath
+  assert.equal(await service.stat(scope, { path: '/srv/proj/doc.md' }), 'core-stat')
 })
 
 test('#659: explicit hostId and exec-host roots fall through to DSH core natively', async () => {

@@ -2,6 +2,20 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.2.1 — 2026-12-28
+
+### DSH 0.4.0-rc.1 兼容更新（#659、#660、#664）
+
+- 新增对 DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 的支持。若插件市场仍选中 2.2.0，请在原 profile 的「添加插件」中输入 `dsh-remote@2.2.1`，安装后重启 DSH 并刷新页面。上述三个宿主无法加载 2.2.0。
+- 适配新版工作区目录列表和文件地址。内置文件浏览器读取对应 SSH 工作区的远端文件，显式指定主机的文件链接和请求交给 DSH 处理。多目录工作区按路径匹配目录，避免把本地文件交给另一目录的 SSH 连接。
+- 编辑工作区时可以选择远程目录。会话环境栏显示绑定的主机与路径。现有 SSH 配置、工作区和运行时依赖保持不变。
+
+### DSH 0.4.0 compatibility
+
+- Adds support for DSH 0.4.0-alpha.2, 0.4.0-alpha.3 and 0.4.0-rc.1. These hosts reject 2.2.0. Install `dsh-remote@2.2.1` in the same profile, restart DSH and refresh the page.
+- The built-in file browser reads from the matching SSH workspace with the new file API. Local roots stay local and DSH handles links and requests with explicit host IDs.
+- Choose remote directories when editing a workspace and see the connected host and path in the session environment panel. Existing SSH settings, workspaces and runtime dependencies are unchanged.
+
 ## 2.2.0 — 2026-12-27
 
 ### 升级与兼容性（#512、#564）
