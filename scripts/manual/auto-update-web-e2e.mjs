@@ -1,6 +1,7 @@
 // Real DSH loader acceptance: enable auto in a running host and install the
 // actual candidate without calling update-apply. Only an isolated copy changes.
 import * as fs from 'node:fs'
+import { startFakeSsh } from '../../test/harness/fake-ssh.js'
 import { e2ePort } from './lib/free-port.mjs'
 import os from 'node:os'
 import path from 'node:path'
@@ -43,7 +44,7 @@ appendFileSync(${JSON.stringify(home + '/downloads')},'download\\n');return new 
 return original(input,init);};`)
 const port = String(await e2ePort('IT_UPDATE_PORT'))
 const child = spawn(process.execPath, ['--import', home + '/registry.mjs', path.join(path.dirname(req.resolve('@deepseek-ai/dsh/package.json')), 'lib/bin.js'), 'web', '--patch', home + '/patch.yml', '--host', '127.0.0.1', '--port', port, '--no-open'], { cwd: home + '/profiles/web', env: { ...process.env, DSH_HOME: home, DSH_REMOTE_SSH_CONFIG: home + '/ssh_config' }, stdio: ['ignore', 'pipe', 'pipe'] })
-let log = '', browser
+let log = '', browser, ssh
 child.stdout.on('data', d => log += d); child.stderr.on('data', d => log += d)
 try {
   for (let i = 0; i < 150 && !log.includes('dsh web:'); i++) { if (child.exitCode != null) throw Error('DSH exited before binding'); await new Promise(r => setTimeout(r, 100)) }
@@ -58,6 +59,17 @@ try {
   }
   assert.equal((await api('update-check?statusOnly=1')).loaded, '0.0.1')
   assert.equal(fs.existsSync(home + '/downloads'), false)
+  // Reuse the running DSH host but require a new SSH handshake on every
+  // probe. A healthy version endpoint alone missed #672 on Node 24.
+  ssh = await startFakeSsh({ users: { fixture: { password: 'test-only' } } })
+  const connect = async () => {
+    const before = ssh.connections
+    const r = await api('test-connect', { host: '127.0.0.1', port: ssh.port, backend: 'native',
+      username: 'fixture', password: 'test-only', hostKeyMode: 'off', useAgent: false })
+    assert.equal(r.ok, true, r.error)
+    assert.ok(ssh.connections > before, 'expected a new native SSH connection')
+  }
+  await connect()
   assert.equal((await api('update-mode', { mode: 'auto' })).ok, true)
   let result
   for (let i = 0; i < 160; i++) {
@@ -70,6 +82,9 @@ try {
   assert.equal(result.disk, target); assert.equal(result.pendingReload, false)
   assert.equal(fs.readFileSync(home + '/downloads', 'utf8'), 'download\n')
   assert.equal(fs.readFileSync(installed + '/lib/auto-update.js', 'utf8'), fs.readFileSync(path.join(modules, 'dsh-remote/lib/auto-update.js'), 'utf8'))
+  await connect()
+  await connect()
+  console.log('PASS: native SSH handshakes before and twice after the running DSH host reloaded')
   let off
   for (let i = 0; i < 100; i++) {
     try { off = await api('update-mode', { mode: 'off' }); if (off?.ok) break } catch { /* client rescan can refresh the loader entry */ }
@@ -83,6 +98,7 @@ try {
   throw error
 } finally {
   if (browser) await browser.close()
+  if (ssh) await ssh.close()
   child.kill(); await new Promise(r => child.exitCode !== null ? r() : child.once('exit', r))
   fs.rmSync(home, { recursive: true, force: true })
 }
