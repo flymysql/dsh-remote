@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -135,6 +135,24 @@ time.sleep(15)'`,
   await Promise.all([check(graceful.id, 0), check(stubborn.id, -9)])
 })
 
+test('missing supervisor heartbeat reports an actionable unknown status and keeps the record', { skip: process.platform === 'win32' }, t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'dsh-heartbeat-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const run = (op, id) => runPythonWorker(root, { scope: 'scope', op, id }, { ...process.env, HOME: root })
+  run('jobs')
+  const state = path.join(root, '.dsh-remote-studio')
+  const task = path.join(state, readdirSync(state)[0], 'jobs', 'test')
+  mkdirSync(task)
+  writeFileSync(path.join(task, 'meta'), JSON.stringify({ id: 'test', created: 1, kind: 'task' }))
+  writeFileSync(path.join(task, 'cancel'), '')
+  const job = run('log', 'test')
+  assert.equal(job.status, 'unknown')
+  assert.equal(job.exitConfirmed, false)
+  assert.match(job.error, /heartbeat/)
+  assert.equal(run('forget', 'test').ok, false)
+  assert.equal(run('cancel', 'test').ok, false)
+})
+
 // Emulate Docker's private exec session, separate stderr and 128 + signal exit
 // codes. The actual in-container POSIX shell supervisor runs unchanged.
 function dockerServices(t) {
@@ -146,6 +164,9 @@ args = sys.argv[1:]
 ident = "a" * 64
 if args == ["inspect", "--type=container", "dev"]:
     print(json.dumps([dict(Id=ident, State=dict(Status="running", Running=True))]))
+    sys.exit(0)
+if args[:4] == ["exec", "-w", "/app", "dev"]:
+    time.sleep(12)
     sys.exit(0)
 assert args[:5] == ["exec", "-i", "-w", "/app", ident]
 if args[-1] == "disconnect":
@@ -176,6 +197,22 @@ sys.exit(128 - code if code < 0 else code)
   return { run, start, wait }
 }
 
+test('ordinary Docker tasks guard the original target and report client-only cancellation and timeout', { skip: process.platform === 'win32' }, async t => {
+  const { run, wait } = dockerServices(t)
+  const spec = { directory: '/app', container: 'dev', command: 'sleep 12', timeout: 12 }
+  const { id } = run('launch', spec)
+  const timed = run('launch', { ...spec, timeout: 1 })
+  assert.match(run('cancel', { id, expectedContainer: null }).error, /container changed/)
+  assert.match(run('cancel', { id, expectedKind: 'service' }).error, /kind changed/)
+  assert.equal(run('cancel', { id, expectedContainer: 'dev', expectedKind: 'task' }).status, 'stopping')
+  for (const result of [await wait(id, 'cancelled'), await wait(timed.id, 'timed-out')]) {
+    assert.equal(result.exitConfirmed, false)
+    assert.match(result.warning, /Docker client stopped/)
+    assert.match(run('forget', { id: result.id }).error, /exit unconfirmed/)
+  }
+  assert.match(run('forget', { id, expectedContainer: 'other' }).error, /container changed/)
+})
+
 test('Docker service restart, stop and timeout use only the pinned exec process group', { skip: process.platform === 'win32' }, async t => {
   const { run, start, wait } = dockerServices(t)
   const service = start('trap "" TERM; sleep 15 & wait')
@@ -191,7 +228,9 @@ test('Docker service restart, stop and timeout use only the pinned exec process 
   assert.equal(run('serviceStop', { id: next.id }).status, 'stopping')
   assert.equal((await wait(service.id, 'cancelled')).exitCode, 137)
   assert.equal((await wait(next.id, 'cancelled')).exitCode, 137)
-  assert.equal((await wait(timed.id, 'timed-out')).exitCode, 137)
+  const stopped = await wait(timed.id, 'timed-out')
+  assert.equal(stopped.exitCode, 137)
+  assert.equal(stopped.exitConfirmed, true)
   assert.equal((await wait(finished.id, 'succeeded')).exitCode, 0)
   const log = await wait(failed.id, 'failed')
   assert.equal(log.exitCode, 42)
@@ -207,6 +246,7 @@ test('Docker service restart refuses a lost client, missing shutdown acknowledge
   assert.match(run('serviceRestart', { id: badAck.id }).error, /has not stopped/)
   for (const { id } of [disconnected, badAck, hung]) {
     const result = await wait(id, 'unknown')
+    assert.equal(result.exitConfirmed, false)
     assert.match(result.error, /unconfirmed/)
     if (id === disconnected.id) assert.match(result.error, /client disconnected/)
     assert.match(run('serviceRestart', { id }).error, /has not stopped/)

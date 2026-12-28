@@ -5,6 +5,7 @@ Keeps a bounded 8 MiB log budget split into:
   - Last 6 MiB (`tail`, kept in a bounded ring on disk/memory): final errors & summaries
 Backward compatible with legacy readers that only read `output`.
 """
+import fcntl
 import json
 import os
 import re
@@ -24,17 +25,11 @@ started = time.time()
 total = 0
 head_written = 0
 tail_buf = bytearray()
-
-
-def flush_tail():
-    if not tail_buf:
-        return
-    tmp = folder / "tail.tmp"
-    tmp.write_bytes(bytes(tail_buf))
-    tmp.replace(folder / "tail")
+tail_dirty = False
 
 
 def report(status, code=None):
+    global tail_dirty
     file = folder / "progress.tmp"
     kept = head_written + len(tail_buf)
     file.write_text(json.dumps(dict(
@@ -48,11 +43,22 @@ def report(status, code=None):
         omittedBytes=max(0, total - kept),
         truncated=total > limit,
     )))
-    file.replace(folder / "progress")
+    if not tail_dirty:
+        file.replace(folder / "progress")
+        return
+    tmp = folder / "tail.tmp"
+    tmp.write_bytes(tail_buf)
+    # Keep the original byte offset and the rolling tail in the same
+    # snapshot. The immutable metadata file is shared with the log reader.
+    with (folder / "meta").open("r+b") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        tmp.replace(folder / "tail")
+        file.replace(folder / "progress")
+    tail_dirty = False
 
 
 def supervise():
-    global total, head_written, tail_buf
+    global total, head_written, tail_buf, tail_dirty
     report("starting")
     docker_service = options.get("dockerService")
     with (folder / "output").open("wb", buffering=0) as output:
@@ -67,7 +73,6 @@ def supervise():
             stopping = None
             sent_signal = None
             last = 0
-            tail_dirty = False
             while events.get_map() or proc.poll() is None:
                 now = time.time()
                 if not stopping and ((folder / "cancel").exists() or now - started >= options["timeout"]):
@@ -91,9 +96,6 @@ def supervise():
                             pass
                         sent_signal = sig
                 if now - last >= 1:
-                    if tail_dirty:
-                        flush_tail()
-                        tail_dirty = False
                     report("stopping" if stopping else "running")
                     last = now
                 for event, _ in events.select(0.25):
@@ -120,8 +122,6 @@ def supervise():
                                 del tail_buf[:len(tail_buf) - tail_limit]
                         tail_dirty = True
                     total += len(chunk)
-        if tail_dirty:
-            flush_tail()
         code = proc.wait(timeout=1)
         if docker_service:
             # The supervisor ends its whole group with SIGKILL even on

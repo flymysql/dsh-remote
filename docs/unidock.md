@@ -32,7 +32,9 @@ If you installed Unidock globally, run `npm install -g unidock@0.2.1` and check 
 
 When a background worker exits, its supervisor still has to finish reading output and save the result. In 0.2.1, `team runs`, MCP and the live board show `running` during that interval. Checking a run from another process no longer overwrites its final result with a premature `failed` status.
 
-### DSH integration in 2.3.0
+### DSH integration
+
+dsh-remote 2.3.1 requires Unidock 0.2.1 or later. If it finds only an older version, the plugin refreshes the npm version and installs a private copy unless automatic installation is disabled. It leaves user-managed binaries and editor settings in place. Update any external MCP server that still points to an older CLI separately.
 
 The dsh-remote 2.3.0 plugin checks for a compatible stable CLI in the background when DSH starts. It accepts 0.2.0 or newer, so an existing 0.2.0 installation will not automatically upgrade to 0.2.1. If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
 

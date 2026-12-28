@@ -103,7 +103,6 @@ def services_action(req):
                 continue
             item = summary(d)
             if item.get("kind") == "service":
-                item["owned"] = True
                 rows.append(item)
         rows.sort(key=lambda item: item["created"], reverse=True)
         return dict(services=rows[:50], ports=_discover_listening_ports())
@@ -119,10 +118,9 @@ def services_action(req):
         meta = summary(task)
         require(meta.get("kind") == "service" and meta.get("owned") is True,
                 "Refusing to stop or restart an unowned or non-service process")
-        if "expectedId" in req:
-            require(meta.get("containerId") == req["expectedId"], "Service container changed")
+        require_control_target(meta, req)
         if op == "serviceStop":
-            return jobs(dict(op="cancel", id=req["id"]))
+            return jobs(dict(req, op="cancel"))
         require_service_control(meta)
         if meta["status"] in ("running", "starting", "stopping"):
             (task / "cancel").touch()

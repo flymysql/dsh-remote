@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.3.1 — 2026-12-28
+
+### 日志、任务停止与协作
+
+- 修复长日志滚动后续读漏掉新输出的问题。任务、服务和流水线显示最新输出，交接和刷新包含最近的错误行。超过 8 MiB 时保留开头 2 MiB 和末尾 6 MiB，标出跳过的字节数。
+- 停止任务时按已保存的目标重新校验权限。界面区分停止请求和确认退出，标出无法确认的步骤及原因，保留相应记录并暂停周期重跑。普通 Docker 任务目前只能停止客户端，请手动核查容器内进程。
+- 配套使用 Unidock 0.2.1。避免 CLI 或 MCP 在后台任务结果写入前误报失败。需要安装时重新核对 npm 版本，避免缓存导致重复安装旧版。全局安装的 CLI 请自行升级并重启 MCP 服务。
+- 修复系统繁忙时小改动偶发缺少差异卡片的问题。补充只用远端工作树并行开发的步骤和 macOS Desktop 验收范围。
+
+### Logs, cancellation and collaboration
+
+- Fixed missing output after log rotation. Tasks, services, workflows and refreshed handoffs show recent errors. Logs over 8 MiB keep the first 2 MiB and last 6 MiB. A marker reports skipped bytes.
+- Stop requests check permissions against the saved target. The UI shows pending stops and explains which steps could not confirm exit. Those jobs keep their records and scheduled repeats pause. For ordinary Docker tasks, stopping the client still requires checking processes inside the container.
+- The plugin now requires Unidock 0.2.1 or later. CLI and MCP readers wait for the supervisor to save a worker’s result. Private installation rechecks the npm version to avoid stale cache entries. Upgrade separately installed CLIs and restart their MCP servers.
+- Fixed missing diff cards for small edits under load. Added instructions for remote-only parallel sessions and documented macOS Desktop test coverage.
+
 ## 2.3.0 — 2026-12-28
 
 ### 预览和协作

@@ -34,3 +34,13 @@ test('line-ending-only writes are changes, not an empty successful diff', () => 
   assert.match(change.diffs[0].oldText, /\r/)
   assert.doesNotMatch(change.diffs[0].newText, /\r/)
 })
+
+test('a scheduler pause preserves tiny applied diffs and still limits large diffs', t => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => (now += 100))
+  const meta = fileChange('/file', 'edit', 'first\nold\nlast\n', 'first\nnew\nlast\n')
+  assert.equal(presentFileChange({}, { meta }).card, 'diff')
+  const large = fileChange('/file', 'edit', 'old\n'.repeat(100), 'new\n'.repeat(100))
+  assert.equal(large.truncated, true)
+  assert.deepEqual(large.diffs, [])
+})
