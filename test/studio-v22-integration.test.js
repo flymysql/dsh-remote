@@ -95,6 +95,46 @@ test('services.py launches workspace-owned services and refuses to stop non-serv
   assert.equal(stopped.ok, true)
 })
 
+test('POSIX service stop sends TERM once, then escalates only for a stubborn process', { skip: process.platform === 'win32' }, async t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'dsh-studio-stop-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const env = { ...process.env, HOME: root }
+  const run = (op, data) => runPythonWorker(root, { scope: 'e'.repeat(64), op, ...data }, env)
+  const start = (name, handler) => run('serviceStart', {
+    name,
+    command: `exec python3 -u -c '
+import signal, time
+def stop(*args):
+    print("TERM")
+    ${handler}
+signal.signal(signal.SIGTERM, stop)
+print("ready")
+time.sleep(15)'`,
+  })
+  const graceful = start('graceful', 'time.sleep(0.6); raise SystemExit(0)')
+  const stubborn = start('stubborn', 'pass')
+  const check = async (id, expected) => {
+    let stopped = false
+    for (let i = 0; i < 70; i++) {
+      const log = run('log', { id })
+      const output = Buffer.from(log.chunk, 'base64').toString()
+      if (!stopped && output.includes('ready')) {
+        assert.equal(run('serviceStop', { id }).status, 'stopping')
+        stopped = true
+      }
+      if (log.status === 'cancelled') {
+        assert.equal(log.exitCode, expected)
+        assert.equal(output, 'ready\nTERM\n')
+        return
+      }
+      assert.ok(['running', 'starting', 'stopping'].includes(log.status), JSON.stringify(log))
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    assert.fail('service failed to stop')
+  }
+  await Promise.all([check(graceful.id, 0), check(stubborn.id, -9)])
+})
+
 // Emulate Docker's private exec session, separate stderr and 128 + signal exit
 // codes. The actual in-container POSIX shell supervisor runs unchanged.
 function dockerServices(t) {

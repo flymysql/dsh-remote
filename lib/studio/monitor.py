@@ -65,6 +65,7 @@ def supervise():
                 events.register(proc.stderr, selectors.EVENT_READ)
                 control = b""
             stopping = None
+            sent_signal = None
             last = 0
             tail_dirty = False
             while events.get_map() or proc.poll() is None:
@@ -79,10 +80,16 @@ def supervise():
                     proc.kill()
                     break
                 if stopping and not docker_service:
-                    try:
-                        os.killpg(proc.pid, signal.SIGTERM if now - stopping < 3 else signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                    # Each shutdown phase signals the group once. A second
+                    # TERM can interrupt cleanup or hit EPERM on macOS as
+                    # the last process exits between pipe EOF and wait().
+                    sig = signal.SIGTERM if now - stopping < 3 else signal.SIGKILL
+                    if sig != sent_signal:
+                        try:
+                            os.killpg(proc.pid, sig)
+                        except ProcessLookupError:
+                            pass
+                        sent_signal = sig
                 if now - last >= 1:
                     if tail_dirty:
                         flush_tail()
