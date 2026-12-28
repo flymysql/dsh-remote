@@ -8,6 +8,7 @@ All notable changes to **dsh-remote**.
 
 - 在「AI 工作记录」的「进展」「预览」「协作」中查看运行状态。预览自动选择空闲的本机回环端口，可一键关闭。手动服务面板支持实时日志。容器服务按挂载路径定位目录，检查容器身份和端口发布状态。
 - 修复 Docker 服务停止后仍占用端口的问题。停止或超时时，插件会请求容器内的服务进程组退出。无法确认退出时会阻止重启。
+- 修复 macOS 上停止 SSH 预览服务时偶发的失败提示。后台 Agent 退出后，工作台会等待管理进程写入最终结果，避免将已成功的任务误报为失败。
 - 协作看板显示共享任务和消息。外部 Agent 在本机运行。工作区写入模式将执行目录限制在实际镜像路径内，前台任务可以取消。
 - 插件启动后默认检查本机的 Unidock CLI，缺少兼容版本时会通过 npm 安装私有副本。设置 `DSH_REMOTE_AUTO_UNIDOCK=0` 或 `autoInstallUnidock: false` 可关闭。编辑器 MCP 配置须手动应用。SSH 和 Docker 环境包只做预检，执行配方需本地运行环境和显式确认。
 
@@ -15,6 +16,7 @@ All notable changes to **dsh-remote**.
 
 - Open Progress, Preview or Team in AI activity. Quick preview allocates an available loopback port. The manual service panel streams logs. Docker services use the workspace mount and recheck container identity and published ports.
 - Fixed a Docker service issue that could leave a port in use after stopping. On stop or timeout, the plugin requests termination of the service process group inside the container. The plugin blocks restarts if it cannot confirm shutdown.
+- Fixed intermittent errors when stopping SSH preview services on macOS. When a background agent exits, the workspace waits for its supervisor to save the result before reporting a failure.
 - Follow shared tasks and messages across agents. External agents run locally. Workspace-write confines the working directory to the resolved mirror, and foreground dispatch supports cancellation.
 - At startup, the plugin checks for a compatible Unidock CLI and uses npm to install a private copy if needed. Set `DSH_REMOTE_AUTO_UNIDOCK=0` or `autoInstallUnidock: false` to opt out. Editor MCP changes require explicit setup. SSH and Docker bundles support preflight checks. Recipe execution requires a local runtime and confirmation.
 

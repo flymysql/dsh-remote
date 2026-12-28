@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { EventEmitter, getEventListeners } from 'node:events'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -155,6 +156,38 @@ test('foreground dispatch rejects before launch or after aborting and persisting
   await assert.rejects(result, { name: 'AbortError' })
   assert.equal(dispatcher.getRun(sessionId, runId).status, 'cancelled')
   assert.equal(getEventListeners(controller.signal, 'abort').length, 0)
+})
+
+test('a second dispatcher waits for the supervisor and never rewrites a run on read', async t => {
+  const rootDir = makeTempDir(t)
+  const collabStore = createCollabStore({ rootDir })
+  const { sessionId } = collabStore.createSession({ workspaceId: 'ws_1', title: 'Worker exit', agentId: 'lead', host: 'dsh' })
+  const reader = createCollabDispatcher({ rootDir, collabStore })
+  let interim
+  const owner = createCollabDispatcher({
+    rootDir, collabStore, env: { UNIDOCK_AGENT_CODEX_BIN: process.execPath },
+    spawnImpl(file, args, options) {
+      const child = spawn(process.execPath, ['-e', 'process.exit(0)'], options)
+      // Node emits exit after reaping the child, before close drains its pipes.
+      child.once('exit', () => {
+        interim = reader.getRun(sessionId, options.env.UNIDOCK_DISPATCH_RUN).status
+      })
+      return child
+    },
+  })
+  t.after(() => owner.dispose())
+  const { run } = await owner.dispatch({ sessionId, host: 'codex', cwd: rootDir })
+  assert.equal(interim, 'running')
+  assert.equal(run.status, 'completed')
+  assert.equal(reader.getRun(sessionId, run.runId).status, 'completed')
+
+  // Legacy records with neither a supervisor nor a worker are still
+  // reported as failed, without persisting an inference over a newer result.
+  const file = path.join(rootDir, sessionId + '.dispatches', run.runId + '.json')
+  const legacy = JSON.stringify({ ...run, status: 'running', pid: null, supervisorPid: undefined })
+  writeFileSync(file, legacy)
+  assert.equal(reader.getRun(sessionId, run.runId).status, 'failed')
+  assert.equal(readFileSync(file, 'utf8'), legacy)
 })
 
 test('createCollabDispatcher supports background launch and clean cancellation', async (t) => {
