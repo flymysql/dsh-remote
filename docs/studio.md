@@ -1,11 +1,11 @@
 # dsh-remote 远程工作台
 
-## 升级到 2.3.0
+## 升级到 2.3.1
 
-1.x 和旧版 2.x 可直接升级到 2.3.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+1.x 和旧版 2.x 可直接升级到 2.3.1。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.3.0
+dsh plugin --profile web add --save-exact dsh-remote@2.3.1
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -14,7 +14,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.3.0
 
 在 Windows 上连接 POSIX 远端时，可以直接打开会话中指向本地报告的盘符和 UNC 链接。镜像内文件仍从远端读取。如果同步状态损坏，自动推送会暂停。请先对比本地和远端文件，确认要保留的改动，再手动推送。
 
-## 2.3.0 的 AI 工作记录
+## 2.3.1 的 AI 工作记录
 
 打开「AI 工作记录」后，可在以下三个页签之间切换。页面可见时，当前页签约每 4 秒刷新一次运行状态。
 
@@ -66,7 +66,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.3.0.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.3.1.tgz
 dsh web
 ```
 
@@ -81,7 +81,7 @@ dsh web
 ## 任务、流水线和容器
 
 1. 在「任务」中输入命令及超时，核对目标与命令后确认。进程在远端独立运行。关闭 SSH 后可回到同一会话查看输出、退出码和编译诊断。输入工作区相对路径可下载构建产物。
-2. 任务默认超时 24 小时，最长 7 天，保留前 8 MiB 的合并输出。停止时请求远端监督进程终止任务进程组。宿主机重启、远端进程回收策略或磁盘故障可能中断任务。心跳丢失后状态为 unknown，需要核实远端，不会自动重提交。
+2. 任务默认超时 24 小时，最长 7 天，合并输出超过 8 MiB 后保留开头 2 MiB 和末尾 6 MiB。日志续读会标明已跳过的内容。停止时请求远端监督进程终止任务进程组。宿主机重启、远端进程回收策略或磁盘故障可能中断任务。心跳丢失后状态为 unknown，需要核实远端，不会自动重提交。
 3. 可在「任务」中列出运行中的 Docker 容器，指定容器和容器内目录执行命令。需要会话完全访问权限和远端 Docker 权限。工作区需要预先挂载。停止 Docker 客户端不能保证容器内子进程退出。
 4. 在「流水线」逐行配置步骤，或展开高级配置编辑 JSON。可从其他会话的流水线页复制目标 sessionId。依赖只允许指向前面已定义的步骤，可用逗号分隔。省略 sessionId 使用当前会话。确认后按已审查的目标执行。每步单独检查绑定，前置步骤失败时跳过依赖它的步骤。各主机需要自行准备相同代码或明确的产物传输步骤。
 5. 每个计划最多 16 步。间隔 0 表示只执行一次。重复任务间隔最短 5 分钟，从上次完成后计时。定时调度依赖 DSH 宿主运行和对应会话可用。关闭浏览器不影响调度。重启宿主后重新读取记录，通过相同任务 ID 跟踪远端执行。停止计划会取消定时并尝试终止还在运行的步骤。计划正文会写入宿主磁盘，请勿在命令中放入密钥。
@@ -94,13 +94,19 @@ dsh web
 ]
 ```
 
-在「运行与联调」中停止 Docker 服务或服务超时时，插件会请求容器内的服务进程组退出。无法确认退出时会阻止重启。自行脱离进程组的守护进程仍需手动检查。此机制仅适用于服务，普通容器任务仍有上文所述限制。若开发版启动的服务缺少控制信息，请在容器中手动检查并停止旧服务，再用 2.3.0 重新创建。
+在「运行与联调」中停止 Docker 服务或服务超时时，插件会请求容器内的服务进程组退出。无法确认退出时会阻止重启。自行脱离进程组的守护进程仍需手动检查。此机制仅适用于服务，普通容器任务仍有上文所述限制。若开发版启动的服务缺少控制信息，请在容器中手动检查并停止旧服务，再用 2.3.1 重新创建。
 
 手动建立预览时，在 1024–65535 范围内指定远端和本机端口。直接点击服务旁的「预览」或「AI 工作记录」中的「打开」时，系统自动分配本机端口。通过 SSH 转发至 DSH 宿主的回环地址后，在该宿主上使用浏览器。服务禁止 iframe 时可另开标签。用完点击「关闭预览」。
 
 ## Git 和并行开发
 
 Git 浏览页保持只读。进入工作台后，使用会话的仓库根目录。选中文件可按块暂存、查看历史和归属。先审查暂存区再提交。暂存内容变更后需要重新审查。支持分支、储藏、提交比较、拣选、回退、冲突三方内容查看和手动编辑。推送到 origin 的同名分支。创建草稿 PR 或 MR 依赖远端已授权的 gh 或 glab，目标分支由用户填写。外部操作和本地 Git 写操作均需要用户确认。
+
+**只用远端源码并行开发**（[#596](https://github.com/flymysql/dsh-remote/discussions/596)）
+
+1. 在 DSH 中通过 SSH 选择远端 Git 项目作为会话工作区。本地无需克隆仓库或启用镜像。
+2. 在「并行开发」填写工作树名，点「创建并打开会话」。不填写任务即可先检查新目录。对第二个任务重复此操作，或按下面的格式批量启动。
+3. 在每个新会话中核对工作树路径和分支，再让 Agent 修改文件。文件树切换只改变浏览位置。要在已有工作树执行任务，请回到它绑定的会话，或在该工作树下点「新开会话」。
 
 「并行开发」需要完全访问权限，因为工作树位于原仓库目录之外。每个任务使用独立分支和 DSH 会话。展开「批量启动 Agent」，每行填写工作树名、竖线、任务。每批最多六个。工作树从当前 HEAD 创建，不包含主目录尚未提交的修改。每个新会话按宿主规则取得自己的权限，父会话使用的模型会被选中。
 
@@ -140,7 +146,7 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-To upgrade to 2.3.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.3.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.3.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.3.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation.
 
@@ -153,9 +159,9 @@ Switch worktrees in the file tree to browse a different checkout while the agent
 Open **AI activity** from the remote file tree, file view or Git panel. Historical data in Progress, Impact, Checks, Benchmarks, Artifacts and Architecture comes from the loaded transcript. Symbol names and diagram edges are inferred from visible edits and simple arrow notation. Only opening or downloading a file reads its contents. Team shows shared tasks, owners and messages alongside recorded delegations and live worktree sessions. Resources samples the current SSH host through Python every five seconds while visible and keeps at most 60 samples in memory. GPU reporting requires NVIDIA tools on Linux. Command totals count attempts, including failed retries. File totals cover recorded edits only. **Manual tools** require POSIX SSH hosts with Python 3.9+. Select the plugin SSH backend and a writable session. Worktrees and containers require full access. Existing SSH and SFTP features remain independent.
 
 - **Snapshots** compare Git-tracked and unignored files. Capture manually or opt into capture around agent edits for this session. Restore selected files or a hunk after reviewing other writers’ changes. Maximum 24 snapshots, 1 MiB per file and 128 MiB per capture. Restore checks the current revision and leaves the Git index alone.
-- **Tasks** run detached on the remote and retain the first 8 MiB of logs. Choose an existing Docker container and its working directory to run a container task. Stopping the Docker client may leave container processes running for ordinary tasks.
-- **Run & Debug** requests termination of a Docker service’s process group inside the container on stop or timeout. If shutdown cannot be confirmed, the restart is blocked. Check separately for daemons that have left the group. For services created by a development build without shutdown control, check and stop the old process in the container before creating a new service in 2.3.0.
-- **Git** supports staging, committing, branches, stash, conflicts, pushes and draft PRs or MRs through configured gh or glab clients. **Agents** creates up to six independent worktrees and sessions per batch. Commit before merging, stop running tasks and remove only clean, merged worktrees.
+- **Tasks** run detached on the remote and keep the first 2 MiB and most recent 6 MiB when logs exceed 8 MiB. A gap marker indicates skipped output. Choose an existing Docker container and its working directory to run a container task. Stopping the Docker client may leave container processes running for ordinary tasks.
+- **Run & Debug** requests termination of a Docker service’s process group inside the container on stop or timeout. If shutdown cannot be confirmed, the restart is blocked. Check separately for daemons that have left the group. For services created by a development build without shutdown control, check and stop the old process in the container before creating a new service in 2.3.1.
+- **Git** supports staging, committing, branches, stash, conflicts, pushes and draft PRs or MRs through configured gh or glab clients. **Agents** creates up to six independent worktrees and sessions per batch. To work entirely over SSH, select the remote repository, enter a worktree name in **Agents** and choose **Create session**. Check the path and branch in each new session. Switching the file browser leaves the agent in its session directory. Return to the corresponding session or use **New session** on that worktree. Commit before merging, stop running tasks and remove only clean, merged worktrees.
 - **Language** queries saved files through clangd, Pyright, gopls, rust-analyzer or TypeScript. Breakpoint runs launch a fresh program with LLDB or GDB.
 - **Workflows** use the current session or another session ID per step. Review targets and commands. Schedule intervals start at five minutes. The DSH host and referenced sessions must be available. Arrange code and artifact transport explicitly. **Preview** opens a loopback-only SSH tunnel for a browser on the DSH host.
 - Plans under `$DSH_HOME/studio-flows/` contain commands. Keep secrets out. Remote data lives under `~/.dsh-remote-studio/`. Stop schedules and jobs before rolling back. On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, keep 2.2.1 or a later compatible version. To roll back to 2.2.1, reinstall `dsh-remote@2.2.1` in the same profile. See the [upgrade guide](./migration-1.0.md). DSH 0.4.0-alpha.1 can also load 2.2.0. The earliest compatible plugin is 2.0.1 for DSH 0.3.0-rc.4 and 2.1.2 for DSH 0.3.0-rc.5. Do not delete active worktrees.

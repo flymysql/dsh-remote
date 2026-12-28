@@ -131,11 +131,11 @@ Git 页签可见时，每 15 秒以及窗口重新获得焦点时检查一次。
 
 ### DSH 版本兼容性
 
-**DSH 0.4.0-rc.1、0.4.0-alpha.3 和 0.4.0-alpha.2** 需要 dsh-remote 2.2.1 或明确支持对应宿主的后续版本（[#664](https://github.com/flymysql/dsh-remote/issues/664)）。如果插件市场选中了 2.2.0，请在「添加插件」中输入 `dsh-remote@2.3.0`。Web 用户可在本机运行 `dsh plugin --profile web add --save-exact dsh-remote@2.3.0`。安装后重启 DSH 并刷新页面。对 0.4.0-alpha.1 的支持始于 2.2.0。
+**DSH 0.4.0-rc.1、0.4.0-alpha.3 和 0.4.0-alpha.2** 需要 dsh-remote 2.2.1 或明确支持对应宿主的后续版本（[#664](https://github.com/flymysql/dsh-remote/issues/664)）。如果插件市场选中了 2.2.0，请在「添加插件」中输入 `dsh-remote@2.3.1`。Web 用户可在本机运行 `dsh plugin --profile web add --save-exact dsh-remote@2.3.1`。安装后重启 DSH 并刷新页面。对 0.4.0-alpha.1 的支持始于 2.2.0。
 
 2.2.1 适配了 DSH 新的工作区根目录列表。即使工作区包含多个目录，内置文件浏览器也能从对应的远端读取文件。显式指定主机 ID 的请求仍由 DSH 处理。编辑工作区时可以选择远程目录，会话的「环境」栏会显示绑定的 SSH 主机和目录。
 
-**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.3.0`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.3.0`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
+**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.3.1`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.3.1`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
 
 **DSH 0.3.0-rc.3 提示 1.6.11 不兼容（[#453](https://github.com/flymysql/dsh-remote/issues/453)）**。pnpm 默认有 [24 小时的发布等待期](https://pnpm.io/settings/dependency-resolution#minimumreleaseage)。在此期间，只填包名或加 `@latest` 都可能选到旧版。用 `dsh-remote@2` 将范围限定在 2.x，或在「添加插件」的「包名或地址」中指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持 rc.3，但默认开启的插件自动更新可能将其升级到 2.x。若环境严格执行等待期，请等所选版本满足要求后重试，无需关闭兼容性检查。
 
@@ -165,7 +165,7 @@ caret 在 `0.x` 上会锁死小版本线（`^0.1.x` 容不下 `0.2.x`，反之�
 - 经 `sidebarRightTabs` 提供原生「远程文件」入口，不把远端路径传给本地预览器。
 - `dsh-better-sidebar` 不再内置；官方 Desktop 用原生右侧栏，不需要它。
 
-已验证 Host 启动、IPC 请求、真实 SSH 的只读连接/列目录/读文件，以及双机会话路由（侧栏 `/ls` `/read` `/write` `/fs` 带 `sessionId` 时按会话选机）。原生文件 tab 的完整 GUI、失败/取消交互、非 macOS 宿主仍属实验性。Desktop 安装器可能需为 `ssh2` / `cpu-features` 可选构建脚本配置策略。
+已验证 Host 启动、IPC、SSH 只读访问和双机会话路由。macOS arm64 还使用已验签的官方 Desktop 0.4.0-rc.1 与插件 2.3.0，在全新配置中验证 SSH 目录选择、IDE 保存远端文件、打开预览和协作页、查看 Git 状态。桌面端使用本地测试模型，真实模型在 Web 端单独验收。失败和取消交互、其他操作系统的桌面端仍属实验性。Windows 终端分栏拖动问题见 [#503](https://github.com/flymysql/dsh-remote/discussions/503)。
 
 ### 已发布的 Web bundle
 
