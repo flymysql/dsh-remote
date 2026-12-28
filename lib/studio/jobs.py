@@ -12,9 +12,8 @@ def summary(path):
         info["exitConfirmed"] = False
         info.setdefault("error", "Process exit unconfirmed. Check the remote process.")
     elif meta.get("container") and info["status"] in ("cancelled", "timed-out"):
-        # Ordinary tasks only stop the Docker client. Keep the task status
-        # compatible with prior versions without claiming its children exited.
-        info["exitConfirmed"] = (meta.get("kind") == "service" and bool(meta.get("containerId"))
+        # Pre-2.4 ordinary tasks had no in-container acknowledgement.
+        info["exitConfirmed"] = (bool(meta.get("containerId"))
                                  and meta.get("containerControl") == "stdin-v1")
         if not info["exitConfirmed"]:
             info["warning"] = "Docker client stopped. Processes inside the container may still be running."
@@ -98,7 +97,7 @@ def _read_job_log(task, offset, follow, limit=49152):
 # a PID saved in a file or looked up later by container name. The watcher is
 # the only reader of the control pipe, including on monitor disconnect. The
 # command's merged logs go to stdout, leaving stderr for the exit handshake.
-DOCKER_SERVICE = r"""
+DOCKER_EXEC = r"""
 [ "$$" -gt 1 ] && kill -0 "-$$" 2>/dev/null || { echo "No private Docker process group" >&2; exit 125; }
 trap 'sleep 1; echo dsh-stop >&2; kill -KILL "-$$"; exit 125' TERM
 exec 3<&0
@@ -121,7 +120,7 @@ def require_control_target(meta, req):
     if "expectedContainer" in req:
         require((meta.get("container") or None) == req["expectedContainer"], "Task container changed")
     if "expectedId" in req:
-        require((meta.get("containerId") or None) == req["expectedId"], "Service container changed")
+        require((meta.get("containerId") or None) == req["expectedId"], "Task container changed")
     if "expectedKind" in req:
         require((meta.get("kind") or "task") == req["expectedKind"], "Task kind changed")
 
@@ -149,17 +148,15 @@ def jobs(req):
         container = req.get("container")
         container_id = req.get("containerId")
         kind = "service" if req.get("kind") == "service" else "task"
-        docker_service = bool(container and kind == "service")
+        docker_exec = bool(container)
         cwd = req.get("directory") or ""
         if container:
             require(cwd.startswith("/") and ".." not in cwd.split("/"), "Absolute container directory required")
-            if container_id or docker_service:
-                container_id = verify_container_target(container, expected_id=container_id)["id"]
-            if docker_service:
-                argv = ["docker", "exec", "-i", "-w", cwd, container_id,
-                        "sh", "-c", DOCKER_SERVICE, "dsh-service", command]
-            else:
-                argv = ["docker", "exec", "-w", cwd, key(container_id or container), "sh", "-c", command]
+            if kind == "task":
+                require(container_id, "Review the Docker target before running this task.")
+            container_id = verify_container_target(container, expected_id=container_id)["id"]
+            argv = ["docker", "exec", "-i", "-w", cwd, container_id,
+                    "sh", "-c", DOCKER_EXEC, "dsh-" + kind, command]
         ident = key(req.get("jobId") or uuid.uuid4().hex)
         task = folder / ident
         if task.exists():
@@ -179,9 +176,9 @@ def jobs(req):
             port=port if isinstance(port, int) and 1024 <= port <= 65535 else None,
             kind=kind,
             owned=owned,
-            **({"containerControl": "stdin-v1"} if docker_service else {}),
+            **({"containerControl": "stdin-v1"} if docker_exec else {}),
         ))
-        monitor_opts = dict(argv=argv, timeout=timeout, dockerService=docker_service)
+        monitor_opts = dict(argv=argv, timeout=timeout, dockerExec=docker_exec)
         if isinstance(req.get("headLimit"), int) and req["headLimit"] >= 0:
             monitor_opts["headLimit"] = req["headLimit"]
         if isinstance(req.get("tailLimit"), int) and req["tailLimit"] >= 0:

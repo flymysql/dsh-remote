@@ -33,6 +33,13 @@ export function apply(ctx){
    res.setHeader('Content-Type','application/json');res.end(JSON.stringify({sessionId:agent.id}))
   }catch(e){res.statusCode=500;res.end(JSON.stringify({error:e.message}))}
  }})
+ if(!live && process.env.IT_STUDIO_RESTART==='1')ctx.webServer.register({kind:'exact',path:'/agent-e2e/reopen',handler:async(req,res)=>{
+  if(!guard(req,res))return
+  const result=await ctx.sessionController.resolveAgent('remote-build-e2e')
+  if(result.error){res.statusCode=409;res.end('Fixture parent unavailable');return}
+  agent=result.agent
+  res.setHeader('Content-Type','application/json');res.end(JSON.stringify({sessionId:agent.id}))
+ }})
  ctx.webServer.register({kind:'exact',path:'/agent-e2e/status',handler:(req,res)=>{
   if(!guard(req,res))return
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify({modelMode:live?'live':'scripted',step:adapter?.step??agent?.session.snapshotEvents().filter(e=>e.type==='step/start').length,status:agent?.status,modelResults:adapter?.results,events:agent?.session.snapshotEvents()}))

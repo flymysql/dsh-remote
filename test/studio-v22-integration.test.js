@@ -165,9 +165,6 @@ ident = "a" * 64
 if args == ["inspect", "--type=container", "dev"]:
     print(json.dumps([dict(Id=ident, State=dict(Status="running", Running=True))]))
     sys.exit(0)
-if args[:4] == ["exec", "-w", "/app", "dev"]:
-    time.sleep(12)
-    sys.exit(0)
 assert args[:5] == ["exec", "-i", "-w", "/app", ident]
 if args[-1] == "disconnect":
     sys.stderr.write("x"*200000 + "client disconnected")
@@ -197,20 +194,30 @@ sys.exit(128 - code if code < 0 else code)
   return { run, start, wait }
 }
 
-test('ordinary Docker tasks guard the original target and report client-only cancellation and timeout', { skip: process.platform === 'win32' }, async t => {
+test('ordinary Docker tasks guard the original target and confirm process group cancellation and timeout', { skip: process.platform === 'win32' }, async t => {
   const { run, wait } = dockerServices(t)
-  const spec = { directory: '/app', container: 'dev', command: 'sleep 12', timeout: 12 }
+  const spec = { directory: '/app', container: 'dev', containerId: 'a'.repeat(64), command: 'sleep 12', timeout: 12 }
+  assert.match(run('launch', { ...spec, containerId: undefined }).error, /Review/)
+  assert.match(run('launch', { ...spec, containerId: 'b'.repeat(64) }).error, /REPLACED/)
+  const failed = run('launch', { ...spec, command: 'echo task-error >&2; exit 23' })
+  const lost = run('launch', { ...spec, command: 'disconnect' })
   const { id } = run('launch', spec)
   const timed = run('launch', { ...spec, timeout: 1 })
   assert.match(run('cancel', { id, expectedContainer: null }).error, /container changed/)
   assert.match(run('cancel', { id, expectedKind: 'service' }).error, /kind changed/)
   assert.equal(run('cancel', { id, expectedContainer: 'dev', expectedKind: 'task' }).status, 'stopping')
   for (const result of [await wait(id, 'cancelled'), await wait(timed.id, 'timed-out')]) {
-    assert.equal(result.exitConfirmed, false)
-    assert.match(result.warning, /Docker client stopped/)
-    assert.match(run('forget', { id: result.id }).error, /exit unconfirmed/)
+    assert.equal(result.exitConfirmed, true)
+    assert.equal(result.containerControl, 'stdin-v1')
+    assert.equal(result.kind, 'task')
   }
   assert.match(run('forget', { id, expectedContainer: 'other' }).error, /container changed/)
+  assert.equal(run('forget', { id }).ok, true)
+  const log = await wait(failed.id, 'failed')
+  assert.equal(log.exitCode, 23)
+  assert.equal(Buffer.from(log.chunk, 'base64').toString(), 'task-error\n')
+  assert.equal((await wait(lost.id, 'unknown')).exitConfirmed, false)
+  assert.equal(run('forget', { id: lost.id }).ok, false)
 })
 
 test('Docker service restart, stop and timeout use only the pinned exec process group', { skip: process.platform === 'win32' }, async t => {

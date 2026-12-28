@@ -301,10 +301,11 @@ test('studio: interactive batch binds each agent to a checkout, guarded plan tok
     prompt(request) { prompts.push(request) },
   }
   const ctx = { effect(start) { t.after(start()) }, get(key) { if (key === 'sessionController') return controller } }
-  const { route } = createStudio({ ctx, home, bindingForSession: async id => sessions.get(id),
+  const boot = () => createStudio({ ctx, home, bindingForSession: async id => sessions.get(id),
     getAgent: id => sessions.has(id) && { session:{ id } }, official: () => false, mode: () => 'danger-full-access',
     mirror: async path => path, audit() {}, readBody: req => req.body, parseJsonObject: JSON.parse,
     sendJson: (res, status, data) => ({ status, data }) })
+  let { route } = boot()
   const send = (op, data = {}) => route.handler({ method:'POST', headers:{ 'x-dsh-studio': '2' },
     body: JSON.stringify({ sessionId:'parent', confirmed:true, op, ...data }) }, {})
   const { scope } = (await send('info')).data
@@ -315,10 +316,32 @@ test('studio: interactive batch binds each agent to a checkout, guarded plan tok
   assert.deepEqual(prompts.map(p=>p.content[0].text),['Review','Test'])
   const team = (await send('team',{scope})).data.agents
   assert.deepEqual(team.map(a => a.task),['Review','Test'])
+  const index = join(home, 'studio-worktrees', scope + '.json')
+  assert.doesNotMatch(readFileSync(index, 'utf8'), /Review|Test/)
   const original = sessions.get('child2')
+  route = boot().route
+  assert.equal((await send('team',{scope})).data.agents[1].sessionId, 'child2')
+  assert.equal(prompts.length, 2)
   sessions.set('child2',{...original,ws:'/other'})
   assert.equal((await send('team',{scope})).data.agents[1].task,undefined)
-  sessions.set('child2',original)
+  const stale = (await send('trees', {scope})).data.trees.find(tree => tree.name === 'two')
+  assert.equal(stale.stale, true)
+  assert.equal(stale.sessionId, undefined)
+  sessions.delete('child2')
+  let resumes = 0
+  controller.resolveAgent = async id => {
+    assert.equal(id, 'child2')
+    resumes++
+    sessions.set(id, original)
+    return { agent: { session: { id } } }
+  }
+  const dormant = (await send('trees', {scope})).data.trees.find(tree => tree.name === 'two')
+  assert.equal(resumes, 0)
+  const resume = { scope, name: 'two', childScope: dormant.resumeScope }
+  assert.equal((await send('treeResume', { ...resume, confirmed: false })).status, 403)
+  assert.equal((await send('treeResume', { ...resume, childScope: 'old' })).status, 409)
+  assert.equal((await send('treeResume', resume)).data.sessionId, 'child2')
+  assert.equal(resumes, 1)
   const trees = (await send('trees',{scope})).data.trees
   assert.equal(trees.length,2)
   for (const tree of trees) {
@@ -326,6 +349,8 @@ test('studio: interactive batch binds each agent to a checkout, guarded plan tok
     const removed = await send('treeRemove',{scope,name:tree.name})
     assert.equal(removed.status,200)
   }
+  assert.deepEqual(JSON.parse(readFileSync(index, 'utf8')).children, [])
+  assert.equal(prompts.length, 2)
   const { token } = (await send('plan',{scope,steps:[{name:'job',command:'printf flow'}]})).data
   assert.ok(token)
   const started = await send('startFlow',{scope,token})
@@ -360,13 +385,7 @@ test('studio: Docker, gh and glab argument contracts with disposable CLI stand-i
     assert.match(result.output,/create\n--draft\n--title\nTask 'review'/)
     assert.ok(result.output.includes(op==='pr' ? '--base\nmain' : '--target-branch\nmain'))
   }
-  const job = invoke({op:'launch',command:'make build',container:'fixture',directory:'/workspace'})
-  let log
-  for (let i=0; i<20; i++) {
-    await sleep(80)
-    log = invoke({op:'log',id:job.id})
-    if (log.status==='succeeded') break
-  }
-  assert.equal(Buffer.from(log.chunk,'base64').toString(),'exec\n-w\n/workspace\nfixture\nsh\n-c\nmake build\n')
+  const job = invoke({op:'launch', command:'make build', container:'fixture', directory:'/workspace'})
+  assert.match(job.error, /Review the Docker target/)
   assert.equal(invoke({op:'launch',command:'make',container:'--invalid',directory:'/workspace'}).ok,false)
 })

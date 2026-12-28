@@ -60,14 +60,14 @@ def report(status, code=None):
 def supervise():
     global total, head_written, tail_buf, tail_dirty
     report("starting")
-    docker_service = options.get("dockerService")
+    docker_exec = options.get("dockerExec")
     with (folder / "output").open("wb", buffering=0) as output:
-        proc = subprocess.Popen(options["argv"], stdin=subprocess.PIPE if docker_service else subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE if docker_service else subprocess.STDOUT,
+        proc = subprocess.Popen(options["argv"], stdin=subprocess.PIPE if docker_exec else subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE if docker_exec else subprocess.STDOUT,
                                 start_new_session=True)
         with selectors.DefaultSelector() as events:
             events.register(proc.stdout, selectors.EVENT_READ)
-            if docker_service:
+            if docker_exec:
                 events.register(proc.stderr, selectors.EVENT_READ)
                 control = b""
             stopping = None
@@ -77,14 +77,14 @@ def supervise():
                 now = time.time()
                 if not stopping and ((folder / "cancel").exists() or now - started >= options["timeout"]):
                     stopping = now
-                    if docker_service:
+                    if docker_exec:
                         # EOF reaches the in-container watcher. Killing only the
-                        # client leaves its service and listening port alive.
+                        # client can leave the command and its children alive.
                         proc.stdin.close()
-                if stopping and docker_service and now - stopping >= 4:
+                if stopping and docker_exec and now - stopping >= 4:
                     proc.kill()
                     break
-                if stopping and not docker_service:
+                if stopping and not docker_exec:
                     # Each shutdown phase signals the group once. A second
                     # TERM can interrupt cleanup or hit EPERM on macOS as
                     # the last process exits between pipe EOF and wait().
@@ -123,7 +123,7 @@ def supervise():
                         tail_dirty = True
                     total += len(chunk)
         code = proc.wait(timeout=1)
-        if docker_service:
+        if docker_exec:
             # The supervisor ends its whole group with SIGKILL even on
             # natural exit. Recover the command's status after group cleanup,
             # including when a cancel arrived too late to stop the command.
@@ -132,7 +132,7 @@ def supervise():
                 code = int(natural[1])
                 stopping = None
             elif not (code == 137 and stopping and re.search(rb"(?:^|\n)dsh-stop\n\Z", control)):
-                (folder / "failure").write_text("Docker service exit unconfirmed. Check the container. "
+                (folder / "failure").write_text("Docker process exit unconfirmed. Check the container. "
                                                 + control.decode(errors="replace"))
                 report("unknown", code)
                 return
@@ -144,4 +144,4 @@ try:
     supervise()
 except Exception as error:
     (folder / "failure").write_text(str(error)[:500])
-    report("unknown" if options.get("dockerService") else "failed", 1)
+    report("unknown" if options.get("dockerExec") else "failed", 1)

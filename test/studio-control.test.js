@@ -1,16 +1,20 @@
+import { buildDockerRuntimeTarget } from '../lib/engine/runtime/docker.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { StudioFlows } from '../lib/studio-flows.js'
+import { StudioFlows, planFlow } from '../lib/studio-flows.js'
 
 function flowFixture(t, run, policy = 'danger-full-access') {
   const home = mkdtempSync(join(tmpdir(), 'studio-control-'))
-  const manager = new StudioFlows(home, async () => ({ scope: 'scope', policy, run }))
+  const live = { id: 'a'.repeat(64), running: true, status: 'running', name: 'dev', mounts: [] }
+  const docker = buildDockerRuntimeTarget(live, '/project')
+  const manager = new StudioFlows(home, async () => ({ scope: 'scope', policy,
+    run: req => req.op === 'runtimeInspect' ? { containers: [live] } : run(req) }))
   t.after(() => { manager.close(); rmSync(home, { recursive: true, force: true }) })
   const flow = manager.start({ owner: 'owner', minutes: 5,
-    steps: [{ sessionId: 'step', name: 'build', scope: 'scope', container: 'dev', dependsOn: [] }] })
+    steps: [{ sessionId: 'step', name: 'build', scope: 'scope', container: 'dev', docker, directory: '/', containerId: live.id, dependsOn: [] }] })
   return { manager, flow, step: flow.steps[0] }
 }
 
@@ -111,4 +115,55 @@ test('Studio controls show the stored target, the pending stop and the reason fo
   assert.match(docker.reason, /Docker client/)
   assert.equal(docker.canRemove, false)
   assert.equal(view({ status: 'succeeded' }, 'workspace-write').canRemove, true)
+})
+
+test('Docker workflows inspect before each execution and suspend replaced or legacy targets', async t => {
+  for (const drift of ['id', 'mount', 'port', 'legacy']) {
+    const home = mkdtempSync(join(tmpdir(), 'studio-target-'))
+    const live = { id: 'a'.repeat(64), running: true, status: 'running', name: 'dev',
+      mounts: [{ source: '/ws', target: '/app', readOnly: true }] }
+    const launches = []
+    const resolve = async () => ({ scope: 's', binding: { host: 'dev', ws: '/ws' }, policy: 'danger-full-access',
+      run(req) {
+        if (req.op === 'runtimeInspect') return { containers: [live] }
+        launches.push(req)
+        return { status: 'succeeded', exitCode: 0 }
+      } })
+    const manager = new StudioFlows(home, resolve)
+    t.after(() => { manager.close(); rmSync(home, { recursive: true, force: true }) })
+    const flow = manager.start(await planFlow({ steps: [{ name: 'test', container: 'dev', command: 'true' }], minutes: 5 }, 's', resolve))
+    await manager.tick()
+    assert.equal(launches[0].containerId, live.id)
+    assert.equal(launches[0].directory, '/app')
+    if (drift === 'id') live.id = 'b'.repeat(64)
+    if (drift === 'mount') live.mounts[0].readOnly = false
+    if (drift === 'port') live.ports = [{ hostIp: '127.0.0.1', hostPort: 8080, containerPort: 80, protocol: 'tcp' }]
+    if (drift === 'legacy') delete flow.steps[0].docker
+    flow.next = 1
+    await manager.tick()
+    assert.equal(flow.state, 'failed', drift)
+    assert.equal(flow.next, null)
+    assert.match(flow.warning, /Review/)
+    assert.equal(launches.length, 1)
+  }
+})
+
+test('repeat IDs survive host loss between remote submission and the first reply', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'studio-repeat-'))
+  let persisted
+  const manager = new StudioFlows(home, async () => ({ scope: 's', run(req) {
+    const current = JSON.parse(readFileSync(join(manager.root, flow.id + '.json')))
+    persisted = current.steps[0].id
+    return { status: 'succeeded' }
+  } }))
+  t.after(() => { manager.close(); rmSync(home, { recursive: true, force: true }) })
+  const flow = manager.start({ owner: 'a', minutes: 5, steps: [
+    { sessionId: 'a', scope: 's', name: 'build', command: 'make', dependsOn: [] },
+  ] })
+  await manager.tick()
+  const prior = persisted
+  flow.next = 1
+  await manager.tick()
+  assert.notEqual(flow.steps[0].id, prior)
+  assert.equal(persisted, flow.steps[0].id)
 })
