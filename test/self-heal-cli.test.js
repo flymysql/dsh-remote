@@ -67,6 +67,7 @@ test('node lib/self-heal.js repairs a broken install without importing the broke
   const { dir, pkgDir } = makeBrokenInstall()
   try {
     const tarball = makeTarball({
+      'lib/vendor/ssh2/lib/index.js': '// fixture\n',
       'lib/index.js': readFileSync(path.join(root, 'lib', 'index.js')),
       // A real npm tarball ships the complete lib/ tree (package.json "files"
       // includes lib), so the repair fixture must too: applyUpdate removes

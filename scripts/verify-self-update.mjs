@@ -325,10 +325,10 @@ async function main() {
     // Test the very same tarball with each published updater generation.
     // Use a fresh process per install to isolate fetch interception and caches.
     if (!arg('from')) {
-      for (const previous of ['1.0.1', '2.1.0', '2.1.1', '2.1.2']) {
+      for (const previous of ['1.0.1', '2.1.0', '2.1.1', '2.1.2', '2.2.1', '2.3.0']) {
         if (previous === fromVersion || previous === candidateVersion) continue
         execFileSync(process.execPath, [
-          fileURLToPath(import.meta.url), '--from', previous, '--tarball', path.resolve(tgz),
+          '--expose-internals', fileURLToPath(import.meta.url), '--from', previous, '--tarball', path.resolve(tgz),
         ], { stdio: 'inherit' })
       }
     }
@@ -387,7 +387,12 @@ async function main() {
     if (invocation.mode === 'offline-rc') {
       console.log('SELF-UPDATE GATE: RC offline mode (tarballPath) — verifies staged tree/rollback only; stable releases must pass online mode')
     }
-    const result = await oldUpdater.applyUpdate(...invocation.args)
+    const install = () => oldUpdater.applyUpdate(...invocation.args)
+    const hot = previousFiles.includes('lib/vendor/ssh2/lib/index.js')
+    const result = hot
+      ? await (await import('./verify-ssh-hot-reload.mjs')).verifyHotSsh(realpathSync(prevDir), install)
+      : await install()
+    if (hot) console.log('HOT SSH GATE: PASS — same-process upgrade and native SSH/SFTP reconnect from ' + fromVersion)
     console.log(`updater says:    mode=${invocation.mode} ok=${result?.ok} changed=${result?.changed?.length ?? '?'} file(s)`)
 
     const verifyEntry = async (file, label) => {
@@ -448,7 +453,10 @@ async function main() {
 }
 
 const isMain = !!process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
-if (isMain) {
+if (isMain && !process.execArgv.includes('--expose-internals')) {
+  // Expose the loader cache to the isolated gate, never to the product.
+  execFileSync(process.execPath, ['--expose-internals', ...process.argv.slice(1)], { stdio: 'inherit' })
+} else if (isMain) {
   main().catch((err) => {
     console.error(`SELF-UPDATE GATE: ERROR — ${(err && err.message) || err}`)
     process.exit(1)

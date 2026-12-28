@@ -177,7 +177,10 @@ test('the old lib/index.js entry repairs a half-applied tree on the same URL', a
   for (const file of ['self-heal.js', 'update.js', 'index.js']) {
     copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', file), path.join(pkgDir, 'lib', file))
   }
+  mkdirSync(path.join(pkgDir, 'lib/vendor/ssh2/lib'), { recursive: true })
+  writeFileSync(path.join(pkgDir, 'lib/vendor/ssh2/lib/index.js'), '')
   const tarball = makeTarball({
+    'lib/vendor/ssh2/lib/index.js': '// fixture\n',
     'lib/index.js': readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'index.js')),
     'lib/main.js': "export const name = 'dsh-remote'\nexport { answer } from './helper.js'\n// " + 'y'.repeat(120) + '\n',
     'lib/helper.js': HELPER_SOURCE,
@@ -191,6 +194,33 @@ test('the old lib/index.js entry repairs a half-applied tree on the same URL', a
     const mod = await import(pathToFileURL(path.join(pkgDir, 'lib', 'index.js')).href)
     assert.equal(mod.name, 'dsh-remote')
     assert.equal(readFileSync(path.join(pkgDir, 'lib', 'helper.js'), 'utf8'), HELPER_SOURCE)
+  } finally {
+    globalThis.fetch = realFetch
+    rmSync(path.join(pkgDir, '..', '..'), { recursive: true, force: true })
+  }
+})
+
+test('missing vendored SSH is repaired before require can poison the pool module', async () => {
+  const pkgDir = makeHalfUpdatedInstall()
+  for (const file of ['self-heal.js', 'update.js', 'index.js']) {
+    copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', file), path.join(pkgDir, 'lib', file))
+  }
+  const main = "export { name } from './pool.js'\n// " + 'x'.repeat(120)
+  const pool = "import { createRequire } from 'node:module'\nexport const name = createRequire(import.meta.url)('./vendor/ssh2/lib/index.js')\n"
+  writeFileSync(path.join(pkgDir, 'lib/main.js'), main)
+  writeFileSync(path.join(pkgDir, 'lib/pool.js'), pool)
+  const tarball = makeTarball({
+    'lib/index.js': readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'index.js')),
+    'lib/main.js': main,
+    'lib/pool.js': pool,
+    'lib/vendor/ssh2/lib/index.js': "module.exports = 'dsh-remote'\n",
+    'package.json': JSON.stringify({ name: 'dsh-remote', version: '0.2.0' }),
+  })
+  const realFetch = globalThis.fetch
+  globalThis.fetch = tarballFetch(tarball)
+  try {
+    const mod = await import(pathToFileURL(path.join(pkgDir, 'lib', 'index.js')).href)
+    assert.equal(mod.name, 'dsh-remote')
   } finally {
     globalThis.fetch = realFetch
     rmSync(path.join(pkgDir, '..', '..'), { recursive: true, force: true })
