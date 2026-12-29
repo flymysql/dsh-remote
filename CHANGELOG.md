@@ -2,6 +2,35 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.5.0 — 2026-12-29
+
+### SSH 后台任务与工作树关联
+
+- Unidock 0.3.0 支持核对 SSH 目标、目录、命令及预期退出码后一次性确认执行。使用 `--background` 启动可恢复的任务，断连后用 `recipe-status ID --remote` 查询原任务、查看日志尾、取回指定产物或请求取消。普通预览、MCP 和 Docker 不会启动 SSH 配方。
+- 后台模式需要远端 Python 3.9+，会在远端保留有限的命令输出。避免打印凭据。结果未知时先核查，切勿直接重跑。
+- 在「并行开发」核对并重新关联工作树和已打开的会话。不会重新发送旧提示词或迁移任务。
+- 自管 CLI 请升级到 `unidock@0.3.0`，重启相关的 MCP 服务和看板。更新插件后重启 DSH 并刷新页面。
+
+### Remote tasks and worktree links
+
+- Review the SSH host, directory, argv and expected exit before confirming a single-use Unidock 0.3.0 plan. Use `--background` for a recoverable task. After reconnecting, use `recipe-status ID --remote` to check the result, request logs, retrieve a selected artifact or cancel. Ordinary previews, MCP and Docker cannot launch SSH recipes.
+- Background mode requires Python 3.9+ and retains bounded output remotely. Keep secrets out of logs. Investigate unknown outcomes before retrying.
+- Review and repair a stale worktree link using an open session without replaying prompts or moving tasks.
+- Update self-managed CLIs to `unidock@0.3.0` and restart external MCP servers and boards. Restart DSH and refresh after updating the plugin.
+
+## 2.4.1 — 2026-12-28
+
+### 后台协作与工作树恢复
+
+- 修复跨进程取消后台 Agent 后，子进程残留或状态变成失败的问题。请同时更新到 Unidock 0.2.2，重启外部 MCP 服务和看板。正在取消时请等待结果。若无法确认退出，请先核查任务。旧版启动的任务请在原宿主中取消。POSIX 会检查所在进程组，Windows 只控制直接子进程（[#675](https://github.com/flymysql/dsh-remote/issues/675)）。
+- 异常工作树不再阻断其他工作树的列表和恢复。会话索引为空值时跳过，重新打开前检查仓库、分支和 Git 状态（[#677](https://github.com/flymysql/dsh-remote/issues/677)）。
+- 感谢 @Luca4Don3 提交两份报告和修复。
+
+### Background agents and worktree recovery
+
+- The supervisor handles cancellation requested from another process and reports the outcome. Update to Unidock 0.2.2 and restart external MCP servers and boards. Wait for a final result before retrying. Check unconfirmed exits manually. Cancel older runs in the original host. POSIX checks the worker process group. Windows controls the direct child.
+- A broken checkout or a null session index no longer blocks healthy worktrees. Opening a checkout rechecks the repository, branch and Git status.
+
 ## 2.4.0 — 2026-12-28
 
 ### Docker 任务与并行工作树

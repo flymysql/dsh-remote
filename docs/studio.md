@@ -1,11 +1,11 @@
 # dsh-remote 远程工作台
 
-## 升级到 2.4.0
+## 升级到 2.5.0
 
-1.x 和旧版 2.x 可直接升级到 2.4.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+1.x 和旧版 2.x 可直接升级到 2.5.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.4.0
+dsh plugin --profile web add --save-exact dsh-remote@2.5.0
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -14,7 +14,13 @@ dsh plugin --profile web add --save-exact dsh-remote@2.4.0
 
 在 Windows 上连接 POSIX 远端时，可以直接打开会话中指向本地报告的盘符和 UNC 链接。镜像内文件仍从远端读取。如果同步状态损坏，自动推送会暂停。请先对比本地和远端文件，确认要保留的改动，再手动推送。
 
-## 2.4.0 的 AI 工作记录
+## 修复工作树关联
+
+在原父会话的「并行开发」中刷新。原会话未加载时，先试「恢复原会话」。若会话已改绑，打开指向原工作树的会话，填入其会话 ID，点击「核对绑定」。核对主机、用户、端口、目录、分支和会话 ID，再点击「确认重新关联」。五分钟内有效。只有完整访问模式可以操作，仓库、分支或 Git 索引异常时请先修复工作树。
+
+重新关联只修改父会话的索引。它不会移动目录、迁移任务、重放提示词，也不会把旧会话的任务授权给新会话。独立 CLI 的 SSH 后台任务按计划 ID 恢复，见 [Unidock](unidock.md#background-tasks-and-recovery)。
+
+## 2.5.0 的 AI 工作记录
 
 打开「AI 工作记录」后，可在以下三个页签之间切换。页面可见时，当前页签约每 4 秒刷新一次运行状态。
 
@@ -66,7 +72,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.4.0.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.5.0.tgz
 dsh web
 ```
 
@@ -148,7 +154,7 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-To upgrade to 2.4.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.4.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.5.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.5.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation.
 

@@ -84,18 +84,33 @@ def staged():
 def worktree(req):
     require(Path(git("rev-parse", "--show-toplevel").strip()).resolve() == ROOT, "Open the repository root")
     folder = private(STATE / "worktrees")
+    common = Path(git("rev-parse", "--git-common-dir").strip()).resolve()
+
+    def check_tree(d, ref):
+        # A checkout copied from another repo can have the same branch name.
+        location = git("-C", str(d), "rev-parse", "--git-common-dir").strip()
+        require((d / location).resolve() == common, "Worktree repository changed")
+        require(git("-C", str(d), "branch", "--show-current").strip() == ref, "Worktree changed")
+
     if req["op"] == "trees":
         rows = []
         for d in folder.iterdir():
-            if not d.is_dir() or d.is_symlink():
+            # Ignore unmanaged names. Never send an invalid ref back as a target.
+            try:
+                if d.is_symlink() or not d.is_dir():
+                    continue
+                ref = "dsh/" + key(d.name)
+            except (ValueError, OSError):
                 continue
-            ref = "dsh/" + key(d.name)
-            if git("-C", str(d), "branch", "--show-current").strip() != ref:
-                rows.append(dict(path=str(d), name=d.name, ref=ref, changed=True))
-                continue
-            changes = git("-C", str(d), "status", "--short")
-            rows.append(dict(path=str(d), name=d.name, ref=ref, changes=changes,
-                             commits=git("log", "--oneline", "-20", "HEAD.." + ref)))
+            row = dict(path=str(d), name=d.name, ref=ref)
+            try:
+                check_tree(d, ref)
+                changes = git("-C", str(d), "status", "--short")
+                commits = git("log", "--oneline", "-20", "HEAD.." + ref)
+                row.update(changes=changes, commits=commits)
+            except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired):
+                row["changed"] = True
+            rows.append(row)
         return dict(trees=rows)
     name = key(req["name"])
     dest = folder / name
@@ -105,7 +120,13 @@ def worktree(req):
         require(not dest.exists(), "Worktree already exists")
         git("worktree", "add", "-b", ref, str(dest), "HEAD")
     else:
-        require(dest.is_dir() and git("-C", str(dest), "branch", "--show-current").strip() == ref, "Worktree changed")
+        require(dest.is_dir(), "Worktree changed")
+        check_tree(dest, ref)
+        if req["op"] == "treeOpen":
+            git("-C", str(dest), "status", "--short")
+            info = dest.stat()
+            return dict(path=str(dest), ref=ref, checkout=digest(
+                f"{info.st_dev}:{info.st_ino}:{git('-C', str(dest), 'rev-parse', 'HEAD').strip()}".encode()))
         if req["op"] == "treeRemove":
             require(not git("-C", str(dest), "status", "--porcelain", "--ignored"), "Worktree has local files")
             git("merge-base", "--is-ancestor", ref, "HEAD")

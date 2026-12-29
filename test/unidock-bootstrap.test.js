@@ -119,7 +119,7 @@ test('disabled mode reuses an existing CLI without setup, links, or npm', async 
   env.DSH_REMOTE_AUTO_UNIDOCK = '0'
   env.UNIDOCK_BIN = binary
   const calls = []
-  const manager = create({ execFileImpl(file, args, opts, cb) { calls.push([file, args]); cb(null, '0.2.1') } })
+  const manager = create({ execFileImpl(file, args, opts, cb) { calls.push([file, args]); cb(null, '0.3.0') } })
   const result = await manager.ensure({ force: true })
   assert.equal(result.status, 'ready')
   assert.equal(result.binary, binary)
@@ -166,22 +166,22 @@ test('an outdated private CLI refreshes the registry tag once and verifies the i
   mkdirSync(path.dirname(installedBin), { recursive: true })
   writeFileSync(installedBin, '', { mode: 0o700 })
   const installs = []
-  let version = '0.2.0'
+  let version = '0.2.2'
   const manager = create({
     execFileImpl(file, args, opts, cb) {
       if (file === installedBin) return cb(null, version)
       if (args[0] !== 'install') return cb(new Error('unexpected command'))
       installs.push(args)
-      if (args.includes('--prefer-online')) version = '0.2.1'
+      if (args.includes('--prefer-online')) version = '0.3.0'
       cb(null, '')
     },
   })
   const result = await manager.ensure()
   assert.equal(result.status, 'ready')
-  assert.equal(result.version, '0.2.1')
+  assert.equal(result.version, '0.3.0')
   assert.equal(result.installedByUs, true)
   assert.equal(result.binary, installedBin)
-  assert.equal((await manager.ensure()).version, '0.2.1')
+  assert.equal((await manager.ensure()).version, '0.3.0')
   assert.equal(installs.length, 1)
   assert.ok(installs[0].includes('unidock@latest'))
   assert.ok(installs[0].includes('--ignore-scripts'))
@@ -195,7 +195,7 @@ test('a second process finishing during discovery is noticed before npm starts',
   const manager = create({
     execFileImpl(file, args, opts, cb) {
       if (file !== installedBin) return cb(new Error('unexpected command'))
-      cb(null, ++probes === 1 ? '0.2.0' : '0.2.1')
+      cb(null, ++probes === 1 ? '0.2.2' : '0.3.0')
     },
   })
   const status = await manager.ensure()
@@ -245,7 +245,7 @@ test('rechecks permission after discovery and handles an unwritable runtime with
 })
 
 test('a successful npm exit cannot disguise a missing, outdated or malformed private CLI', async t => {
-  for (const version of [null, '0.1.9', '0.2.0', '0.2.1-rc.1', '0.2.1bad']) {
+  for (const version of [null, '0.1.9', '0.2.0', '0.2.1', '0.2.2', '0.3.0-rc.1', '0.2.2bad']) {
     const { create, installedBin, unidockHome } = fixture(t)
     let installs = 0
     const manager = create({

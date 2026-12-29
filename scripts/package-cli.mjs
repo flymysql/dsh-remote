@@ -17,10 +17,12 @@ const files = ['package.json', 'bin/unidock.js', 'mcp-server/index.js', 'adapter
 const modules = [
   'core/identity', 'core/capabilities', 'core/workspace', 'core/secret-scan',
   'core/bundle', 'core/bundle-policy', 'core/bundle-manifest', 'core/task-ref',
-  'core/bundle-bindings', 'core/bundle-runner',
+  'core/bundle-bindings', 'core/bundle-runner', 'core/ssh-recipe', 'core/ssh-job',
   'runtime/host', 'runtime/docker', 'execution/log-buffer', 'execution/services',
   'collab/session', 'collab/dispatch',
 ].map(name => 'engine/' + name + '.js')
+
+modules.push('studio/core.py', 'studio/jobs.py', 'studio/monitor.py')
 
 function assemble(out) {
   mkdirSync(out, { recursive: true })
