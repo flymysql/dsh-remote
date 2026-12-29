@@ -73,10 +73,29 @@ test('remote cancellation rechecks task identity and never replays a task', posi
   writeFileSync(path.join(home, 'run.sh'), 'sleep 12; touch unexpected')
   const { planId } = run()
   assert.equal(run({ planId }).status, 'RUNNING')
+  assert.equal(recipeStatus(planId, home).status, 'RUNNING')
   assert.equal(read(planId, { cancel: true }).status, 'STOPPING')
+  assert.equal(recipeStatus(planId, home).status, 'STOPPING')
   assert.equal((await wait(planId)).status, 'CANCELLED')
+  assert.equal(recipeStatus(planId, home).status, 'CANCELLED')
   assert.equal(read(planId, { cancel: true }).status, 'CANCELLED')
   assert.ok(!existsSync(path.join(home, 'unexpected')))
+})
+
+test('background dispatch persists TARGET_CHANGED and propagates local artifact write errors', posix, async t => {
+  const { home, execFile, run, read, wait } = fixture(t)
+  writeFileSync(path.join(home, 'run.sh'), 'echo ok > report; exit 7')
+  const { planId } = run()
+  const drifted = run({ planId, execFile(...args) {
+    if (args[2].timeout === 30000) return 'changed\n'
+    return execFile(...args)
+  } })
+  assert.equal(drifted.status, 'TARGET_CHANGED')
+  assert.equal(recipeStatus(planId, home).status, 'TARGET_CHANGED')
+  const second = run()
+  run({ planId: second.planId })
+  assert.equal((await wait(second.planId)).status, 'VERIFIED')
+  assert.throws(() => read(second.planId, { out: path.join(home, 'missing', 'report') }), { code: 'ENOENT' })
 })
 
 test('only explicit tail requests return text and detected credentials suppress the whole tail', () => {
