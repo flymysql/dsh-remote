@@ -68,3 +68,20 @@ test('a pending directory navigation cannot accept the previous directory', asyn
   finish(); await ui.tick(); tree = await render()
   assert.equal(ui.button(tree, /^选用此路径$/).disabled, false)
 })
+
+for (const [platform, path, parent] of [
+  ['linux', '/home/fixture', '/home'],
+  ['windows', 'C:\\home\\fixture', 'C:\\home'],
+]) {
+  test(platform + ' breadcrumbs show one separator and navigate to the selected ancestor', async t => {
+    const { ui, browse, render, requests } = setup(t, (_, reply) => reply({ path, platform, items: [] }))
+    const tree = await browse()
+    const parts = ui.elements(tree).filter(e => ['dsh-rw-picker-crumb', 'dsh-rw-picker-crumb-sep'].includes(e.props.className))
+    const text = parts.map(e => e.props.children).join('')
+    assert.equal(platform === 'windows' ? text.slice(text.indexOf('C:')) : text, path)
+    parts.find(e => e.props.children === 'home').props.onClick()
+    await render()
+    const last = requests.filter(r => r.url.includes('/ls')).at(-1)
+    assert.equal(new URL(last.url, 'http://fixture').searchParams.get('path'), parent)
+  })
+}
