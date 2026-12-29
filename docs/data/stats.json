@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-29T04:32:55.204Z",
+  "generatedAt": "2026-12-29T07:02:52.995Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-12-29T04:32:54.765Z",
+    "generatedAt": "2026-12-29T07:02:52.600Z",
     "tz": "Asia/Shanghai",
     "daily": [
       {
@@ -123,20 +123,20 @@
       },
       {
         "day": "2026-12-29",
-        "dau": 3096
+        "dau": 3296
       }
     ],
-    "wau": 7782,
-    "mau": 16897,
-    "installs": 21327,
+    "wau": 7846,
+    "mau": 16933,
+    "installs": 21362,
     "byVersion": [
       {
         "version": "1.6.7",
-        "n": 7617
+        "n": 7618
       },
       {
         "version": "1.6.8",
-        "n": 6300
+        "n": 6301
       },
       {
         "version": "1.6.5",
@@ -144,23 +144,23 @@
       },
       {
         "version": "1.6.10",
-        "n": 4835
+        "n": 4836
       },
       {
         "version": "2.1.2",
-        "n": 4788
+        "n": 4790
       },
       {
         "version": "2.0.0",
-        "n": 4766
+        "n": 4771
       },
       {
         "version": "2.1.1",
-        "n": 4435
+        "n": 4437
       },
       {
         "version": "2.0.1",
-        "n": 4008
+        "n": 4009
       },
       {
         "version": "1.6.11",
@@ -168,7 +168,7 @@
       },
       {
         "version": "2.2.0",
-        "n": 3071
+        "n": 3077
       },
       {
         "version": "1.6.4",
@@ -182,15 +182,15 @@
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 11096
+        "n": 11125
       },
       {
         "platform": "linux",
-        "n": 2950
+        "n": 2955
       },
       {
         "platform": "darwin",
-        "n": 2815
+        "n": 2816
       },
       {
         "platform": "android",
@@ -198,7 +198,7 @@
       },
       {
         "platform": "ios",
-        "n": 12
+        "n": 13
       },
       {
         "platform": "openharmony",
@@ -209,7 +209,7 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-12-29T04:32:54.818Z",
+    "checkedAt": "2026-12-29T07:02:52.624Z",
     "latest": "2.5.0",
     "lastWeek": 194750,
     "lastMonth": 703743,
@@ -339,9 +339,9 @@
     "note": "npm daily counts have reporting gaps; zero-value days are flagged and are not real zero usage."
   },
   "repo": {
-    "stars": 500,
+    "stars": 501,
     "forks": 90,
-    "openIssues": 2,
-    "pushedAt": "2026-12-29T04:10:11Z"
+    "openIssues": 4,
+    "pushedAt": "2026-12-29T07:01:56Z"
   }
 }
