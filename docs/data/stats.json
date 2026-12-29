@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-29T07:02:52.995Z",
+  "generatedAt": "2026-12-29T08:20:59.479Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-12-29T07:02:52.600Z",
+    "generatedAt": "2026-12-29T08:20:59.117Z",
     "tz": "Asia/Shanghai",
     "daily": [
       {
@@ -123,16 +123,16 @@
       },
       {
         "day": "2026-12-29",
-        "dau": 3296
+        "dau": 3431
       }
     ],
-    "wau": 7846,
-    "mau": 16933,
-    "installs": 21362,
+    "wau": 7895,
+    "mau": 16966,
+    "installs": 21395,
     "byVersion": [
       {
         "version": "1.6.7",
-        "n": 7618
+        "n": 7619
       },
       {
         "version": "1.6.8",
@@ -148,7 +148,7 @@
       },
       {
         "version": "2.1.2",
-        "n": 4790
+        "n": 4793
       },
       {
         "version": "2.0.0",
@@ -156,11 +156,11 @@
       },
       {
         "version": "2.1.1",
-        "n": 4437
+        "n": 4439
       },
       {
         "version": "2.0.1",
-        "n": 4009
+        "n": 4011
       },
       {
         "version": "1.6.11",
@@ -168,7 +168,7 @@
       },
       {
         "version": "2.2.0",
-        "n": 3077
+        "n": 3083
       },
       {
         "version": "1.6.4",
@@ -182,15 +182,15 @@
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 11125
+        "n": 11142
       },
       {
         "platform": "linux",
-        "n": 2955
+        "n": 2968
       },
       {
         "platform": "darwin",
-        "n": 2816
+        "n": 2819
       },
       {
         "platform": "android",
@@ -209,8 +209,8 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-12-29T07:02:52.624Z",
-    "latest": "2.5.0",
+    "checkedAt": "2026-12-29T08:20:59.138Z",
+    "latest": "2.5.1",
     "lastWeek": 194750,
     "lastMonth": 703743,
     "daily": [
@@ -341,7 +341,7 @@
   "repo": {
     "stars": 501,
     "forks": 90,
-    "openIssues": 4,
-    "pushedAt": "2026-12-29T07:01:56Z"
+    "openIssues": 2,
+    "pushedAt": "2026-12-29T07:37:24Z"
   }
 }
