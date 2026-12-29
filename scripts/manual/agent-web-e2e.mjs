@@ -420,6 +420,25 @@ try {
    for(let i=0;i<50&&!tasks.every(job=>fs.existsSync(job.path+'/branch.txt'));i++)await page.waitForTimeout(250)
    for(const job of tasks)assert.equal(fs.readFileSync(job.path+'/branch.txt','utf8'),job.name)
    assert.ok(!fs.existsSync(project+'/branch.txt'))
+   if(process.env.IT_STUDIO_RESTART==='1'){
+     const {sshRecipe}=await import(pathToFileURL(path.join(selectedPlugin,'lib/engine/core/ssh-recipe.js')))
+     for(const job of tasks){
+       const args={home:unidockHome,target:{transport:'ssh',machineRef:'127.0.0.1',sourceRoot:job.path},
+         recipe:{id:'verify',cwd:job.path,argv:['sh','-c','cat branch.txt | tee -a once.txt'],expectExit:0},
+         background:true,artifact:'once.txt',execFile:(_,__,opts)=>execFileSync('/bin/sh',['-s'],{
+           ...opts,env:{HOME:home,SSH_CONNECTION:'127.0.0.1 321 127.0.0.1 '+server.port}})}
+       const {planId}=sshRecipe(args)
+       sshRecipe({...args,planId})
+     }
+     await studio.locator('[data-rw-task-tree="'+tasks[0].name+'"]').click()
+     await click('查看日志')
+     await studio.getByText('once.txt',{exact:true}).first().waitFor({timeout:12000})
+     const attachment=page.waitForEvent('download',{timeout:8000})
+     await click('下载当前产物')
+     const downloaded=await attachment
+     assert.equal(fs.readFileSync(await downloaded.path(),'utf8'),tasks[0].name)
+     console.log('PASS: Studio found the background task, checked its log and downloaded the current artifact')
+   }
    await page.screenshot({path:path.join(artifactDir,'studio-agents.png')})
    await click('← AI 工作记录')
    const studioRequest=(op,data={})=>post('/dsh-remote/studio',{sessionId:'remote-build-e2e',op,...data},{'X-DSH-Studio':'2'})
@@ -559,6 +578,13 @@ try {
      await page.goto('about:blank')
      child.kill('SIGTERM')
      await new Promise(resolve=>child.once('exit',resolve))
+     const relink=process.env.IT_STUDIO_RELINK==='1'
+     if(relink){
+       const index=path.join(home,'studio-worktrees',scope+'.json')
+       const stored=JSON.parse(fs.readFileSync(index,'utf8'))
+       stored.children.find(c=>c.name===tasks[0].name).childScope='f'.repeat(64)
+       fs.writeFileSync(index,JSON.stringify(stored))
+     }
      log=''
      child=startHost()
      await page.goto(await hostUrl())
@@ -567,13 +593,34 @@ try {
      assert.equal(parent.sessionId,'remote-build-e2e')
      const unloaded=await studioRequest('trees',{scope})
      for(const tree of unloaded.trees)if(tree.resumeScope){
-       await write('treeResume',{name:tree.name,childScope:tree.resumeScope})
+       const resume=write('treeResume',{name:tree.name,childScope:tree.resumeScope})
+       if(relink&&tree.name===tasks[0].name)await assert.rejects(resume)
+       else await resume
+     }
+     if(relink){
+       const name=tasks[0].name
+       const {choices}=await studioRequest('treeCandidates',{name,scope})
+       assert.deepEqual(choices.ids,[tasks[0].sessionId])
+       await assert.rejects(studioRequest('treeReview',{name,scope,candidate:tasks[1].sessionId}))
+       const {repair}=await studioRequest('treeReview',{name,scope,candidate:choices.ids[0]})
+       await assert.rejects(studioRequest('treeRelink',{scope,token:repair.token}))
+       await write('treeRelink',{token:repair.token})
+       await assert.rejects(write('treeRelink',{token:repair.token}))
+       console.log('PASS: stale session review rejected sibling, blocked unconfirmed change and linked original target exactly once')
      }
      const restored=await studioRequest('trees',{scope})
      for(const [i,task] of tasks.entries()){
        const tree=restored.trees.find(row=>row.name===task.name)
        assert.equal(tree?.path,task.path)
        assert.equal(tree?.sessionId,task.sessionId)
+       const {history}=await studioRequest('treeTasks',{scope,name:tree.name})
+       assert.equal(history.total,1)
+       const {planId}=history.tasks[0]
+       const {task:record}=await studioRequest('treeTail',{scope,name:tree.name,planId})
+       assert.equal(record.status,'VERIFIED')
+       assert.equal(record.tail,task.name)
+       assert.equal(fs.readFileSync(task.path+'/once.txt','utf8'),task.name)
+       await assert.rejects(studioRequest('treeDownload',{scope,name:tasks[1-i].name,planId}))
        const {jobs}=await studioRequest('jobs',{scope:task.scope,sessionId:task.sessionId})
        assert.deepEqual(jobs.map(item=>item.id),[task.id])
        assert.equal(fs.readFileSync(task.path+'/result.txt','utf8'),task.name)

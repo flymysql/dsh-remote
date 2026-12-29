@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.6.0 — 2026-12-29
+
+### 找回工作树任务和会话
+
+- Unidock 0.4.0 增加 `recipe-list`，可按目标、目录、状态和日期离线查找 SSH 后台任务，兼容 0.3.x 回执（#688）。
+- Studio 的「并行开发」可找回工作树任务、刷新状态、查看日志、下载当前产物或确认取消。操作前重新核验 SSH 对端和工作树，不重放命令。
+- 修复失效关联时，可选择同一 SSH 目标和目录的已打开会话，保留手动输入、核对和一次性确认。
+- 已完成轮次区分历史失败和原命令重试成功（#687、#689）。自管 CLI 请升级至 `unidock@0.4.0`，重启相关 MCP 服务和看板。插件升级后重启 DSH 并刷新页面。
+
+### Worktree task and session recovery
+
+- Find background SSH tasks offline with Unidock 0.4.0 using `recipe-list`, including receipts from 0.3.x (#688).
+- Open Agents in Studio to recover a task, refresh its status, read logs, download the current artifact or confirm cancellation. Each remote action rechecks the SSH peer and checkout without resubmitting the command.
+- Select a matching open session or enter an ID manually. Review the binding before confirming a one-time relink.
+- Completed turns distinguish earlier failures from successful retries (#687, #689). Upgrade self-managed CLIs to `unidock@0.4.0` and restart related MCP servers and boards. Restart DSH and refresh the page after updating the plugin.
+
 ## 2.5.1 — 2026-12-29
 
 ### 目录选择与 SSH 任务结果
