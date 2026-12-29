@@ -28,13 +28,14 @@ tail_buf = bytearray()
 tail_dirty = False
 
 
-def report(status, code=None):
+def report(status, code=None, **details):
     global tail_dirty
     file = folder / "progress.tmp"
     kept = head_written + len(tail_buf)
     file.write_text(json.dumps(dict(
         status=status,
         exitCode=code,
+        **details,
         started=started,
         heartbeat=time.time(),
         bytes=total,
@@ -62,9 +63,16 @@ def supervise():
     report("starting")
     docker_exec = options.get("dockerExec")
     with (folder / "output").open("wb", buffering=0) as output:
-        proc = subprocess.Popen(options["argv"], stdin=subprocess.PIPE if docker_exec else subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE if docker_exec else subprocess.STDOUT,
-                                start_new_session=True)
+        try:
+            proc = subprocess.Popen(options["argv"], env=options.get("recipeEnv"),
+                                    stdin=subprocess.PIPE if docker_exec else subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE if docker_exec else subprocess.STDOUT,
+                                    start_new_session=True)
+        except OSError:
+            if "recipeEnv" not in options:
+                raise
+            report("failed", launchFailed=True)
+            return
         with selectors.DefaultSelector() as events:
             events.register(proc.stdout, selectors.EVENT_READ)
             if docker_exec:

@@ -178,6 +178,7 @@ function formatRun(report) {
         'Plan ' + recipe.planId + ' · sha256:' + recipe.digest + ' · expires ' + new Date(recipe.expiresAt).toISOString(),
       ] : []),
       ...(recipe.background ? ['Remote task · logs retained on host · timeout 1h · artifact ' + (recipe.artifact || 'none')] : []),
+      ...(recipe.launchFailed ? ['Command failed to start'] : []),
       recipe.confirmed ? recipe.status + ' (exit ' + (recipe.exitCode ?? 'unavailable') + ', expected ' + recipe.expectExit + ')'
         : 'Plan only · no code executed',
     ] : []),
@@ -322,7 +323,7 @@ async function main() {
       if (values.remote && (['FAILED', 'UNCONFIRMED', 'TARGET_CHANGED', 'TIMED_OUT', 'CANCELLED'].includes(result.status) ||
           (values.out && !result.artifact?.saved))) process.exitCode = 1
       return output(result, [result.planId + ' ' + result.status + ' · exit ' + (result.exitCode ?? 'unavailable'),
-        result.artifact && safeJson(result.artifact), result.tail].filter(Boolean).join('\n'))
+        result.launchFailed && 'Command failed to start', result.artifact && safeJson(result.artifact), result.tail].filter(Boolean).join('\n'))
     }
     case 'run': {
       const { positionals, values } = parse(args, {
@@ -427,13 +428,21 @@ try {
     DISPATCH_INVALID_CWD: 'Choose an existing working directory with --cwd.',
     DISPATCH_NOT_FOUND: 'Check the session and run IDs with unidock team runs.',
   }
-  const message = hints[code] ?? {
-    2: 'Check the input schema or command arguments (--help).',
-    3: 'Bundle rejected by the portable content policy.',
-    4: 'Bundle integrity check failed.',
-    5: 'Unsupported bundle version. Expected unidock/v1.',
-    6: 'Check file paths and permissions.',
-  }[exit]
-  console.error(json ? JSON.stringify({ code, message }) : code + ': ' + message)
-  process.exitCode = exit
+  if (err.artifactWrite) {
+    const { status, exitCode, artifact } = err.outcome
+    const message = 'Cannot save artifact. Check the directory and retry --out with a new file.'
+    console.error(json ? JSON.stringify({ code, message, status, exitCode, verified: status === 'VERIFIED',
+      artifact: { ...artifact, saved: false } }) : status + ' · ' + code + ' · ' + message)
+    process.exitCode = 6
+  } else {
+    const message = hints[code] ?? {
+      2: 'Check the input schema or command arguments (--help).',
+      3: 'Bundle rejected by the portable content policy.',
+      4: 'Bundle integrity check failed.',
+      5: 'Unsupported bundle version. Expected unidock/v1.',
+      6: 'Check file paths and permissions.',
+    }[exit]
+    console.error(json ? JSON.stringify({ code, message }) : code + ': ' + message)
+    process.exitCode = exit
+  }
 }

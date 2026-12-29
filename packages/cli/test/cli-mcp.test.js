@@ -657,9 +657,7 @@ if (prompt.includes('wait for release')) {
   })
 })
 
-test('SSH plans are single use across CLI processes and status reads are offline', {
-  skip: process.platform === 'win32', timeout: 20000,
-}, async t => {
+function sshSandbox(t) {
   const { cwd, run, json, env } = sandbox(t)
   writeFileSync(path.join(cwd, 'unidock.yaml'), JSON.stringify({
     apiVersion: 'unidock/v1', kind: 'AgentBundle', metadata: { name: 'sample', version: '1.0.0' },
@@ -674,6 +672,13 @@ case "$*" in
   *) export SSH_CONNECTION="127.0.0.1 1234 127.0.0.1 22"; exec /bin/sh -s ;;
 esac
 `, { mode: 0o700 })
+  return { cwd, run, json, ssh }
+}
+
+test('SSH plans are single use across CLI processes and status reads are offline', {
+  skip: process.platform === 'win32', timeout: 20000,
+}, async t => {
+  const { cwd, run, json, ssh } = sshSandbox(t)
   writeFileSync(path.join(cwd, 'check.sh'), 'echo once >> ran; echo ' + secret + ' >&2')
   const args = ['run', (await json('pack')).outDir, '--target', 'dev', '--source', cwd, '--recipe', 'check']
   const { recipe } = await json(...args, '--plan-ssh')
@@ -686,4 +691,27 @@ esac
   assert.equal(readFileSync(path.join(cwd, 'ran'), 'utf8').trim(), 'once')
   writeFileSync(ssh, '#!/bin/sh\nexit 255')
   assert.equal((await json('recipe-status', recipe.planId)).status, 'VERIFIED')
+})
+
+test('SSH artifact errors preserve the task result in CLI JSON and offline receipts', {
+  skip: process.platform === 'win32', timeout: 20000,
+}, async t => {
+  const { cwd, run, json } = sshSandbox(t)
+  writeFileSync(path.join(cwd, 'check.sh'), 'echo ok > report')
+  const args = ['run', (await json('pack')).outDir, '--target', 'dev', '--source', cwd,
+    '--recipe', 'check', '--background', '--artifact', 'report']
+  const { recipe } = await json(...args, '--plan-ssh')
+  await json(...args, '--confirm-recipe', '--ssh-plan', recipe.planId)
+  const query = ['recipe-status', recipe.planId]
+  for (let i = 0; i < 20; i++) {
+    const result = await json(...query, '--remote')
+    if (result.status === 'VERIFIED') break
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  const error = JSON.parse(await run([...query, '--remote', '--out', path.join(cwd, 'missing', 'report'), '--json'], 6))
+  assert.equal(error.code, 'ENOENT')
+  assert.equal(error.status, 'VERIFIED')
+  assert.equal(error.exitCode, 0)
+  assert.equal(error.artifact.saved, false)
+  assert.equal((await json(...query)).status, 'VERIFIED')
 })

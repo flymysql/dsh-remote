@@ -131,7 +131,7 @@ def require_service_control(meta):
                 "Cannot confirm shutdown of a legacy Docker service. Check the container manually.")
 
 
-def jobs(req):
+def jobs(req, *, recipe=None):
     op = req["op"]
     if op == "containers":
         return dict(containers=run(["docker", "ps", "--format", "{{.Names}}"]).decode().splitlines())
@@ -179,6 +179,8 @@ def jobs(req):
             **({"containerControl": "stdin-v1"} if docker_exec else {}),
         ))
         monitor_opts = dict(argv=argv, timeout=timeout, dockerExec=docker_exec)
+        if recipe is not None:
+            monitor_opts.update(argv=recipe["argv"], recipeEnv=recipe["env"])
         if isinstance(req.get("headLimit"), int) and req["headLimit"] >= 0:
             monitor_opts["headLimit"] = req["headLimit"]
         if isinstance(req.get("tailLimit"), int) and req["tailLimit"] >= 0:
