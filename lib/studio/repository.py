@@ -124,6 +124,9 @@ def worktree(req):
         check_tree(dest, ref)
         if req["op"] == "treeOpen":
             git("-C", str(dest), "status", "--short")
+            info = dest.stat()
+            return dict(path=str(dest), ref=ref, checkout=digest(
+                f"{info.st_dev}:{info.st_ino}:{git('-C', str(dest), 'rev-parse', 'HEAD').strip()}".encode()))
         if req["op"] == "treeRemove":
             require(not git("-C", str(dest), "status", "--porcelain", "--ignored"), "Worktree has local files")
             git("merge-base", "--is-ancestor", ref, "HEAD")

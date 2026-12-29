@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.5.0 — 2026-12-29
+
+### SSH 后台任务与工作树关联
+
+- Unidock 0.3.0 支持核对 SSH 目标、目录、命令及预期退出码后一次性确认执行。使用 `--background` 启动可恢复的任务，断连后用 `recipe-status ID --remote` 查询原任务、查看日志尾、取回指定产物或请求取消。普通预览、MCP 和 Docker 不会启动 SSH 配方。
+- 后台模式需要远端 Python 3.9+，会在远端保留有限的命令输出。避免打印凭据。结果未知时先核查，切勿直接重跑。
+- 在「并行开发」核对并重新关联工作树和已打开的会话。不会重新发送旧提示词或迁移任务。
+- 自管 CLI 请升级到 `unidock@0.3.0`，重启相关的 MCP 服务和看板。更新插件后重启 DSH 并刷新页面。
+
+### Remote tasks and worktree links
+
+- Review the SSH host, directory, argv and expected exit before confirming a single-use Unidock 0.3.0 plan. Use `--background` for a recoverable task. After reconnecting, use `recipe-status ID --remote` to check the result, request logs, retrieve a selected artifact or cancel. Ordinary previews, MCP and Docker cannot launch SSH recipes.
+- Background mode requires Python 3.9+ and retains bounded output remotely. Keep secrets out of logs. Investigate unknown outcomes before retrying.
+- Review and repair a stale worktree link using an open session without replaying prompts or moving tasks.
+- Update self-managed CLIs to `unidock@0.3.0` and restart external MCP servers and boards. Restart DSH and refresh after updating the plugin.
+
 ## 2.4.1 — 2026-12-28
 
 ### 后台协作与工作树恢复

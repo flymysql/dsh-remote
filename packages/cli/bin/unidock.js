@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util'
 import { formatActivation, setup } from '../adapters/codex.js'
 import { startUiServer } from '../ui/server.js'
 import {
-  callTool, disposeDispatcher, home, inspectBundleDirectory, packBundleDirectory, recipeStatus, runBundle, safeCode,
+  callTool, disposeDispatcher, home, inspectBundleDirectory, packBundleDirectory, recipeStatus, remoteRecipeStatus, runBundle, safeCode,
   safeJson, saveBundleBinding, schemaFor, serve, version,
 } from '../mcp-server/index.js'
 
@@ -28,7 +28,8 @@ const help = [
   '  run BUNDLE_DIR [--agent codex|claude|dsh] [--target REF] [--source PATH] [--container ID]',
   '      [--recipe ID] [--confirm-recipe] [--dry-run]   Recipes are plan-only by default',
   '      [--plan-ssh | --confirm-recipe --ssh-plan ID]  Review or consume a single-use SSH plan',
-  '  recipe-status ID                       Read the local SSH receipt without connecting',
+  '      [--background [--artifact RELPATH]]  Keep a supervised task and bounded logs on the remote host',
+  '  recipe-status ID [--remote [--tail] [--out FILE] [--cancel]]  Offline unless --remote is specified',
   '  setup codex|claude|cursor|opencode|all [--dry-run|--apply]  Preview or add the local MCP server',
   '  ui [--port PORT] [--open]              Launch the minimalist local live board (127.0.0.1)',
   '  mcp                                    Serve MCP over stdio',
@@ -176,6 +177,7 @@ function formatRun(report) {
         'SSH peer: ' + safeJson(recipe.peer) + ' · expected exit ' + recipe.expectExit,
         'Plan ' + recipe.planId + ' · sha256:' + recipe.digest + ' · expires ' + new Date(recipe.expiresAt).toISOString(),
       ] : []),
+      ...(recipe.background ? ['Remote task · logs retained on host · timeout 1h · artifact ' + (recipe.artifact || 'none')] : []),
       recipe.confirmed ? recipe.status + ' (exit ' + (recipe.exitCode ?? 'unavailable') + ', expected ' + recipe.expectExit + ')'
         : 'Plan only · no code executed',
     ] : []),
@@ -314,22 +316,26 @@ async function main() {
       return output(result, 'Bound ' + result.bundleName + ' (' + result.slots.length + ' slot references)')
     }
     case 'recipe-status': {
-      const { positionals } = parse(args, {}, 1)
-      const result = recipeStatus(positionals[0])
-      return output(result, result.planId + ' ' + result.status + ' · exit ' + (result.exitCode ?? 'unavailable'))
+      const { positionals, values } = parse(args, { remote: flag, tail: flag, out: option, cancel: flag }, 1)
+      if (!values.remote && (values.cancel || values.tail || values.out != null)) fail()
+      const result = values.remote ? remoteRecipeStatus(positionals[0], values) : recipeStatus(positionals[0])
+      if (values.remote && (['FAILED', 'UNCONFIRMED', 'TARGET_CHANGED', 'TIMED_OUT', 'CANCELLED'].includes(result.status) ||
+          (values.out && !result.artifact?.saved))) process.exitCode = 1
+      return output(result, [result.planId + ' ' + result.status + ' · exit ' + (result.exitCode ?? 'unavailable'),
+        result.artifact && safeJson(result.artifact), result.tail].filter(Boolean).join('\n'))
     }
     case 'run': {
       const { positionals, values } = parse(args, {
         agent: option, target: option, source: option, container: option, recipe: option,
-        'confirm-recipe': flag, 'dry-run': flag, 'plan-ssh': flag, 'ssh-plan': option,
+        'confirm-recipe': flag, 'dry-run': flag, 'plan-ssh': flag, 'ssh-plan': option, background: flag, artifact: option,
       }, 1)
       if (values['confirm-recipe'] && !values.recipe) fail()
       const report = runBundle({
         bundleDir: positionals[0], agent: values.agent, target: values.target, sourceRoot: values.source,
-        planSsh: values['plan-ssh'], sshPlan: values['ssh-plan'],
+        background: values.background, artifact: values.artifact, planSsh: values['plan-ssh'], sshPlan: values['ssh-plan'],
         container: values.container, recipeId: values.recipe, confirmRecipe: values['confirm-recipe'], dryRun: values['dry-run'],
       })
-      if ((values['plan-ssh'] && !report.recipe?.planId) || report.recipe?.verified === false ||
+      if ((values['plan-ssh'] && !report.recipe?.planId) || (report.recipe?.verified === false && report.recipe.status !== 'RUNNING') ||
           (values['confirm-recipe'] && !report.dryRun && !report.recipe.confirmed)) {
         process.exitCode = 1
       }

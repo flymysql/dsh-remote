@@ -1,6 +1,6 @@
 {
   "name": "unidock",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Portable AgentBundles, auto-dispatch multi-agent teams, and live local board for coding agents",
   "type": "module",
   "license": "MIT",
@@ -25,7 +25,7 @@
   ],
   "bin": { "unidock": "./bin/unidock.js" },
   "engines": { "node": ">=22" },
-  "files": ["bin", "mcp-server", "adapters", "ui", "engine"],
+  "files": ["bin", "mcp-server", "adapters", "ui", "engine", "studio"],
   "dependencies": { "yaml": "^2.9.1" },
   "bundleDependencies": ["yaml"]
 }
