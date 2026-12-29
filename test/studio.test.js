@@ -327,6 +327,28 @@ test('studio: interactive batch binds each agent to a checkout, guarded plan tok
   const stale = (await send('trees', {scope})).data.trees.find(tree => tree.name === 'two')
   assert.equal(stale.stale, true)
   assert.equal(stale.sessionId, undefined)
+  assert.equal(stale.reason, 'binding')
+  const review = { scope, name: 'two', candidate: 'replacement', confirmed: false }
+  assert.equal((await send('treeReview', { ...review, candidate: 'child1' })).status, 409)
+  sessions.set('replacement', { ...original, host: 'other' })
+  assert.equal((await send('treeReview', review)).status, 409)
+  sessions.set('replacement', original)
+  const prepare = async () => (await send('treeReview', review)).data.repair.token
+  const first = await prepare()
+  assert.equal((await send('treeRelink', { scope, token: first, confirmed: false })).status, 403)
+  sessions.set('replacement', { ...original, ws: '/elsewhere' })
+  assert.equal((await send('treeRelink', { scope, token: first })).status, 409)
+  sessions.set('replacement', original)
+  const second = await prepare()
+  assert.equal((await send('treeRelink', { scope, token: second })).data.sessionId, 'replacement')
+  assert.equal((await send('treeRelink', { scope, token: second })).status, 409)
+  route = boot().route
+  assert.equal((await send('trees', { scope })).data.trees.find(t => t.name === 'two').sessionId, 'replacement')
+  assert.equal(prompts.length, 2)
+  sessions.delete('replacement')
+  sessions.set('child2', original)
+  const restore = (await send('treeReview', { ...review, candidate: 'child2' })).data.repair
+  assert.equal((await send('treeRelink', { scope, token: restore.token })).status, 200)
   sessions.delete('child2')
   let resumes = 0
   controller.resolveAgent = async id => {
