@@ -16,8 +16,8 @@ function fixture(t, calls, { list, fetch } = {}) {
   } })
   t.after(() => ui.dispose())
   const { decl, comp } = ui.registered.get('conversation.chat.turnTail')
-  const render = (turn = 7, status = 'closed', id = 'session-a') =>
-    comp({ ...decl.inject(id), turn: { turn, status } })
+  const render = (turn = 7, status = 'closed', id = 'session-a', reason) =>
+    comp({ ...decl.inject(id), turn: { turn, status, end: reason && { data: { reason: { kind: reason } } } } })
   return { ui, render, opened }
 }
 const result = (path, name = 'rw_edit', overrides = {}) => ({
@@ -109,4 +109,45 @@ test('activity never claims success for missing exit data, background or unfinis
   const { ui, render } = fixture(t, calls)
   assert.match(ui.textOf(render()), /0 \/ 3/)
   assert.match(ui.textOf(render()), /结果待确认/)
+})
+
+test('#687 completed turn distinguishes earlier failures from a successful retry', t => {
+  const command = (id, command, code, overrides = {}) => ({
+    kind: 'tool-result', callId: id, name: 'rw_exec', call: { argsRaw: JSON.stringify({ command }) },
+    meta: { kind: 'dsh-remote.exec', version: 1, host: 'dev', cwd: '/app',
+      code, status: code ? 'failed' : 'completed', ...overrides },
+  })
+  const first = command('a', 'python broken.py', 1)
+  const next = command('b', 'python corrected.py', 0)
+  const calls = [first, next]
+  const { ui, render } = fixture(t, calls)
+  const summary = (reason = 'completed') => ui.textOf(render(7, 'closed', 'session-a', reason))
+  assert.match(summary(), /1 \/ 2/)
+  assert.match(summary(), /历史失败/)
+  assert.doesNotMatch(summary(), /重试成功/)
+  for (const reason of ['aborted', 'blocked', 'error']) assert.match(summary(reason), /失败或中断/)
+  assert.match(ui.textOf(render()), /失败或中断/)
+  assert.equal(render(7, 'open'), null)
+
+  for (const overrides of [{ host: 'other' }, { cwd: '/else' }, { code: null }, { status: 'background' }]) {
+    calls[1] = command('b', 'python corrected.py', 0, overrides)
+    assert.match(summary(), /失败或中断/)
+  }
+  calls[1] = { ...next, callTime: 100 }
+  calls[0] = { ...first, time: 110 }
+  assert.match(summary(), /失败或中断/)
+  calls[1].callTime = 115
+  assert.match(summary(), /历史失败/)
+  calls[0] = command('a', 'make', null, { status: 'failed' })
+  assert.match(summary(), /失败或中断/)
+  calls[1] = next
+  for (const status of ['stopped', 'timeout']) {
+    calls[0] = command('a', 'make', 1, { status })
+    assert.match(summary(), /失败或中断/)
+  }
+  calls[0] = first
+  calls.push(command('c', 'make', 1))
+  assert.match(summary(), /失败或中断/)
+  calls.splice(1, 2, command('d', 'python broken.py', 0))
+  assert.match(summary(), /重试成功/)
 })
