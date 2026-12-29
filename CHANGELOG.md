@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.5.1 — 2026-12-29
+
+### 目录选择与 SSH 任务结果
+
+- 选择工作目录时，紧凑窗口保留至少八行目录。修正路径分隔符和点击上级目录的跳转，优化字体和文件信息显示（#679）。
+- Unidock 0.3.1 区分命令启动失败与程序主动返回 126、127。前台配方预期退出码为 125 至 127 时，远端需要 Python 3 才能核实程序是否启动。后台模式仍需 Python 3.9 或更高版本。
+- 离线回执保留最近确认的运行、停止中或最终状态。迟到的查询不会覆盖最终结果。本地保存产物失败时，CLI 返回文件错误并保留任务结果。修正路径后对原任务重试下载即可（#684、#685）。
+- 使用自管 CLI 时请升级到 `unidock@0.3.1`，重启相关 MCP 服务和看板。插件升级后重启 DSH 并刷新页面。
+
+### Directory picker and SSH task results
+
+- Compact layouts keep eight directory rows visible. Breadcrumbs use one separator and navigate to the selected parent. The picker also updates platform fonts and file details (#679).
+- Unidock 0.3.1 distinguishes launch failures from programs returning 126 or 127. Foreground recipes expecting 125 through 127 require remote Python 3 to verify process startup. Background tasks still require Python 3.9 or later.
+- Offline receipts retain the last confirmed progress or final outcome. Late polls cannot overwrite completion. A local artifact write failure reports a filesystem error and preserves the remote result. Retry the download using the same plan ID (#684, #685).
+- Upgrade user-managed CLIs to `unidock@0.3.1` and restart related MCP servers and boards. Restart DSH and refresh the page after updating the plugin.
+
 ## 2.5.0 — 2026-12-29
 
 ### SSH 后台任务与工作树关联
