@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { recipeStatus } from '../lib/engine/core/ssh-recipe.js'
 import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs'
@@ -245,4 +247,115 @@ test('rejects tampering before probing and refuses symlinked private storage', t
   }
   writeFileSync(path.join(bundleDir, 'assets/instructions/project.md'), 'changed')
   assert.throws(() => run({ probe: () => assert.fail('unexpected probe') }), { code: 'BUNDLE_INTEGRITY_FAILED' })
+})
+
+function remoteRecipe(t) {
+  const f = fixture(t)
+  const target = { transport: 'ssh', machineRef: 'dev', sourceRoot: '/srv/project' }
+  f.bind({ owner, api }, target)
+  const probe = () => ({ ...f.spec.runtime, tools: { node: true } })
+  const identity = 'builder\ndev\n192.0.2.1 22\n/srv/project'
+  const dispatches = []
+  const sshExec = (bin, args, options) => {
+    assert.equal(bin, 'ssh')
+    assert.equal(options.shell, false)
+    assert.equal(options.env.INTEGRATION_KEY, undefined)
+    for (const opt of ['BatchMode=yes', 'ForwardAgent=no', 'StrictHostKeyChecking=yes', 'ControlPath=none']) {
+      assert.ok(args.includes(opt))
+    }
+    assert.ok(!args.join(' ').includes('test.cjs'))
+    if (options.timeout === 8000) return identity
+    dispatches.push(options.input)
+    return 'exit 7\n'
+  }
+  const run = extra => f.run({ probe, sshExec, recipeId: 'test', ...extra })
+  const plan = () => run({ planSsh: true }).recipe.planId
+  const confirm = (sshPlan, extra) => run({ sshPlan, confirmRecipe: true, ...extra }).recipe
+  const status = id => recipeStatus(id, f.unidockHome)
+  return { ...f, dispatches, plan, run, confirm, status, identity }
+}
+
+test('SSH approval requires an eligible host, explicit review and a compatible runtime', t => {
+  const { run, confirm, dispatches, unidockHome, projectDir } = remoteRecipe(t)
+  assert.equal(run({ dryRun: true }).recipe.confirmed, false)
+  assert.equal(run({ confirmRecipe: true }).recipe.confirmed, false)
+  assert.equal(run({ planSsh: true, probe: () => ({ reachable: false }) }).status, 'BLOCKED')
+  for (const options of [
+    { dryRun: true }, { container: 'build' }, { recipeId: 'integration' }, { confirmRecipe: true },
+  ]) assert.throws(() => run({ planSsh: true, ...options }), { code: 'BUNDLE_PLAN_INVALID' })
+  assert.throws(() => confirm('../escape'), { code: 'BUNDLE_PLAN_INVALID' })
+  assert.throws(() => confirm('id', { target: 'local', sourceRoot: projectDir }), { code: 'BUNDLE_PLAN_INVALID' })
+  assert.equal(dispatches.length, 0)
+  assert.ok(!existsSync(path.join(unidockHome, 'recipe-plans')))
+})
+
+test('SSH approval pins bundle, agent, recipe and peer, persists once and expires', t => {
+  const { confirm, plan, identity, dispatches, status, projectDir, root, unidockHome, spec } = remoteRecipe(t)
+  const id = plan()
+  assert.equal(status(id).status, 'PLANNED')
+  spec.metadata.version = '1.1.0'
+  writeFileSync(path.join(projectDir, 'unidock.yaml'), serializeBundleYaml(spec))
+  const bundleDir = path.join(root, 'other.ubundle')
+  packBundleDirectory({ projectDir, outDir: bundleDir })
+  for (const options of [
+    { agent: 'dsh' }, { recipeId: 'fail' }, { bundleDir }, { sshExec: () => identity + '-moved' },
+  ]) assert.throws(() => confirm(id, options), { code: 'BUNDLE_PLAN_INVALID' })
+  assert.equal(dispatches.length, 0)
+  assert.equal(confirm(id).verified, true)
+  assert.equal(status(id).status, 'VERIFIED')
+  assert.throws(() => confirm(id), { code: 'BUNDLE_PLAN_INVALID' })
+  assert.equal(dispatches.length, 1)
+  const expired = plan()
+  const dir = path.join(unidockHome, 'recipe-plans')
+  writeFileSync(path.join(dir, expired + '.json'), JSON.stringify({ ...status(expired), expiresAt: 1 }))
+  assert.equal(status(expired).status, 'EXPIRED')
+  assert.throws(() => confirm(expired), { code: 'BUNDLE_PLAN_INVALID' })
+  for (const file of readdirSync(dir)) {
+    assert.doesNotMatch(read(dir, file), /test\.cjs|192\.0\.2|INTEGRATION_KEY/)
+    if (process.platform !== 'win32') assert.equal(mode(path.join(dir, file)), 0o600)
+  }
+})
+
+test('lost replies, target drift and nonmatching exits consume SSH approval without leaking output', t => {
+  const { confirm, plan, status, identity } = remoteRecipe(t)
+  for (const [reply, expected] of [
+    [null, 'UNCONFIRMED'], [token, 'UNCONFIRMED'], ['exit 255\n', 'FAILED'], ['changed\n', 'TARGET_CHANGED'],
+  ]) {
+    const id = plan()
+    const sshExec = (bin, args, options) => {
+      if (options.timeout === 8000) return identity
+      if (!reply) throw Object.assign(new Error(token), { status: 255 })
+      return reply
+    }
+    const result = confirm(id, { sshExec })
+    assert.equal(result.verified, false)
+    assert.equal(result.status, expected)
+    assert.equal(status(id).status, expected)
+    assert.ok(!JSON.stringify([result, status(id)]).includes(token))
+    assert.throws(() => confirm(id), { code: 'BUNDLE_PLAN_INVALID' })
+  }
+})
+
+test('POSIX SSH script preserves literal argv and checks physical directory at dispatch', {
+  skip: process.platform === 'win32',
+}, t => {
+  const { run, bind, projectDir, spec, root } = remoteRecipe(t)
+  const sourceRoot = path.join(root, "remote ' dir")
+  mkdirSync(sourceRoot)
+  bind({ owner, api }, { transport: 'ssh', machineRef: 'dev', sourceRoot })
+  spec.recipes[0].argv = ['sh', 'check.sh', "a' $(touch injected)"]
+  writeFileSync(path.join(sourceRoot, 'check.sh'), 'echo "$1" >> ran; test -z "$HOME" || exit 1; exit 7')
+  writeFileSync(path.join(projectDir, 'unidock.yaml'), serializeBundleYaml(spec))
+  const bundleDir = path.join(root, 'literal.ubundle')
+  packBundleDirectory({ projectDir, outDir: bundleDir })
+  for (const drift of [true, false]) {
+    const sshExec = (bin, args, options) => execFileSync('/bin/sh', ['-s'], {
+      ...options, env: { SSH_CONNECTION: '127.0.0.1 1234 127.0.0.1 ' + (drift && options.timeout > 8000 ? 23 : 22) },
+    })
+    const { planId } = run({ planSsh: true, sshExec, bundleDir }).recipe
+    const { status } = run({ sshPlan: planId, confirmRecipe: true, sshExec, bundleDir }).recipe
+    assert.equal(status, drift ? 'TARGET_CHANGED' : 'VERIFIED')
+  }
+  assert.equal(read(sourceRoot, 'ran'), "a' $(touch injected)\n")
+  assert.ok(!existsSync(path.join(sourceRoot, 'injected')))
 })

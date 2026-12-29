@@ -16,6 +16,7 @@ const { createTaskHandoffStore, defaultUnidockHome } = await import(new URL('cor
 const { scanSecretsRedacted } = await import(new URL('core/secret-scan.js', engine))
 export const { packBundleDirectory, inspectBundleDirectory } = await import(new URL('core/bundle-manifest.js', engine))
 export const { saveBundleBinding } = await import(new URL('core/bundle-bindings.js', engine))
+export const { recipeStatus } = await import(new URL('core/ssh-recipe.js', engine))
 export const { runBundle } = await import(new URL('core/bundle-runner.js', engine))
 export const home = defaultUnidockHome()
 const rootDir = path.join(home, 'sessions')

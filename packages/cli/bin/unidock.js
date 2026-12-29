@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util'
 import { formatActivation, setup } from '../adapters/codex.js'
 import { startUiServer } from '../ui/server.js'
 import {
-  callTool, disposeDispatcher, home, inspectBundleDirectory, packBundleDirectory, runBundle, safeCode,
+  callTool, disposeDispatcher, home, inspectBundleDirectory, packBundleDirectory, recipeStatus, runBundle, safeCode,
   safeJson, saveBundleBinding, schemaFor, serve, version,
 } from '../mcp-server/index.js'
 
@@ -27,6 +27,8 @@ const help = [
   '       [--slot ID:PROVIDER:REF ...]      Use ssh-agent, keychain, env or local references only',
   '  run BUNDLE_DIR [--agent codex|claude|dsh] [--target REF] [--source PATH] [--container ID]',
   '      [--recipe ID] [--confirm-recipe] [--dry-run]   Recipes are plan-only by default',
+  '      [--plan-ssh | --confirm-recipe --ssh-plan ID]  Review or consume a single-use SSH plan',
+  '  recipe-status ID                       Read the local SSH receipt without connecting',
   '  setup codex|claude|cursor|opencode|all [--dry-run|--apply]  Preview or add the local MCP server',
   '  ui [--port PORT] [--open]              Launch the minimalist local live board (127.0.0.1)',
   '  mcp                                    Serve MCP over stdio',
@@ -170,6 +172,10 @@ function formatRun(report) {
     formatActivation(report),
     ...(recipe ? [
       'Recipe ' + recipe.id + ' · cwd ' + recipe.cwd + ' · argv ' + safeJson(recipe.argv),
+      ...(recipe.peer ? [
+        'SSH peer: ' + safeJson(recipe.peer) + ' · expected exit ' + recipe.expectExit,
+        'Plan ' + recipe.planId + ' · sha256:' + recipe.digest + ' · expires ' + new Date(recipe.expiresAt).toISOString(),
+      ] : []),
       recipe.confirmed ? recipe.status + ' (exit ' + (recipe.exitCode ?? 'unavailable') + ', expected ' + recipe.expectExit + ')'
         : 'Plan only · no code executed',
     ] : []),
@@ -307,17 +313,24 @@ async function main() {
       const result = bind(positionals[0], values)
       return output(result, 'Bound ' + result.bundleName + ' (' + result.slots.length + ' slot references)')
     }
+    case 'recipe-status': {
+      const { positionals } = parse(args, {}, 1)
+      const result = recipeStatus(positionals[0])
+      return output(result, result.planId + ' ' + result.status + ' · exit ' + (result.exitCode ?? 'unavailable'))
+    }
     case 'run': {
       const { positionals, values } = parse(args, {
         agent: option, target: option, source: option, container: option, recipe: option,
-        'confirm-recipe': flag, 'dry-run': flag,
+        'confirm-recipe': flag, 'dry-run': flag, 'plan-ssh': flag, 'ssh-plan': option,
       }, 1)
       if (values['confirm-recipe'] && !values.recipe) fail()
       const report = runBundle({
         bundleDir: positionals[0], agent: values.agent, target: values.target, sourceRoot: values.source,
+        planSsh: values['plan-ssh'], sshPlan: values['ssh-plan'],
         container: values.container, recipeId: values.recipe, confirmRecipe: values['confirm-recipe'], dryRun: values['dry-run'],
       })
-      if (report.recipe?.verified === false || (values['confirm-recipe'] && !report.dryRun && !report.recipe.confirmed)) {
+      if ((values['plan-ssh'] && !report.recipe?.planId) || report.recipe?.verified === false ||
+          (values['confirm-recipe'] && !report.dryRun && !report.recipe.confirmed)) {
         process.exitCode = 1
       }
       return output(report, formatRun(report))
@@ -395,6 +408,7 @@ try {
   const exit = exits[code] ?? (/^(BUNDLE_|ERR_PARSE_ARGS_|INVALID_|COLLAB_|DISPATCH_|CONFIG_|CLAIM_)/.test(code) ? 2 : 6)
   const hints = {
     BUNDLE_BINDING_INVALID: 'Check the target and slot provider references. Never supply credential values.',
+    BUNDLE_PLAN_INVALID: 'Check recipe-status first. Use --plan-ssh on an SSH host with an absolute directory and no recipe slots.',
     BUNDLE_SLOT_MISSING: 'Recipe disabled. Bind the missing slot with unidock bind.',
     BUNDLE_RECIPE_NOT_FOUND: 'Check available recipes with unidock inspect --json.',
     CONFIG_CONFLICT: 'Existing configuration is ambiguous or conflicts with unidock. No changes written.',

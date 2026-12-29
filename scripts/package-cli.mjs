@@ -17,7 +17,7 @@ const files = ['package.json', 'bin/unidock.js', 'mcp-server/index.js', 'adapter
 const modules = [
   'core/identity', 'core/capabilities', 'core/workspace', 'core/secret-scan',
   'core/bundle', 'core/bundle-policy', 'core/bundle-manifest', 'core/task-ref',
-  'core/bundle-bindings', 'core/bundle-runner',
+  'core/bundle-bindings', 'core/bundle-runner', 'core/ssh-recipe',
   'runtime/host', 'runtime/docker', 'execution/log-buffer', 'execution/services',
   'collab/session', 'collab/dispatch',
 ].map(name => 'engine/' + name + '.js')
