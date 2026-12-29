@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-28T22:24:31.870Z",
+  "generatedAt": "2026-12-29T03:05:41.787Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-12-28T22:24:31.390Z",
+    "generatedAt": "2026-12-29T03:05:41.373Z",
     "tz": "Asia/Shanghai",
     "daily": [
       {
@@ -123,12 +123,12 @@
       },
       {
         "day": "2026-12-29",
-        "dau": 2510
+        "dau": 2955
       }
     ],
-    "wau": 7670,
-    "mau": 16831,
-    "installs": 21265,
+    "wau": 7747,
+    "mau": 16882,
+    "installs": 21313,
     "byVersion": [
       {
         "version": "1.6.7",
@@ -148,15 +148,15 @@
       },
       {
         "version": "2.1.2",
-        "n": 4779
+        "n": 4788
       },
       {
         "version": "2.0.0",
-        "n": 4763
+        "n": 4766
       },
       {
         "version": "2.1.1",
-        "n": 4431
+        "n": 4435
       },
       {
         "version": "2.0.1",
@@ -168,7 +168,7 @@
       },
       {
         "version": "2.2.0",
-        "n": 3050
+        "n": 3063
       },
       {
         "version": "1.6.4",
@@ -182,15 +182,15 @@
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 11062
+        "n": 11089
       },
       {
         "platform": "linux",
-        "n": 2926
+        "n": 2943
       },
       {
         "platform": "darwin",
-        "n": 2807
+        "n": 2814
       },
       {
         "platform": "android",
@@ -209,8 +209,8 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-12-28T22:24:31.419Z",
-    "latest": "2.4.0",
+    "checkedAt": "2026-12-29T03:05:41.395Z",
+    "latest": "2.4.1",
     "lastWeek": 194750,
     "lastMonth": 703743,
     "daily": [
@@ -342,6 +342,6 @@
     "stars": 500,
     "forks": 90,
     "openIssues": 2,
-    "pushedAt": "2026-12-28T14:47:31Z"
+    "pushedAt": "2026-12-29T02:43:45Z"
   }
 }
