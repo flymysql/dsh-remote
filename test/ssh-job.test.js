@@ -73,10 +73,29 @@ test('remote cancellation rechecks task identity and never replays a task', posi
   writeFileSync(path.join(home, 'run.sh'), 'sleep 12; touch unexpected')
   const { planId } = run()
   assert.equal(run({ planId }).status, 'RUNNING')
+  assert.equal(recipeStatus(planId, home).status, 'RUNNING')
   assert.equal(read(planId, { cancel: true }).status, 'STOPPING')
+  assert.equal(recipeStatus(planId, home).status, 'STOPPING')
   assert.equal((await wait(planId)).status, 'CANCELLED')
+  assert.equal(recipeStatus(planId, home).status, 'CANCELLED')
   assert.equal(read(planId, { cancel: true }).status, 'CANCELLED')
   assert.ok(!existsSync(path.join(home, 'unexpected')))
+})
+
+test('background dispatch persists TARGET_CHANGED and propagates local artifact write errors', posix, async t => {
+  const { home, execFile, run, read, wait } = fixture(t)
+  writeFileSync(path.join(home, 'run.sh'), 'echo ok > report; exit 7')
+  const { planId } = run()
+  const drifted = run({ planId, execFile(...args) {
+    if (args[2].timeout === 30000) return 'changed\n'
+    return execFile(...args)
+  } })
+  assert.equal(drifted.status, 'TARGET_CHANGED')
+  assert.equal(recipeStatus(planId, home).status, 'TARGET_CHANGED')
+  const second = run()
+  run({ planId: second.planId })
+  assert.equal((await wait(second.planId)).status, 'VERIFIED')
+  assert.throws(() => read(second.planId, { out: path.join(home, 'missing', 'report') }), { code: 'ENOENT' })
 })
 
 test('only explicit tail requests return text and detected credentials suppress the whole tail', () => {
@@ -85,4 +104,57 @@ test('only explicit tail requests return text and detected credentials suppress 
   assert.deepEqual(jobResult(reply, {}, {}), { status: 'FAILED', exitCode: 2 })
   assert.equal(jobResult(reply, {}, { tail: true }).tail, '[redacted]')
   assert.equal(jobResult('{"status":"unknown","code":0}', { expectExit: 0 }, {}).status, 'UNCONFIRMED')
+})
+
+
+test('late SSH responses cannot roll back a stop request or a completed receipt', posix, t => {
+  const { home, run, read, execFile } = fixture(t)
+  const { planId } = run()
+  const running = () => '{"status":"running"}'
+  run({ planId, execFile: (...args) => args[2].timeout === 30000 ? running() : execFile(...args) })
+  read(planId, { execFile() {
+    read(planId, { cancel: true, execFile: () => '{"status":"stopping"}' })
+    return running()
+  } })
+  assert.equal(recipeStatus(planId, home).status, 'STOPPING')
+  read(planId, { execFile() {
+    read(planId, { execFile: () => '{"status":"failed","code":7}' })
+    return running()
+  } })
+  assert.equal(recipeStatus(planId, home).status, 'VERIFIED')
+})
+
+for (const background of [false, true]) {
+  test('SSH distinguishes a launch failure from an explicit exit 126/127 (background=' + background + ')', posix, async t => {
+    const { home, run, wait } = fixture(t)
+    writeFileSync(path.join(home, 'noexec'), 'exit 126', { mode: 0o600 })
+    writeFileSync(path.join(home, 'broken'), '#!/absent/interpreter\n', { mode: 0o700 })
+    for (const [argv, expectExit, launched] of [
+      [['./missing'], 127, false], [['./noexec'], 126, false], [['./broken'], 127, false],
+      [['sh', '-c', 'exit 126'], 126, true], [['sh', '-c', 'exit 127'], 127, true],
+    ]) {
+      const options = { background, artifact: undefined, recipe: { id: 'test', argv, cwd: home, expectExit, confirmed: false } }
+      const { planId } = run(options)
+      const submitted = run({ ...options, planId })
+      const result = background ? await wait(planId) : submitted
+      assert.equal(result.status, launched ? 'VERIFIED' : 'FAILED', argv.join(' '))
+      assert.equal(result.verified, launched)
+      assert.equal(result.launchFailed, launched ? undefined : true)
+      assert.equal(result.exitCode, launched ? expectExit : null)
+      assert.equal(recipeStatus(planId, home).status, result.status)
+      assert.throws(() => run({ ...options, planId }), invalid)
+    }
+  })
+}
+
+test('first terminal response persists even when the artifact cannot be saved', posix, async t => {
+  const { home, run, wait } = fixture(t)
+  writeFileSync(path.join(home, 'run.sh'), 'echo ok > report; exit 7')
+  const { planId } = run()
+  run({ planId })
+  await assert.rejects(wait(planId, { out: path.join(home, 'missing', 'report') }), { code: 'ENOENT' })
+  assert.equal(recipeStatus(planId, home).status, 'VERIFIED')
+  const out = path.join(home, 'copy')
+  assert.equal((await wait(planId, { out })).artifact.saved, true)
+  assert.equal(readFileSync(out, 'utf8'), 'ok\n')
 })

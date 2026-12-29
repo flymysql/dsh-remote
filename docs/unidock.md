@@ -26,9 +26,9 @@ unidock ui --open
 
 If the preview looks right, run `unidock setup codex --apply`. The other supported setup targets are `claude`, `cursor`, `opencode` and `all`. Review the changes for each editor you intend to configure.
 
-### Upgrading to Unidock 0.3.0
+### Upgrading to Unidock 0.3.1
 
-For a global install, run `npm install -g unidock@0.3.0` and check `unidock --version`. Restart any MCP servers and live boards that use this installation. Update the plugin to dsh-remote 2.5.0 as well.
+For a global install, run `npm install -g unidock@0.3.1` and check `unidock --version`. Restart any MCP servers and live boards that use this installation. Update the plugin to dsh-remote 2.5.1 as well.
 
 When another process calls `unidock team cancel SESSION RUN`, the owner of the run receives a cancellation request. A response of `cancelling` means the request is pending. Use `team runs SESSION --run RUN --json` to check the outcome. On POSIX the supervisor signals the worker's process group and checks for remaining processes. On Windows it controls the direct child. Check independently detached workers separately.
 
@@ -36,7 +36,7 @@ If the result is `unconfirmed`, check the worker before starting another run. Fo
 
 ### DSH integration
 
-dsh-remote 2.5.0 requires Unidock 0.3.0 or later. If it finds only an older version, the plugin refreshes the npm version and installs a private copy unless automatic installation is disabled. It leaves user-managed binaries and editor settings in place. Update any external MCP server that still points to an older CLI separately.
+dsh-remote 2.5.1 requires Unidock 0.3.1 or later. If it finds only an older version, the plugin refreshes the npm version and installs a private copy unless automatic installation is disabled. It leaves user-managed binaries and editor settings in place. Update any external MCP server that still points to an older CLI separately.
 
 The dsh-remote 2.3.0 plugin checks for a compatible stable CLI in the background when DSH starts. It accepts 0.2.0 or newer, so an existing 0.2.0 installation will not automatically upgrade to 0.2.1. If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
 
@@ -82,7 +82,7 @@ unidock run ./dist/payment-api.ubundle --target dev --source /srv/payment-api --
 unidock recipe-status ID --json
 ```
 
-The confirmation repeats preflight and checks the peer and directory again at dispatch. Each plan allows one submission. A foreground SSH recipe runs as the remote user with a fixed system PATH, LC_ALL=C and no interactive input. Recipes with their own credential slots are unsupported. SSH agent forwarding is disabled. Treat commands such as `sh -c` as code and review them in full.
+The confirmation repeats preflight and checks the peer and directory again at dispatch. Each plan allows one submission. A foreground SSH recipe runs as the remote user with a fixed system PATH, LC_ALL=C and no interactive input. Foreground recipes expecting 125, 126 or 127 require Python 3 on the remote host. These codes can also come from a launcher. If a direct launch fails, the CLI reports FAILED with a null exit code and `launchFailed: true`. For an explicit `sh -c` recipe, the program being checked is the shell. Recipes with their own credential slots are unsupported. SSH agent forwarding is disabled. Treat commands such as `sh -c` as code and review them in full.
 
 `recipe-status` reads the local receipt in `$UNIDOCK_HOME/recipe-plans` without contacting the server. Foreground receipts contain the plan digest, expiry and outcome. They omit command output. `TARGET_CHANGED` means the final peer check prevented execution. `UNCONFIRMED` covers an active submission, a lost reply or a five-minute client timeout. The remote process may still be running. Inspect the remote worktree before making a new plan. Reusing the same ID never resubmits the command.
 
@@ -102,9 +102,9 @@ unidock recipe-status ID --remote --cancel
 
 Use the original local Unidock home and the same SSH alias. The private plan stores the target, resolved peer and checkout fingerprint. Remote checks verify the user, server, physical directory, filesystem identity and Git branch when available. A different target blocks access. Restore the original target to recheck. The status command never submits a job. After a lost reply or expired heartbeat, treat `UNCONFIRMED` as unresolved. A cancellation request can return `STOPPING`. Poll again before starting another run.
 
-Background tasks time out after one hour. The Studio supervisor retains the first 1 KiB and last 32 KiB of output in the remote account's private `~/.dsh-remote-studio` directory. Avoid commands that print secrets. Only `--tail` requests log text, with detected credentials suppressed. The local receipt omits output and may remain unconfirmed until a terminal result is fetched.
+Background tasks time out after one hour. The Studio supervisor retains the first 1 KiB and last 32 KiB of output in the remote account's private `~/.dsh-remote-studio` directory. Avoid commands that print secrets. Only `--tail` requests log text, with detected credentials suppressed. The local receipt omits output and records the last confirmed state, including RUNNING and STOPPING. This is an offline snapshot. Use `--remote` to refresh it. A lost launch reply can leave the receipt UNCONFIRMED until the first successful query.
 
-An optional artifact must be a relative file path supplied at review and confirmation. Each component starts with a letter, digit or underscore and can also contain dots and hyphens. After completion the CLI can read the current file (up to 1 MiB), report its SHA-256 and save it with `--out` to a new local file. It refuses symlinks in the remote path and will not overwrite a local file. The remote file can change after the task finishes.
+An optional artifact must be a relative file path supplied at review and confirmation. Each component starts with a letter, digit or underscore and can also contain dots and hyphens. After completion the CLI can read the current file (up to 1 MiB), report its SHA-256 and save it with `--out` to a new local file. It refuses symlinks in the remote path and will not overwrite a local file. The remote file can change after the task finishes. If the local write fails, the CLI exits with code 6. The JSON error includes the filesystem code, remote task outcome and artifact metadata. Retry `recipe-status ID --remote --out FILE` with a new file in a writable directory. No new submission is needed.
 
 ### Exit Codes (`pack` / `inspect` / `run`)
 
