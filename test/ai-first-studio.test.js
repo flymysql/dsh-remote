@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter, once } from 'node:events'
@@ -116,6 +117,15 @@ test('AI manages owned services through the worker, issues and revokes a scoped 
   assert.notEqual(restarted.id, id)
   assert.equal((await inspect('log', { id })).status, 'cancelled')
   assert.equal((await inspect('serviceStop', { id: restarted.id })).status, 'stopping')
+  // A stop request returns before the supervisor replaces its final progress file.
+  // Wait for completion before the fixture removes the job directory.
+  let final
+  for (let i = 0; i < 50; i++) {
+    final = await inspect('log', { id: restarted.id })
+    if (final.status === 'cancelled') break
+    await delay(100)
+  }
+  assert.equal(final.status, 'cancelled')
   for (const action of ['serviceStart', 'serviceRestart', 'serviceStop', 'handoffShare', 'handoffRevoke']) {
     assert.equal(audit.filter(e => e.action === action && e.code === 0).length, 1)
   }
