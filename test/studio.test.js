@@ -510,6 +510,16 @@ test('studio: recover only this worktree’s SSH recipes, refresh and cancel wit
   assert.equal((await send('treeTasks', first)).data.history.tasks[0].status, 'VERIFIED')
   const stopped = await send('treeCancel', { name: 'two', planId: b, confirmed: true })
   assert.ok(['STOPPING','CANCELLED'].includes(stopped.data.task.status))
+  // STOPPING only acknowledges the request. Wait for the supervisor's final
+  // progress replacement before the fixture tears down its remote home.
+  let final = stopped.data.task
+  for (let i = 0; i < 25 && final.status === 'STOPPING'; i++) {
+    await sleep(100)
+    final = (await send('treeRefresh', { name: 'two', planId: b })).data.task
+  }
+  assert.equal(final.status, 'CANCELLED')
+  const second = (await send('treeTasks', { name: 'two' })).data.history
+  assert.deepEqual(second.tasks.map(x => [x.planId, x.status]), [[b, 'CANCELLED']])
   assert.equal(readFileSync(join(one, 'count'), 'utf8'), 'once\n')
   assert.equal(readFileSync(join(two, 'count'), 'utf8'), 'once\n')
   await assert.rejects(studio.inspect('parent', { action: 'treeTasks' }), /unsupported/)
