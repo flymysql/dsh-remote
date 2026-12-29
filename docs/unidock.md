@@ -26,9 +26,9 @@ unidock ui --open
 
 If the preview looks right, run `unidock setup codex --apply`. The other supported setup targets are `claude`, `cursor`, `opencode` and `all`. Review the changes for each editor you intend to configure.
 
-### Upgrading to Unidock 0.3.1
+### Upgrading to Unidock 0.4.0
 
-For a global install, run `npm install -g unidock@0.3.1` and check `unidock --version`. Restart any MCP servers and live boards that use this installation. Update the plugin to dsh-remote 2.5.1 as well.
+For a global install, run `npm install -g unidock@0.4.0` and check `unidock --version`. Restart any MCP servers and live boards that use this installation. Update the plugin to dsh-remote 2.6.0 as well.
 
 When another process calls `unidock team cancel SESSION RUN`, the owner of the run receives a cancellation request. A response of `cancelling` means the request is pending. Use `team runs SESSION --run RUN --json` to check the outcome. On POSIX the supervisor signals the worker's process group and checks for remaining processes. On Windows it controls the direct child. Check independently detached workers separately.
 
@@ -36,7 +36,7 @@ If the result is `unconfirmed`, check the worker before starting another run. Fo
 
 ### DSH integration
 
-dsh-remote 2.5.1 requires Unidock 0.3.1 or later. If it finds only an older version, the plugin refreshes the npm version and installs a private copy unless automatic installation is disabled. It leaves user-managed binaries and editor settings in place. Update any external MCP server that still points to an older CLI separately.
+dsh-remote 2.6.0 requires Unidock 0.4.0 or later. If it finds only an older version, the plugin refreshes the npm version and installs a private copy unless automatic installation is disabled. It leaves user-managed binaries and editor settings in place. Update any external MCP server that still points to an older CLI separately.
 
 The dsh-remote 2.3.0 plugin checks for a compatible stable CLI in the background when DSH starts. It accepts 0.2.0 or newer, so an existing 0.2.0 installation will not automatically upgrade to 0.2.1. If needed, it uses npm with lifecycle scripts disabled to install a private copy in `$UNIDOCK_HOME/runtime`. The default home is `~/.unidock`. This leaves global executables, user-managed links and editor MCP configurations alone. Use the explicit setup command above to change editor settings.
 
@@ -106,7 +106,11 @@ Background tasks time out after one hour. The Studio supervisor retains the firs
 
 An optional artifact must be a relative file path supplied at review and confirmation. Each component starts with a letter, digit or underscore and can also contain dots and hyphens. After completion the CLI can read the current file (up to 1 MiB), report its SHA-256 and save it with `--out` to a new local file. It refuses symlinks in the remote path and will not overwrite a local file. The remote file can change after the task finishes. If the local write fails, the CLI exits with code 6. The JSON error includes the filesystem code, remote task outcome and artifact metadata. Retry `recipe-status ID --remote --out FILE` with a new file in a writable directory. No new submission is needed.
 
-### Recover a lost task ID (next CLI release)
+### Recover a task from Studio
+
+In the parent session, open **AI activity → Manual tools → Agents → Find SSH tasks**. Full access is required. Use the same Unidock home, SSH alias (or host if no alias is configured) and absolute checkout path. The list uses the peer identity from the last worktree refresh. It does not probe tasks. Only an explicit refresh, log, download or confirmed cancellation contacts the task host. A changed peer or checkout blocks remote actions. Downloads use the current declared file (up to 1 MiB) and verify its digest.
+
+### Recover a lost task ID
 
 Run `unidock recipe-list` in the same Unidock home you used to submit the task. It reads only local receipts for background SSH plans that were claimed for dispatch. It never connects to SSH or retries a command. A claim alone does not guarantee the remote command started.
 

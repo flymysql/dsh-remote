@@ -111,7 +111,14 @@ def worktree(req):
             except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired):
                 row["changed"] = True
             rows.append(row)
-        return dict(trees=rows)
+        result = dict(trees=rows)
+        if req.get("identifyPeer"):
+            import pwd
+            connection = os.environ.get("SSH_CONNECTION", "").split()
+            if len(connection) == 4:
+                result["peer"] = dict(account=pwd.getpwuid(os.geteuid()).pw_name,
+                                      host=os.uname().nodename, server=" ".join(connection[2:]))
+        return result
     name = key(req["name"])
     dest = folder / name
     ref = "dsh/" + name
