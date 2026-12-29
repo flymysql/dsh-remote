@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util'
 import { formatActivation, setup } from '../adapters/codex.js'
 import { startUiServer } from '../ui/server.js'
 import {
-  callTool, disposeDispatcher, home, inspectBundleDirectory, packBundleDirectory, recipeStatus, remoteRecipeStatus, runBundle, safeCode,
+  callTool, disposeDispatcher, home, inspectBundleDirectory, listRecipeTasks, packBundleDirectory, recipeStatus, remoteRecipeStatus, runBundle, safeCode,
   safeJson, saveBundleBinding, schemaFor, serve, version,
 } from '../mcp-server/index.js'
 
@@ -29,6 +29,8 @@ const help = [
   '      [--recipe ID] [--confirm-recipe] [--dry-run]   Recipes are plan-only by default',
   '      [--plan-ssh | --confirm-recipe --ssh-plan ID]  Review or consume a single-use SSH plan',
   '      [--background [--artifact RELPATH]]  Keep a supervised task and bounded logs on the remote host',
+  '  recipe-list [--target ALIAS] [--source DIR] [--status STATE] [--since YYYY-MM-DD] [--limit N] [--offset N]',
+  '                                          Offline background SSH tasks, newest first (UTC)',
   '  recipe-status ID [--remote [--tail] [--out FILE] [--cancel]]  Offline unless --remote is specified',
   '  setup codex|claude|cursor|opencode|all [--dry-run|--apply]  Preview or add the local MCP server',
   '  ui [--port PORT] [--open]              Launch the minimalist local live board (127.0.0.1)',
@@ -315,6 +317,23 @@ async function main() {
       }, 1)
       const result = bind(positionals[0], values)
       return output(result, 'Bound ' + result.bundleName + ' (' + result.slots.length + ' slot references)')
+    }
+    case 'recipe-list': {
+      const { values } = parse(args, { target: option, source: option, status: option, since: option, limit: option, offset: option })
+      const { target, source, status, since, limit, offset } = values
+      if ([limit, offset].some(v => v !== undefined && !/^\d+$/.test(v))) fail()
+      const start = since === undefined ? 0 : Date.parse(since + 'T00:00:00Z')
+      if (!Number.isFinite(start) || (since && new Date(start).toISOString().slice(0, 10) !== since)) fail()
+      const result = listRecipeTasks({ target, source, status: status?.toUpperCase(), since: start,
+        limit: limit === undefined ? undefined : Number(limit), offset: Number(offset ?? 0) })
+      return output(result, [
+        'Offline SSH tasks: ' + result.tasks.length + ' of ' + result.total + ' · skipped ' + result.skipped,
+        ...result.tasks.map(t => [new Date(t.createdAt).toISOString(), t.planId, t.status,
+          t.target, t.source, t.recipeId, t.exitCode == null ? null : 'exit ' + t.exitCode,
+          t.observedAt == null ? 'observation time unknown' : 'observed ' + new Date(t.observedAt).toISOString(),
+        ].filter(Boolean).join(' · ')),
+        'Refresh one task with unidock recipe-status ID --remote',
+      ].join('\n'))
     }
     case 'recipe-status': {
       const { positionals, values } = parse(args, { remote: flag, tail: flag, out: option, cancel: flag }, 1)

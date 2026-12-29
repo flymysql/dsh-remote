@@ -106,6 +106,18 @@ Background tasks time out after one hour. The Studio supervisor retains the firs
 
 An optional artifact must be a relative file path supplied at review and confirmation. Each component starts with a letter, digit or underscore and can also contain dots and hyphens. After completion the CLI can read the current file (up to 1 MiB), report its SHA-256 and save it with `--out` to a new local file. It refuses symlinks in the remote path and will not overwrite a local file. The remote file can change after the task finishes. If the local write fails, the CLI exits with code 6. The JSON error includes the filesystem code, remote task outcome and artifact metadata. Retry `recipe-status ID --remote --out FILE` with a new file in a writable directory. No new submission is needed.
 
+### Recover a lost task ID (next CLI release)
+
+Run `unidock recipe-list` in the same Unidock home you used to submit the task. It reads only local receipts for background SSH plans that were claimed for dispatch. It never connects to SSH or retries a command. A claim alone does not guarantee the remote command started.
+
+```sh
+unidock recipe-list --target dev --source /srv/payment-api --since 2026-01-01 --json
+unidock recipe-list --status running --limit 10 --offset 10
+unidock recipe-status ID --remote
+```
+
+Target alias and remote path must match exactly. Results are sorted by plan creation time, newest first. The inclusive date starts at midnight UTC. Each page defaults to 25 entries (1–100). JSON includes the total matches before pagination and a separate count of unreadable or invalid records. Times are Unix milliseconds. Older records may have a null recipe ID or observation time. The status is the last saved observation and can be stale. Check the target before explicitly refreshing a single ID.
+
 ### Exit Codes (`pack` / `inspect` / `run`)
 
 | Code | Meaning |
