@@ -239,7 +239,7 @@ verification:
     const tool = (await request('tools/list')).result.tools.find(item => item.name === 'bundle_run_plan')
     assert.equal(tool.annotations.readOnlyHint, true)
     const args = { bundleDir, recipeId: 'test', agent: 'claude' }
-    for (const extra of [{ confirmRecipe: true }, { dryRun: false }, { env: {} }, { unidockHome: cwd }]) {
+    for (const extra of [{ planSsh: true }, { sshPlan: 'id' }, { confirmRecipe: true }, { dryRun: false }, { env: {} }, { unidockHome: cwd }]) {
       await call('bundle_run_plan', { ...args, ...extra }, 'INVALID_ARGUMENTS')
     }
     const preview = await call('bundle_run_plan', args, null, true)
@@ -655,4 +655,35 @@ if (prompt.includes('wait for release')) {
     assert.deepEqual(await call('team_list'), { sessions: [] })
     assert.ok((await call('team_drivers')).drivers.some(driver => driver.host === 'codex'))
   })
+})
+
+test('SSH plans are single use across CLI processes and status reads are offline', {
+  skip: process.platform === 'win32', timeout: 20000,
+}, async t => {
+  const { cwd, run, json, env } = sandbox(t)
+  writeFileSync(path.join(cwd, 'unidock.yaml'), JSON.stringify({
+    apiVersion: 'unidock/v1', kind: 'AgentBundle', metadata: { name: 'sample', version: '1.0.0' },
+    source: { project: 'sample', vcs: 'none' }, runtime: { kind: 'host', os: 'linux', arch: 'amd64' },
+    recipes: [{ id: 'check', kind: 'test', argv: ['sh', 'check.sh'] }],
+  }))
+  const ssh = path.join(cwd, 'ssh')
+  env.PATH = cwd + ':' + env.PATH
+  writeFileSync(ssh, `#!/bin/sh
+case "$*" in
+  *"-lc "*) echo "platform Linux x86_64"; echo unidock-end ;;
+  *) export SSH_CONNECTION="127.0.0.1 1234 127.0.0.1 22"; exec /bin/sh -s ;;
+esac
+`, { mode: 0o700 })
+  writeFileSync(path.join(cwd, 'check.sh'), 'echo once >> ran; echo ' + secret + ' >&2')
+  const args = ['run', (await json('pack')).outDir, '--target', 'dev', '--source', cwd, '--recipe', 'check']
+  const { recipe } = await json(...args, '--plan-ssh')
+  assert.equal(recipe.status, 'PLANNED')
+  assert.ok(!existsSync(path.join(cwd, 'ran')))
+  const submit = [...args, '--confirm-recipe', '--ssh-plan', recipe.planId]
+  const result = await Promise.allSettled([run(submit), run(submit)])
+  assert.equal(result.filter(r => r.status === 'fulfilled' && r.value.includes('VERIFIED')).length, 1)
+  assert.match(String(result.find(r => r.status === 'rejected').reason), /BUNDLE_PLAN_INVALID/)
+  assert.equal(readFileSync(path.join(cwd, 'ran'), 'utf8').trim(), 'once')
+  writeFileSync(ssh, '#!/bin/sh\nexit 255')
+  assert.equal((await json('recipe-status', recipe.planId)).status, 'VERIFIED')
 })

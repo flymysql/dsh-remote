@@ -68,14 +68,31 @@ unidock bind payment-api --transport local --target local-dev --source /path/to/
 unidock run ./dist/payment-api.ubundle --agent codex
 ```
 
-The `run` command checks the bundle and prepares the selected agent context. Use `--recipe ID` to review an execution plan. Only a local binding with a local runtime can execute a recipe, and it requires `--confirm-recipe`. SSH and Docker support preflight checks only. A successful preflight does not mean the recipe ran.
+The `run` command checks the bundle and prepares the selected agent context. Use `--recipe ID` to review the plan. Local execution requires `--confirm-recipe`. Docker and the MCP tool `bundle_run_plan` only support preflight.
+
+### SSH host recipes (development build)
+
+Unidock 0.2.2 supports SSH preflight only. In the development CLI, use a trusted SSH alias with a known host key and a POSIX host with the project already present. The CLI does not copy your checkout. Review that checkout separately. The digest covers the bundle, agent, target, resolved peer and recipe, including its arguments and expected exit code. It does not cover files already on the server.
+
+```bash
+unidock run ./dist/payment-api.ubundle --target dev --source /srv/payment-api --recipe test --plan-ssh
+# Review the account, server address, physical path, argv, digest and expected exit.
+# To cancel, stop here. To proceed within ten minutes, substitute the displayed ID.
+unidock run ./dist/payment-api.ubundle --target dev --source /srv/payment-api --recipe test --confirm-recipe --ssh-plan ID
+unidock recipe-status ID --json
+```
+
+The confirmation repeats preflight and checks the peer and directory again at dispatch. Each plan allows one submission. An SSH recipe runs as the remote user with a fixed system PATH, LC_ALL=C and no interactive input. Recipes with their own credential slots are unsupported. SSH agent forwarding is disabled. Treat commands such as `sh -c` as code and review them in full.
+
+`recipe-status` reads the local receipt in `$UNIDOCK_HOME/recipe-plans` without contacting the server. Receipts contain the plan digest, expiry and outcome. They omit command output. `TARGET_CHANGED` means the final peer check prevented execution. `UNCONFIRMED` covers an active submission, a lost reply or a five-minute client timeout. The remote process may still be running. Inspect the remote worktree before making a new plan. Reusing the same ID never resubmits the command.
+
 
 ### Exit Codes (`pack` / `inspect` / `run`)
 
 | Code | Meaning |
 | --- | --- |
 | `0` | The command completed. A `run` plan can still report `BLOCKED`. |
-| `1` | A recipe failed verification, or a run with `--confirm-recipe` was blocked from executing. |
+| `1` | An SSH plan was blocked, a recipe failed verification, or a run with `--confirm-recipe` was blocked from executing. |
 | `2` | Schema or CLI argument error |
 | `3` | Sensitive content or portable policy violation |
 | `4` | Integrity / digest / manifest check failed |
@@ -88,7 +105,7 @@ For automation, use `unidock run ./dist/payment-api.ubundle --dry-run --json` an
 - `READY_WITH_LIMITATIONS` means some capabilities are unavailable. Check `slots` and `disabledRecipes` before choosing a recipe.
 - `BLOCKED` means Unidock skipped activation and execution. Check `preflight` and `slots` for missing requirements.
 
-A dry run only reviews the plan, even with `--confirm-recipe`. To verify a local execution, look for both `recipe.confirmed: true` and `recipe.verified: true`. The latter checks the actual exit code against the expected code in the bundle.
+A dry run only reviews the plan, even with `--confirm-recipe`. To verify an execution, look for both `recipe.confirmed: true` and `recipe.verified: true`. The latter checks the actual exit code against the expected code in the bundle.
 
 ---
 
