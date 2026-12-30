@@ -16,7 +16,7 @@ export function auditPackagePaths(paths) {
     'package/lib/engine/execution/log-buffer.js', 'package/lib/engine/execution/services.js',
     'package/lib/engine/collab/session.js', 'package/lib/engine/collab/dispatch.js',
     'package/lib/adapters/dsh/binding.js', 'package/lib/adapters/dsh/handoff.js', 'package/lib/adapters/dsh/bundle-export.js',
-    ...['core','repository','history','runtime','jobs','services','language','resources','monitor','dispatch'].map(part => 'package/lib/studio/' + part + '.py'),
+    ...['core','repository','history','runtime','jobs','ctest','services','language','resources','monitor','dispatch'].map(part => 'package/lib/studio/' + part + '.py'),
     ...['package.json', 'LICENSE', 'SOURCE.md', 'lib/index.js', 'lib/client.js', 'lib/protocol/SFTP.js', 'lib/protocol/node-fs-compat.js'].map(file => 'package/lib/vendor/ssh2/' + file),
     'package/lib/vendor/jsdiff/patch/create.js', 'package/lib/vendor/jsdiff/diff/base.js', 'package/lib/vendor/jsdiff/diff/line.js', 'package/lib/vendor/jsdiff/util/params.js', 'package/lib/vendor/jsdiff/LICENSE', 'package/lib/vendor/jsdiff/SOURCE.md']
   const missing = required.filter((name) => !paths.includes(name))

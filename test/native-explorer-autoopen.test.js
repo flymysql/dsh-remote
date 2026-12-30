@@ -59,22 +59,28 @@ function loadClient(storeInit = {}, options = {}) {
   return { plugin, requests, store, runEffects: () => { const batch = effects.splice(0); batch.forEach((fn) => fn()) } }
 }
 
-/** A host whose sidebarRight service is a spy; slots carries the chip seat. */
-function createHost(openTabSpy) {
+/** A host whose sidebarRight service is a spy; slots carries the chip and turn tail. */
+function createHost(openTabSpy, chat) {
   const registrations = new Map()
   const cleanups = []
   const ctx = {
     get(name) {
       if (name === 'slots') {
         return {
-          inject: (slot, cb) => { if (slot !== 'conversation.session.header.utilities') return () => {}; const c = cb(); cleanups.push(c); return c },
+          inject: (slot, cb) => {
+            if (slot !== 'conversation.session.header.utilities' && slot !== 'conversation.chat.turnTail') return () => {}
+            const c = cb()
+            cleanups.push(c)
+            return c
+          },
           register: (meta, render) => { registrations.set(meta.name + ':' + (meta.key ?? meta.id), { meta, render }); return () => {} },
           get: () => [],
         }
       }
       if (name === 'locale') return { register: () => {}, bind: () => (k) => k }
-      if (name === 'sessions') return { list: { getSnapshot: () => ({ byId: {} }) } }
-      if (name === 'sidebarRight') return { openTab: openTabSpy }
+      if (name === 'sessions') return { list: { getSnapshot: () => ({ byId: {} }) }, binding: id => id }
+      if (name === 'uiConversation' && chat) return { binding: () => ({ target: () => ({ getSnapshot: () => chat }) }) }
+      if (name === 'sidebarRight') return { openTab: openTabSpy, openTabIn: (id, kind) => openTabSpy(kind) }
       return undefined
     },
     effect(fn) { const d = fn(); if (typeof d === 'function') cleanups.push(d); return d },
@@ -91,7 +97,7 @@ async function mount(cwd, { storeInit, openTab, ...options } = {}) {
   const client = loadClient(storeInit, options)
   const calls = []
   const spy = openTab || ((kind) => calls.push(kind))
-  const host = createHost(spy)
+  const host = createHost(spy, options.chat)
   client.plugin.apply(host.ctx)
   const useSessions = (sel) => sel({ byId: { s1: { id: 's1', cwd } } })
   const renderChip = () => host.registrations.get(CHIP).render({ sessionId: 's1', useSessions })
@@ -103,7 +109,7 @@ async function mount(cwd, { storeInit, openTab, ...options } = {}) {
   await new Promise((r) => setImmediate(r))
   renderChip()           // one more pass: dedupe must hold
   client.runEffects()
-  return { calls, renderChip, client }
+  return { calls, renderChip, client, host }
 }
 
 const REMOTE_CWD = MIRROR_ROOT + '\\10.0.0.1-lucas-22\\proj'
@@ -167,6 +173,32 @@ test('issue #119: a deferred host OFF cannot arrive after an eager openTab', asy
   await flush()
   await flush()
   assert.deepEqual(calls, [], 'the late OFF still suppresses the first open')
+})
+
+test('a slow auto-open preference cannot replace an explicitly opened project review', async () => {
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const fetch = async (url, init) => {
+    if (String(url).includes(AUTO_OPEN_ROUTE)) await gate
+    return preferenceFetch(true)(url, init)
+  }
+  const chat = {
+    timeline: { turnOrder: [1] }, locations: { getTurn: () => [0] },
+    nodes: { get: () => ({ kind: 'tool-call', data: { root: { kind: 'tool-result', name: 'rw_exec' } } }) },
+  }
+  const { calls, client, host, renderChip } = await mount(REMOTE_CWD, { fetch, chat })
+  assert.ok(client.requests.some(r => r.url.includes(AUTO_OPEN_ROUTE)))
+  assert.deepEqual(calls, [])
+  const { render, meta } = host.registrations.get('conversation.chat.turnTail:dsh-remote-turn-changes')
+  const tail = render({ ...meta.inject('s1'), turn: { turn: 1, status: 'closed' } })
+  tail.children.find(el => el?.props?.['data-rw-review-turn'] === 1).props.onClick()
+  assert.deepEqual(calls, ['dsh-remote/changes'])
+  release()
+  await flush()
+  renderChip()
+  client.runEffects()
+  await flush()
+  assert.deepEqual(calls, ['dsh-remote/changes'], 'an enabled response must leave the user’s tab in place')
 })
 
 test('issue #119: explicit host ON is the positive control and wins over local OFF', async () => {

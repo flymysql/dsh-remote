@@ -31,7 +31,8 @@ function setup(t, opts = {}) {
   }
   const ui = mountClient({
     effectDependencies: true,
-    services: { sessions },
+    services: { sessions, sidebarRight: opts.sidebarRight },
+    window: { dispatchEvent: event => ui.dispatchWindowEvent(event.type, event) },
     fetch: async (url, init = {}) => {
       const request = String(url)
       const q = new URL(request, 'http://localhost').searchParams
@@ -42,7 +43,8 @@ function setup(t, opts = {}) {
         const path = q.get('path') || ''
         return reply({ path, items: [{ name: 'README.md', type: 'file' }], missing: false })
       }
-      if (request.includes('/dsh-remote/status')) return reply({ connected: true, host: 'host', username: 'user' })
+      if (request.includes('/dsh-remote/status')) return reply({ connected: true, host: 'host', username: 'user', execution: opts.execution })
+      if (request.includes('/dsh-remote/studio')) return reply({ ok: true, ...opts.studio?.(JSON.parse(init.body)) })
       if (request.includes('/dsh-remote/git?action=checkouts')) {
         return reply({ ok: true, available: true, entries: checkouts })
       }
@@ -105,6 +107,113 @@ test('the chosen checkout is remembered per session (explorer remount)', async (
   tree = await render()
   assert.equal(selectOf(tree).props.value, WORKTREE, 'the explorer-scoped choice survives a remount')
   assert.ok(lsPaths().filter((p) => p === WORKTREE).length >= 2)
+})
+
+test('a different browsing checkout offers a read-only return without changing session or execution settings', async t => {
+  const { ui, render, selectOf, calls } = setup(t, { sidebarRight: { openTabIn() { assert.fail('a stale action must not open Studio') } } })
+  let tree = await render()
+  assert.doesNotMatch(ui.text(tree), /回到 Agent 目录/)
+  selectOf(tree).props.onChange({ target: { value: WORKTREE } })
+  tree = await render()
+  const drift = ui.elements(tree).find(el => el.props['data-rw-target-drift'])
+  assert.match(ui.text(drift), /浏览目录 \/srv\/app-wt.*Agent 执行目录 \/srv\/app/)
+  const review = ui.button(tree, /查看工作树会话/)
+  ui.button(tree, /回到 Agent 目录/).el.props.onClick()
+  tree = await render()
+  assert.equal(selectOf(tree).props.value, ROOT)
+  assert.doesNotMatch(ui.text(tree), /回到 Agent 目录/)
+  review.el.props.onClick()
+  assert.ok(calls.every(c => c.method === 'GET'))
+})
+
+test('official SSH drift displays the actual tool directory and omits plugin worktree controls', async t => {
+  const { ui, render, selectOf } = setup(t, { sidebarRight: { openTabIn() {} },
+    execution: { mode: 'official', cwd: '/different/target', supported: false } })
+  selectOf(await render()).props.onChange({ target: { value: WORKTREE } })
+  const tree = await render()
+  assert.match(ui.text(tree), /会话工作区 \/srv\/app.*官方 SSH 目标异常 \/different\/target/)
+  assert.doesNotMatch(ui.text(tree), /查看工作树会话|Agent 执行目录/)
+  ui.button(tree, /回到会话目录/).el.props.onClick()
+  assert.equal(selectOf(await render()).props.value, ROOT)
+})
+
+async function reviewWorktree(t, { policy = 'danger-full-access', trees = [] } = {}) {
+  const opened = [], operations = []
+  const { ui, render, selectOf, props } = setup(t, {
+    sidebarRight: { openTabIn: (...args) => opened.push(args) },
+    studio: data => {
+      operations.push(data)
+      if (data.op === 'info') return {
+        workspace: ROOT, host: 'host', policy, scope: 'parent',
+        workspaceDescriptor: { source: { machineRef: 'box', root: ROOT },
+          runtime: { kind: 'host', cwd: ROOT }, network: { kind: 'ssh-host' }, authLease: { policy } },
+      }
+      if (data.op === 'treeOpen') return { sessionId: 'child' }
+      return { trees }
+    },
+  })
+  selectOf(await render()).props.onChange({ target: { value: WORKTREE } })
+  ui.button(await render(), /查看工作树会话/).el.props.onClick()
+  assert.deepEqual(opened, [['s1', 'dsh-remote/changes']])
+  ui.resetState()
+  const studio = () => ui.settleComponent(ui.body('dsh-remote/changes'), props)
+  const tree = await studio()
+  assert.equal(tree.props['data-rw-studio'], 'trees')
+  return { ui, operations, studio, tree, render, selectOf }
+}
+
+test('deep link reviews only the exact existing worktree and waits for confirmation to open a blank session', async t => {
+  const { ui, operations, tree, studio, render, selectOf } = await reviewWorktree(t, {
+    trees: [{ name: 'other', path: '/other/app-wt', ref: 'other-branch' },
+      { name: 'feature', path: WORKTREE, ref: 'feature-branch' }],
+  })
+  assert.deepEqual(operations.map(op => op.op), ['info', 'trees'])
+  assert.match(ui.text(tree), /feature-branch/)
+  assert.doesNotMatch(ui.text(tree), /other-branch|创建并打开会话|批量启动 Agent|清理已合并工作树/)
+  const target = panel => ui.text(ui.elements(panel).find(el => el.props['data-rw-target-bar']))
+  assert.match(target(tree), /浏览目录 \/srv\/app-wt.*Agent 工作区 box · \/srv\/app/)
+  ui.button(tree, /^新开会话$/).el.props.onClick()
+  const review = await studio()
+  assert.equal(operations.length, 2)
+  assert.match(ui.text(review), /所选工作树 \/srv\/app-wt/)
+  ui.button(review, /^确认执行$/).el.props.onClick()
+  await ui.tick()
+  assert.deepEqual(operations.find(op => op.op === 'treeOpen'), {
+    name: 'feature', prompt: '', sessionId: 's1', scope: 'parent', op: 'treeOpen', confirmed: true,
+  })
+  ui.resetState()
+  ui.button(await render(), /回到 Agent 目录/).el.props.onClick()
+  assert.equal(selectOf(await render()).props.value, ROOT)
+  ui.resetState()
+  const aligned = target(await studio())
+  assert.equal(aligned.split(ROOT).length, 2, 'the aligned workspace path is shown only once')
+  assert.doesNotMatch(aligned, /浏览目录/)
+})
+
+test('a stale worktree confirmation cannot open a child after the explorer returns to the parent', async t => {
+  const { ui, operations, tree, studio, render } = await reviewWorktree(t, {
+    trees: [{ name: 'feature', path: WORKTREE, ref: 'feature-branch' }],
+  })
+  ui.button(tree, /^新开会话$/).el.props.onClick()
+  const confirm = ui.button(await studio(), /^确认执行$/)
+  ui.resetState()
+  ui.button(await render(), /回到 Agent 目录/).el.props.onClick()
+  await confirm.el.props.onClick()
+  assert.deepEqual(operations.map(op => op.op), ['info', 'trees'])
+})
+
+test('an unmanaged worktree cannot be opened by name or confused with one from another path', async t => {
+  const { ui, tree, operations } = await reviewWorktree(t, { trees: [{ name: 'app-wt', path: '/other/app-wt', ref: 'unrelated' }] })
+  assert.match(ui.text(tree), /添加工作区/)
+  assert.doesNotMatch(ui.text(tree), /新开会话|unrelated/)
+  assert.deepEqual(operations.map(op => op.op), ['info', 'trees'])
+})
+
+test('a workspace-write parent cannot use a deep link to manage sibling worktrees', async t => {
+  const { ui, tree, operations } = await reviewWorktree(t, { policy: 'workspace-write' })
+  assert.match(ui.text(tree), /管理工作树会话需要完全访问权限/)
+  assert.doesNotMatch(ui.text(tree), /新开会话/)
+  assert.deepEqual(operations.map(op => op.op), ['info'])
 })
 
 test('relative file-link addresses in the editor follow the chosen checkout', async (t) => {
