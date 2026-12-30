@@ -137,13 +137,13 @@ Git 页签可见时，每 15 秒以及窗口重新获得焦点时检查一次。
 
 ### DSH 版本兼容性
 
-DSH 0.4.0-rc.2 需要 dsh-remote 2.6.1 或明确支持对应宿主的后续版本。回退插件至 2.6.0 时，请同时使用已兼容的宿主，例如 0.4.0-rc.1。
+DSH 0.4.0-rc.2 从 dsh-remote 2.6.1 起获得支持。如需回退到 2.6.1，可继续使用 rc.2，但该版本不含 SVN 面板和 #701 切换修复。
 
-**DSH 0.4.0-rc.1、0.4.0-alpha.3 和 0.4.0-alpha.2** 需要 dsh-remote 2.2.1 或明确支持对应宿主的后续版本（[#664](https://github.com/flymysql/dsh-remote/issues/664)）。如果插件市场选中了 2.2.0，请在「添加插件」中输入 `dsh-remote@2.6.1`。Web 用户可在本机运行 `dsh plugin --profile web add --save-exact dsh-remote@2.6.1`。安装后重启 DSH 并刷新页面。对 0.4.0-alpha.1 的支持始于 2.2.0。
+**DSH 0.4.0-rc.1、0.4.0-alpha.3 和 0.4.0-alpha.2** 需要 dsh-remote 2.2.1 或明确支持对应宿主的后续版本（[#664](https://github.com/flymysql/dsh-remote/issues/664)）。如果插件市场选中了 2.2.0，请在「添加插件」中输入 `dsh-remote@2.7.0`。Web 用户可在本机运行 `dsh plugin --profile web add --save-exact dsh-remote@2.7.0`。安装后重启 DSH 并刷新页面。对 0.4.0-alpha.1 的支持始于 2.2.0。
 
 2.2.1 适配了 DSH 新的工作区根目录列表。即使工作区包含多个目录，内置文件浏览器也能从对应的远端读取文件。显式指定主机 ID 的请求仍由 DSH 处理。编辑工作区时可以选择远程目录，会话的「环境」栏会显示绑定的 SSH 主机和目录。
 
-**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.6.1`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.6.1`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
+**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.7.0`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.7.0`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
 
 **DSH 0.3.0-rc.3 提示 1.6.11 不兼容（[#453](https://github.com/flymysql/dsh-remote/issues/453)）**。pnpm 默认有 [24 小时的发布等待期](https://pnpm.io/settings/dependency-resolution#minimumreleaseage)。在此期间，只填包名或加 `@latest` 都可能选到旧版。用 `dsh-remote@2` 将范围限定在 2.x，或在「添加插件」的「包名或地址」中指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持 rc.3，但默认开启的插件自动更新可能将其升级到 2.x。若环境严格执行等待期，请等所选版本满足要求后重试，无需关闭兼容性检查。
 

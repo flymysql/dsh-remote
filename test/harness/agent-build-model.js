@@ -24,11 +24,16 @@ export async function* reply(text, tool, ToolCallId, step, ptc = false) {
 export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project, ptc = false, expectSwitch = false, hostPrompt = () => true }) {
   return new class extends LlmAdapter {
     async listModels(provider) { return [{ provider, id: 'deterministic', name: 'Scripted official environment test' }] }
-    step = 0
+    step = expectSwitch ? -1 : 0
     results = []
     toolsSeen = []
     async *stream(options) {
       if (options.purpose) { yield* reply('官方环境验收', null, ToolCallId, -1); return }
+      // An empty deferred session has no conversation header to click.
+      if (this.step === -1) {
+        yield* reply('等待选择远端执行环境。', null, ToolCallId, this.step++)
+        return
+      }
       if (!this.toolsSeen.length) this.toolsSeen = (options.tools || []).map(tool => tool.name)
       const last = options.messages.filter((m) => m.role === 'tool').at(-1)
       if (last) this.results.push(last)
@@ -62,6 +67,11 @@ export function createOfficialBuildAdapter({ LlmAdapter, ToolCallId }, { project
         assert.match(output, /REMOTE_BUILD_OK/)
         assert.ok(!last.isError, output)
         yield* reply('OFFICIAL_ENVIRONMENT_BUILD_OK', null, ToolCallId, step)
+      } else if (expectSwitch && step === 6) {
+        yield* reply('切回插件后在原工作区写入标记。', { name: 'rw_exec', args: { command: 'printf PLUGIN_RETURN > plugin-return' } }, ToolCallId, step, ptc)
+      } else if (expectSwitch && step === 7) {
+        assert.ok(!last.isError, output)
+        yield* reply('PLUGIN_RETURN_OK', null, ToolCallId, step)
       } else throw new Error('unexpected extra official model call')
     }
   }()

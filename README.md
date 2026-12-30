@@ -32,7 +32,7 @@ In DSH, open **Plugins → Add plugin**, enter `dsh-remote@2` in **Package name 
 dsh plugin --profile web add dsh-remote@2
 ```
 
-For **DSH 0.4.0-rc.2**, install **dsh-remote 2.6.1**. You can upgrade directly from 1.x or earlier 2.x releases. If Plugin Hub selects an older version, enter `dsh-remote@2.6.1` under **Add plugin**. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
+For **DSH 0.4.0-rc.2**, install **dsh-remote 2.7.0**. You can upgrade directly from 1.x or earlier 2.x releases. If Plugin Hub selects an older version, enter `dsh-remote@2.7.0` under **Add plugin**. [Why did DSH select an older version?](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility)
 
 After installation or an upgrade, restart DSH Web and refresh the page. Check automatic-update status under Settings → Remote workspaces → Preferences.
 
@@ -98,7 +98,11 @@ Find files, directories or content recursively without expanding folders or sync
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-search-results.png" alt="Compact remote recursive search results with a nested directory and file" width="675"/>
 
-### Inspect remote Git changes
+### Inspect remote Git and SVN changes
+
+Open **Remote Git / SVN changes** in the remote file tree. An SVN-only working copy opens with its directory revision, file status and per-file diff against BASE. Where both are present, Git opens first. Select **SVN** to switch without moving the session.
+
+Read-only SVN inspection requires an existing working copy, `svn` and Python 3 on a POSIX SSH host. The plugin performs no checkout, update, commit or revert.
 
 In 2.1, use the file tree’s **Git worktree** selector to browse another checkout without moving the agent’s working directory. In the Git panel, open **Commit history** to inspect a commit’s files and patches or follow its parents.
 
@@ -132,7 +136,7 @@ Tool cards show applied changes, actual exit codes and build output, with compil
 
 ## Compatibility and limits
 
-- Primarily targets **DSH Web 0.2.x**. **dsh-remote 2.6.1** supports DSH **0.3.0-rc.1** through **rc.5**, **0.4.0-alpha.1** through **alpha.3**, **0.4.0-rc.1** and **0.4.0-rc.2**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
+- Primarily targets **DSH Web 0.2.x**. **dsh-remote 2.7.0** supports DSH **0.3.0-rc.1** through **rc.5**, **0.4.0-alpha.1** through **alpha.3**, **0.4.0-rc.1** and **0.4.0-rc.2**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
 - On **0.2.3-alpha.4** and the 0.3.0 and 0.4.0 prereleases listed above, a workspace bound through a concrete SSH config alias can explicitly opt into official SSH Environment / exec-host. The header shows the active backend and lets you switch back. The default is dsh-remote. Official sandbox failures never fall back to plugin SSH. See [coexistence requirements and limits](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#official-ssh-environment-coexistence).
 - Files access the remote host directly; mirrors sync on demand. Drafts live in page memory and can be lost after a crash or forced exit.
 - Manual tools can invoke language servers and LLDB or GDB installed on the remote host. The plugin does not host extensions. Only connect to trusted hosts. The agent runs commands as your configured SSH user.

@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.7.0 — 2026-12-30
+
+### 远端 SVN 工作副本与 SSH 切换
+
+- 在远端文件树打开「远端 Git / SVN 改动」，查看 SVN 目录版本、状态和单文件相对 BASE 的差异。Git 与 SVN 并存时可切换查看，保留 Git 工作树选择和会话绑定（#690）。
+- SVN 只读查看需要 POSIX SSH 主机已有工作副本、`svn` 和 Python 3。不会访问 SVN 仓库服务器或保存凭据，不执行检出、更新、提交或还原。
+- 修复浏览器拒绝官方 SSH 切换和 Git 工作树列表请求的问题（#701）。增加同一会话点击切换、刷新、官方 SSH 编译和切回插件执行命令的回归测试。
+- 支持的 DSH 版本保持不变，包括 0.4.0-rc.2。暂不支持 0.4.1-alpha.1。Unidock 保持 0.4.0。
+
+### Remote SVN working copies and SSH switching
+
+- Open **Remote Git / SVN changes** to inspect the directory revision, status and per-file diff against BASE. Switch between Git and SVN while keeping the selected Git checkout and session binding (#690).
+- Read-only inspection requires an existing working copy, `svn` and Python 3 on a POSIX SSH host. No SVN server access, stored credentials, checkout, update, commit or revert.
+- Fix rejected browser requests when switching to official SSH or loading Git checkouts (#701). Exercise both buttons, reloads, an official SSH build and a plugin command in the same session.
+- DSH compatibility stays unchanged, including 0.4.0-rc.2. Support for 0.4.1-alpha.1 remains pending. Unidock stays at 0.4.0.
+
 ## 2.6.1 — 2026-12-30
 
 ### DSH 新版兼容性
