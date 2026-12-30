@@ -80,6 +80,44 @@ test('remote changes autodetect SVN, omit staging and history, and discard the o
   assert.match(ui.textOf(tree), /未安装 svn/)
 })
 
+test('SVN helper ignores non-fatal stderr warnings and diffs missing tracked files', { skip: process.platform === 'win32' || spawnSync('python3', ['--version']).status !== 0 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-svn-shim-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const bin = path.join(dir, 'bin')
+  const ws = path.join(dir, 'ws')
+  fs.mkdirSync(bin)
+  fs.mkdirSync(ws)
+  const shim = path.join(bin, 'svn')
+  fs.writeFileSync(shim, `#!/bin/sh
+echo "svn: warning: cannot set LC_CTYPE locale" >&2
+for arg in "$@"; do
+  case "$arg" in
+    info)
+      printf '<?xml version="1.0" encoding="UTF-8"?><info><entry revision="9"><repository><uuid>u1</uuid></repository><relative-url>^/trunk</relative-url></entry></info>'
+      exit 0 ;;
+    status)
+      printf '<?xml version="1.0" encoding="UTF-8"?><status><target path="."><entry path="gone.txt"><wc-status item="missing" props="none"/></entry></target></status>'
+      exit 0 ;;
+    diff)
+      printf '%s\n' '--- gone.txt (revision 9)' '+++ gone.txt (working copy)' '@@ -1 +0,0 @@' '-old line'
+      exit 0 ;;
+  esac
+done
+echo "svn: E155007: not a working copy" >&2
+exit 1
+`, { mode: 0o755 })
+  const env = { ...process.env, PATH: bin + ':' + process.env.PATH, LC_ALL: 'nonexistent.UTF-8' }
+  const remote = { ...binding, ws, pool: { exec: command => ({ code: 0, stdout: execFileSync('/bin/sh', ['-c', command], { env, encoding: 'utf8' }) }) } }
+  const status = await inspectRemoteSvn(remote)
+  assert.equal(status.available, true)
+  assert.equal(status.files.length, 1)
+  assert.equal(status.files[0].path, 'gone.txt')
+  assert.equal(status.files[0].item, 'missing')
+  const diff = await inspectRemoteSvn(remote, { action: 'diff', path: 'gone.txt', target: status.target })
+  assert.equal(diff.available, true)
+  assert.match(diff.patch, /-old line/)
+})
+
 const hasSvn = process.platform !== 'win32' && ['svnadmin', 'svn', 'python3'].every(bin => spawnSync(bin, ['--version']).status === 0)
 test('real SVN BASE, special paths, symlinks and subdirectory boundaries', { skip: !hasSvn }, async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-svn-'))

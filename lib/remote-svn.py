@@ -1,12 +1,34 @@
 """Run with python3 -I -B on the SSH host. No checkout, URL or user config."""
 import hashlib
 import json
+import locale
 import os
 import stat
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+
+
+def svn_env():
+    env = dict(os.environ)
+    env.pop('LC_ALL', None)
+    for candidate in ('C.UTF-8', 'C.utf8', 'en_US.UTF-8', 'UTF-8'):
+        try:
+            locale.setlocale(locale.LC_CTYPE, candidate)
+            env['LC_CTYPE'] = candidate
+            env['LC_MESSAGES'] = 'C'
+            return env
+        except locale.Error:
+            continue
+    env['LC_ALL'] = 'C'
+    return env
+
+
+ENV = svn_env()
 
 LIMIT = 96 * 1024
 CODES = {'added': 'A', 'modified': 'M', 'deleted': 'D', 'replaced': 'R',
@@ -25,19 +47,22 @@ def unavailable(reason):
 
 def svn(*args, limit=2 * 1024 * 1024):
     cmd = ['svn', '--non-interactive', '--no-auth-cache', '--config-dir', config, *args]
-    with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT) as proc:
-        data = proc.stdout.read(limit + 1)
-        if len(data) > limit:
-            proc.kill()
-            unavailable('too-large')
-        if proc.wait():
-            if b'E155007' in data or b'W155007' in data:
-                unavailable('not-working-copy')
-            if b'E000013' in data or b'Permission denied' in data:
-                unavailable('permission')
-            unavailable('svn-error')
-        return data
+    with tempfile.TemporaryFile() as err:
+        with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=err, env=ENV) as proc:
+            data = proc.stdout.read(limit + 1)
+            if len(data) > limit:
+                proc.kill()
+                unavailable('too-large')
+            if proc.wait():
+                err.seek(0)
+                diag = err.read(65536) + data
+                if b'E155007' in diag or b'W155007' in diag:
+                    unavailable('not-working-copy')
+                if b'E000013' in diag or b'Permission denied' in diag:
+                    unavailable('permission')
+                unavailable('svn-error')
+            return data
 
 
 def changes():
@@ -46,6 +71,8 @@ def changes():
     for entry in ET.fromstring(xml).iter('entry'):
         name = entry.get('path', '')
         wc = entry.find('wc-status')
+        if wc is None:
+            continue
         item = wc.get('item')
         props = wc.get('props')
         conflict = 'conflicted' in (item, props) or wc.get('tree-conflicted') == 'true'
@@ -60,6 +87,8 @@ def changes():
 def inspect():
     os.chdir(workspace)
     info = ET.fromstring(svn('info', '--xml', '--depth', 'empty', '--', '.')).find('entry')
+    if info is None:
+        unavailable('svn-error')
     # No credential-bearing repository URL crosses the SSH boundary.
     identity = [os.getcwd(), info.findtext('repository/uuid'), info.findtext('relative-url'),
                 os.stat('.').st_dev, os.stat('.').st_ino]
@@ -94,7 +123,7 @@ def inspect():
         try:
             mode = os.lstat(current).st_mode
         except FileNotFoundError:
-            if file['item'] == 'deleted':
+            if file['item'] in ('deleted', 'missing'):
                 break
             finish(**meta, reason='missing')
         if stat.S_ISLNK(mode):
