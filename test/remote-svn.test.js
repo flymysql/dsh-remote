@@ -15,7 +15,7 @@ test('SVN refuses unbound, local, native Windows, write actions and paths outsid
   for (const extra of [{ bound: false }, { local: true }, { pool: { local: true } }, { ws: 'relative' }]) {
     await assert.rejects(inspectRemoteSvn({ ...binding, ...extra }), { httpStatus: 403 })
   }
-  assert.equal((await inspectRemoteSvn({ ...binding, pool: { platform: 'windows' } })).reason, 'unsupported-shell')
+  assert.equal((await inspectRemoteSvn({ ...binding, pool: { async detect() { this.platform = 'windows' } } })).reason, 'unsupported-shell')
   await assert.rejects(inspectRemoteSvn(binding, { action: 'update' }), { httpStatus: 400 })
   for (const name of [undefined, '', '/etc', '..', 'a/../b', '.svn/wc.db', 'x/.svn/a', 'C:\\test', 'a//b', 'x\ny', 'file:///etc']) {
     await assert.rejects(inspectRemoteSvn(binding, { action: 'diff', path: name }), { httpStatus: 400 })
