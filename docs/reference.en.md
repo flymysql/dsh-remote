@@ -96,6 +96,12 @@ The visible tab checks for changes every 15 seconds and when the window regains 
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-git.png" alt="Read-only remote Git changes and working-tree diff" width="675"/>
 
+**Remote SVN working copies** (#690) require an existing working copy, `svn` and Python 3 on a POSIX SSH host. Open **Remote Git / SVN changes** from the file tree. A directory with only SVN opens in SVN mode. When both are present, Git opens first. Select **SVN** to inspect the bound directory and its children, or **Git** to switch back. Switching leaves the session binding and Git checkout selection intact.
+
+The panel shows the directory revision, working copy status and a single file’s diff against BASE. In mixed-revision working copies, directory and file revisions can differ. Untracked regular text files appear as additions. The list shows up to 500 entries. Directories, symlinks, binary files and files or diffs over 96 KiB have no text preview. Externals are not traversed. Bind a smaller directory if the change list exceeds the limit.
+
+Inspection uses the installed command-line client and reads the local working copy without connecting to the SVN repository server. It saves no credentials and performs no checkout, update, commit or revert.
+
 **Workspace folder picker** — the list uses the dialog's main area; confirm a path before creating the workspace:
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workspace-picker-browse.png" alt="Remote folder picker with fixed controls and eight visible directory rows in a compact viewport" width="720"/>

@@ -97,6 +97,12 @@ Git 页签可见时，每 15 秒以及窗口重新获得焦点时检查一次。
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-git.png" alt="只读远端 Git 改动与工作区 diff" width="675"/>
 
+**远端 SVN 工作副本**（#690） 在 SSH 主机上准备好已有工作副本、`svn` 和 Python 3。在文件树中打开 **远端 Git / SVN 改动**。当前绑定目录只有 SVN 时会自动显示 SVN。两种仓库并存时默认打开 Git，点击 **SVN** 查看绑定目录及其子目录，点击 **Git** 切回。切换不会改变会话绑定或 Git 的 checkout 选择。
+
+面板显示目录修订号、工作副本状态及单文件相对 BASE 的差异。混合版本下目录与文件的修订号可能不同。未跟踪的普通文本文件按新增内容预览。列表最多显示 500 项。二进制、符号链接、目录及超过 96 KiB 的文件或差异不展开。不会递归进入 externals。遇到变更过多时请缩小绑定目录。
+
+仅支持 POSIX SSH 主机。插件使用远端已有的命令行客户端，仅读取本地工作副本，不连接 SVN 仓库服务器，不保存凭据，也不执行检出、更新、提交或还原。
+
 **选择工作目录** —— 浏览列表使用弹窗主要高度，确认后再创建工作区：
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workspace-picker-browse.png" alt="远程工作目录选择器：固定路径和操作栏，紧凑窗口可见八行目录" width="720"/>

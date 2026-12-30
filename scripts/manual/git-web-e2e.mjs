@@ -6,7 +6,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { startDiskWorkspace } from '../../test/harness/disk-workspace.js'
 const originalModules = process.env.IT_DSH_MODULES
@@ -37,6 +37,16 @@ const git = (...args) => execFileSync('git', ['-C', project, ...args], { encodin
 git('init', '-q', '-b', 'daily-work')
 fs.writeFileSync(path.join(project, 'main.c'), '// shared context\nconst int value = 1;\n')
 git('add', 'main.c'); git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'baseline')
+const svn = process.env.IT_GIT_SVN === '1'
+if (svn) {
+  const repository = path.join(home, 'svn-repo')
+  execFileSync('svnadmin', ['create', repository])
+  const run = (...args) => execFileSync('svn', args, { cwd: project })
+  run('checkout', '--force', pathToFileURL(repository).href, '.')
+  run('add', 'main.c')
+  run('commit', '-m', 'initial')
+  fs.appendFileSync(path.join(project, '.git/info/exclude'), '\n.svn/\n')
+}
 const server = await startDiskWorkspace(project)
 const nonce = randomUUID(), port = String(await e2ePort('IT_GIT_PORT')), base = 'http://127.0.0.1:' + port
 fs.mkdirSync(home + '/profiles/web', { recursive: true })
@@ -84,7 +94,7 @@ try {
   await page.getByRole('button', { name: '新标签页', exact: true }).last().click()
   await page.getByRole('button', { name: /^工作区文件/ }).first().click()
   await firstRow.waitFor()
-  await page.getByRole('button', { name: '远端 Git 改动', exact: true }).click()
+  await page.getByRole('button', { name: '远端 Git / SVN 改动', exact: true }).click()
   const pane = page.locator('[data-rw-git]')
   // #353's parent-lane commit graph decorates the commit with a branch badge
   // as well as the branch selector, so 'daily-work' legitimately appears
@@ -93,6 +103,18 @@ try {
   await pane.locator('[data-rw-git-diff-line],.dsh-rw-git-diff-line').filter({ hasText: '+const int value = 3;' }).waitFor()
   assert.match(await pane.innerText(), /STAGED_REMOTE/)
   await page.screenshot({ path: path.join(artifacts, 'git-working.png') })
+  if (svn) {
+    await pane.locator('[data-rw-switch-vcs]').click()
+    const wc = page.locator('[data-rw-vcs="svn"]')
+    await wc.locator('[data-rw-git-file="main.c"]').click()
+    await wc.locator('.dsh-rw-git-diff-line').filter({ hasText: '+const int value = 3;' }).waitFor()
+    assert.match(await wc.innerText(), /-const int value = 1;/)
+    assert.doesNotMatch(await wc.innerText(), /STAGED_REMOTE|LOCAL_MIRROR/)
+    await page.screenshot({ path: path.join(artifacts, 'svn-working.png') })
+    await wc.locator('[data-rw-switch-vcs]').click()
+    await pane.getByText(/daily-work/).first().waitFor()
+    console.log('PASS: switched Git to SVN BASE and back on the same SSH session')
+  }
   await pane.getByRole('button', { name: /^已暂存/ }).click()
   await pane.locator('.dsh-rw-git-diff-line').filter({ hasText: '+const int value = 2;' }).waitFor()
   assert.doesNotMatch(await pane.innerText(), /WORKING_REMOTE/)

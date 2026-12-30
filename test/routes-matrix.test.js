@@ -60,6 +60,7 @@ const ROUTES = [
   { path: '/dsh-remote/workspace-cleanup', allow: ['POST'], body: true },
   { path: '/dsh-remote/studio', allow: ['POST'], body: true },
   { path: '/dsh-remote/git', allow: ['GET'] },
+  { path: '/dsh-remote/svn', allow: ['GET'] },
   { path: '/dsh-remote/search', allow: ['GET', 'POST'], body: true },
   // fs surface (lib/routes-fs.js)
   { path: '/dsh-remote/ls', allow: ['GET', 'POST'], noMethodGuard: true },
