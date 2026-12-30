@@ -46,6 +46,7 @@ jobs:
         run: |
           if [ -z "$IT_SSH_HOST" ] && [ -z "$IT_WEB_HOST" ] && [ -z "$IT_SSH_ALIAS" ]; then
             echo "no real-host secrets configured — skipping (the it-* suites self-skip without env)"
+            echo "Real-host suites skipped. No SSH, Web or GSSAPI host configured." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           node --import ./test/setup-telemetry-off.mjs --test --test-timeout=120000 test/it-openssh-real.test.js test/it-webattach-real.test.js
