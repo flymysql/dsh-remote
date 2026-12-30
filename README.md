@@ -60,6 +60,8 @@ After reviewing the preview, run `unidock setup codex --apply`. Replace `codex` 
 
 ## AI activity
 
+**2.8.0 development preview** · [Review a small CMake project over SSH](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#project-review-preview). Check where the Agent runs, preview a CTest run and reopen its log from recent projects. The published 2.7.1 package does not include this preview.
+
 Open **AI activity** from the remote file tree, file view or Git panel. In **Progress**, select a turn to see what changed and how it was checked. **Preview** opens a remote service through an SSH tunnel on a free loopback port. **Team** shows shared tasks, owners and messages. Choose **More** for the detailed reports.
 
 These screenshots show the earlier report layout in a real DSH Web session. DSH connected to a temporary Linux project over SSH. The locally configured Kimi model fixed a build error in a C routing function, then ran the tests and benchmark. The remote commands had finished while the main session was still generating its summary. Select an image to enlarge it.

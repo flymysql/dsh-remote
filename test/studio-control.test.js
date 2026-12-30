@@ -98,6 +98,10 @@ test('Studio controls show the stored target, the pending stop and the reason fo
   const end = src.indexOf('    function RemoteStudio(', start)
   const jobView = new Function(src.slice(start, end) + '\nreturn studioJobView')()
   const view = (job, policy = 'danger-full-access') => jobView(job, policy, (_, en) => en)
+  const check = { status: 'succeeded', ctest: {}, exitCode: 0 }
+  assert.match(view(check).status, /Incomplete check/)
+  assert.match(view({ ...check, tests: { passed: 2, total: 2, skipped: 0, failed: 0 } }).status, /unverified/)
+  assert.match(view({ ...check, tests: { passed: 1, total: 2, skipped: 1, failed: 0 } }).status, /Incomplete check/)
   const service = { kind: 'service', owned: true, container: 'dev', containerId: 'a'.repeat(64),
     containerControl: 'stdin-v1', directory: '/app', status: 'running' }
   assert.match(view(service).target, /dev.*aaaaaaaaaaaa.*\/app/)

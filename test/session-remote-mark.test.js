@@ -250,14 +250,29 @@ test('the hover card renders nothing for a local session', async () => {
   assert.equal(render(HOVER, 's1'), null)
 })
 
-test('the conversation header chip shows the host only for a remote session', async () => {
+test('the conversation header identifies the remote account, port and shortest distinct project suffix', async () => {
   const cwd = MIRROR_ROOT + '\\10.0.0.9-root-2222\\srv'
-  const render = await mounted({ s1: cwd, s2: 'C:\\local' })
+  const render = await mounted({ s1: cwd, s2: 'C:\\local', a: MIRRORS[0].dir, b: MIRRORS[2].dir })
   const chip = render(CHIP, 's1')
   assert.ok(chip, 'a remote session shows its host in the header')
   assert.equal(chip.props['data-dsh-remote-chip'], '')
-  assert.equal(text(chip), 'root@10.0.0.9:2222')
+  assert.equal(text(chip), 'root@10.0.0.9:2222 · data')
+  assert.match(chip.props.title, /\/srv\/data/)
+  assert.match(chip.props['aria-label'], /root@10\.0\.0\.9:2222/)
+  assert.equal(text(chip.children.find(node => node?.props?.['data-rw-header-project'] === '')), 'data')
+  assert.equal(text(chip.children.find(node => node?.props?.['data-rw-header-host'] === '')), 'root@10.0.0.9:2222 · ')
+  assert.match(source, /@container \(max-width: 660px\)[^\n]+\[data-rw-header-host\][^\n]+display:none/)
+  assert.equal(text(render(CHIP, 'a')), 'lucas@10.0.0.1 · lucas/proj')
+  assert.equal(text(render(CHIP, 'b')), 'lucas@10.0.0.1 · other/proj')
   assert.equal(render(CHIP, 's2'), null, 'a local session shows no chip')
+})
+
+test('a host with no project label keeps its address even in a narrow header', async () => {
+  const m = { ...MIRRORS[0], remotePath: '' }
+  const render = await mounted({ s1: m.dir }, [m])
+  const chip = render(CHIP, 's1')
+  assert.equal(text(chip), 'lucas@10.0.0.1')
+  assert.ok(!chip.children.some(node => node?.props?.['data-rw-header-host'] === ''))
 })
 
 test('a failed registry read degrades to no badge, never to a wrong one', async () => {

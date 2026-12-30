@@ -62,14 +62,23 @@ def supervise():
     global total, head_written, tail_buf, tail_dirty
     report("starting")
     docker_exec = options.get("dockerExec")
+    if options.get("ctest"):
+        if (folder / "cancel").exists():
+            report("cancelled")
+            return
+        options.update(ctest_prepare(folder, options["ctest"]))
+        if (folder / "cancel").exists():
+            shutil.rmtree(folder / "check")
+            report("cancelled")
+            return
     with (folder / "output").open("wb", buffering=0) as output:
         try:
             proc = subprocess.Popen(options["argv"], env=options.get("recipeEnv"),
                                     stdin=subprocess.PIPE if docker_exec else subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE if docker_exec else subprocess.STDOUT,
-                                    start_new_session=True)
+                                    cwd=folder / "check" if options.get("ctest") else None, start_new_session=True)
         except OSError:
-            if "recipeEnv" not in options:
+            if "recipeEnv" not in options or options.get("ctest"):
                 raise
             report("failed", launchFailed=True)
             return
@@ -144,12 +153,27 @@ def supervise():
                                                 + control.decode(errors="replace"))
                 report("unknown", code)
                 return
-        report(("cancelled" if (folder / "cancel").exists() else "timed-out") if stopping else
-               ("failed" if code else "succeeded"), code)
+        status = ("cancelled" if (folder / "cancel").exists() else "timed-out") if stopping else (
+            "failed" if code else "succeeded")
+        details = {}
+        if options.get("ctest"):
+            try:
+                if not stopping:
+                    counts = ctest_report(folder / "check", options["ctest"])
+                    if not code or counts["failed"]:
+                        details["tests"] = counts
+            except Exception:
+                if not code:
+                    details["error"] = "No reliable CTest report"
+            finally:
+                shutil.rmtree(folder / "check")
+        report(status, code, **details)
 
 
 try:
     supervise()
 except Exception as error:
+    if options.get("ctest"):
+        shutil.rmtree(folder / "check", ignore_errors=True)
     (folder / "failure").write_text(str(error)[:500])
     report("unknown" if options.get("dockerExec") else "failed", 1)

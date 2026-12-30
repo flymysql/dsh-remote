@@ -123,10 +123,13 @@ test('execution chip shows the backend and performs an explicit switch', async (
   try {
     const body = ui.body('conversation.session.header.utilities')
     let tree = await ui.settleComponent(body, { sessionId: 'remote' })
+    assert.match(tree.props.title, /目录：\/srv\/project/)
     await ui.button(tree, /改用官方 SSH/).el.props.onClick()
     tree = await ui.settleComponent(body, { sessionId: 'remote' })
     assert.ok(ui.button(tree, /切回 dsh-remote/))
     assert.equal(tree.props['data-rw-execution'], 'official')
+    assert.match(ui.textOf(tree), /官方 SSH/)
+    assert.match(tree.props.title, /文件树和终端保持原绑定/)
     assert.ok(calls.some(call => call.url === '/dsh-remote/environment' && JSON.parse(call.options.body).action === 'official'))
   } finally { ui.dispose() }
 })

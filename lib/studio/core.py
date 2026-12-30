@@ -42,8 +42,11 @@ def rel(name):
     return target
 
 
-def private(folder):
-    folder.mkdir(mode=0o700, exist_ok=True)
+def private(folder, create=True):
+    if create:
+        folder.mkdir(mode=0o700, exist_ok=True)
+    elif not os.path.lexists(folder):
+        return folder
     s = folder.lstat()
     require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid() and not s.st_mode & 0o077, "Unsafe state directory")
     return folder
@@ -88,9 +91,9 @@ def git(*args, data=None):
     return run(["git", "-c", "color.ui=false", "--no-pager", *args], data).decode("utf8", "replace")
 
 
-def state_for(scope):
-    root = private(Path.home() / ".dsh-remote-studio")
+def state_for(scope, create=True):
+    root = private(Path.home() / ".dsh-remote-studio", create)
     if root == ROOT or root in ROOT.parents:
         parts = ROOT.relative_to(root).parts
         require(len(parts) >= 3 and parts[1] == "worktrees", "State directory is not a workspace")
-    return private(root / digest((str(ROOT) + "\0" + key(scope)).encode()))
+    return private(root / digest((str(ROOT) + "\0" + key(scope)).encode()), create)

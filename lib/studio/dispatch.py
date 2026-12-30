@@ -1,5 +1,7 @@
 def dispatch(req):
     op = req["op"]
+    if op in ("ctestPlan", "ctestStart", "ctestReview"):
+        return ctest_action(req)
     if op == "resources":
         return counters()
     if op == "watch":
@@ -40,8 +42,11 @@ def dispatch(req):
 
 
 try:
-    STATE = state_for(REQUEST["scope"]) if REQUEST["op"] not in ("resources", "watch", "language", "debug", "containers", "runtimeInspect", "dockerInspect", "ports") else None
+    STATE = None
+    if REQUEST["op"] not in ("resources", "watch", "language", "debug", "containers", "runtimeInspect", "dockerInspect", "ports"):
+        STATE = state_for(REQUEST["scope"], create=REQUEST["op"] not in ("ctestPlan", "ctestReview"))
     result = dispatch(REQUEST)
     print(json.dumps(dict(ok=True, **result)))
 except Exception as error:
-    print(json.dumps(dict(ok=False, error=str(error)[:4000] or type(error).__name__)))
+    print(json.dumps(dict(ok=False, error=str(error)[:4000] or type(error).__name__,
+                          replan=getattr(error, "replan", False))))

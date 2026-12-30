@@ -131,7 +131,7 @@ def require_service_control(meta):
                 "Cannot confirm shutdown of a legacy Docker service. Check the container manually.")
 
 
-def jobs(req, *, recipe=None):
+def jobs(req, *, recipe=None, ctest=None):
     op = req["op"]
     if op == "containers":
         return dict(containers=run(["docker", "ps", "--format", "{{.Names}}"]).decode().splitlines())
@@ -160,7 +160,10 @@ def jobs(req, *, recipe=None):
         ident = key(req.get("jobId") or uuid.uuid4().hex)
         task = folder / ident
         if task.exists():
-            return summary(task)
+            prior = summary(task)
+            if ctest is not None:
+                require(prior.get("ctest") == ctest, "CTest task identity mismatch")
+            return prior
         task.mkdir()
         owned = True if req.get("owned") is True or kind == "service" else False
         port = req.get("port")
@@ -176,6 +179,7 @@ def jobs(req, *, recipe=None):
             port=port if isinstance(port, int) and 1024 <= port <= 65535 else None,
             kind=kind,
             owned=owned,
+            **({"ctest": ctest} if ctest is not None else {}),
             **({"containerControl": "stdin-v1"} if docker_exec else {}),
         ))
         monitor_opts = dict(argv=argv, timeout=timeout, dockerExec=docker_exec)
@@ -185,11 +189,18 @@ def jobs(req, *, recipe=None):
             monitor_opts["headLimit"] = req["headLimit"]
         if isinstance(req.get("tailLimit"), int) and req["tailLimit"] >= 0:
             monitor_opts["tailLimit"] = req["tailLimit"]
-        handle = subprocess.Popen([sys.executable, "-I", "-c", MONITOR, str(task)], stdin=subprocess.PIPE,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-                                  close_fds=True)
-        handle.stdin.write(json.dumps(monitor_opts).encode())
-        handle.stdin.close()
+        if ctest is not None:
+            monitor_opts["ctest"] = ctest["digest"]
+        try:
+            handle = subprocess.Popen([sys.executable, "-I", "-c", MONITOR, str(task)], stdin=subprocess.PIPE,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                                      close_fds=True)
+            handle.stdin.write(json.dumps(monitor_opts).encode())
+            handle.stdin.close()
+        except Exception:
+            if ctest is not None:
+                save(task / "progress", dict(status="failed", heartbeat=time.time(), launchFailed=True))
+            raise
         return summary(task)
     task = folder / key(req["id"])
     if op == "log":
