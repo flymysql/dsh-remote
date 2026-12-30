@@ -67,6 +67,16 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] })
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1500, height: 1050 } }); page.setDefaultTimeout(12000)
   const errors = []; page.on('pageerror', error => errors.push(error.message))
+  // Inspect the bundle served to the search page. Both the checkout and the
+  // isolated installation may have the same version but different client code.
+  const expectedClient = fs.readFileSync(path.join(modules, 'dsh-remote/lib/client.js'), 'utf8')
+  const clientReads = []
+  const readClient = response => {
+    if (response.request().resourceType() !== 'script') return
+    clientReads.push(response.text().then(body => {
+      if (body.includes("id: 'dsh-remote'")) return body.includes(expectedClient)
+    }).catch(() => undefined))
+  }
   await page.goto(url)
   for (const name of ['继续', '稍后配置']) await page.getByRole('button', { name, exact: true }).click({ timeout: 1000 }).catch(() => {})
   const intro = page.getByRole('dialog', { name: '开始使用', exact: true })
@@ -81,7 +91,12 @@ try {
   assert.equal(fs.existsSync(path.join(mirror.localMirror, targetRelative)), false)
   await post('/search-e2e/create-session', { mirror: mirror.localMirror })
   await page.evaluate(() => localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: 'remote-search-e2e' })))
+  page.on('response', readClient)
   await page.reload(); await page.locator('p').filter({ hasText: '远程搜索检查会话已就绪。' }).first().waitFor()
+  page.off('response', readClient)
+  const clients = (await Promise.all(clientReads)).filter(match => match !== undefined)
+  assert.ok(clients.length && clients.every(Boolean), 'DSH Web must serve the selected search client, without a checkout override')
+  console.log('Verified search client against selected package:', JSON.parse(fs.readFileSync(path.join(modules, 'dsh-remote/package.json'), 'utf8')).version)
   // Auto-open mounts the sidebar and can dismiss a menu opened during hydration.
   // Wait for the initial tree before exercising the workspace-files menu entry.
   const firstRow = page.locator('[data-rw-tree-row]').filter({ hasText: 'src' }).first()
@@ -124,7 +139,14 @@ try {
   assert.equal(await page.getByText(/^镜像同步/).count(), 0, 'the live remote explorer carries no mirror-sync noise')
   // The status, match count and scanned count are one disclosure title now
   // ("搜索完成 · 2 个结果"), so match the prefix instead of an exact label.
-  const completed = async () => { await pane.getByText(/^搜索完成/).first().waitFor({ timeout: 30000 }) }
+  const detailsToggle = pane.locator('.dsh-rw-search-details button[aria-expanded]').first()
+  const completed = async original => {
+    const panel = original || await pane.elementHandle()
+    await page.waitForFunction(el => !el.isConnected || el.getAttribute('aria-busy') === 'false', panel, { timeout: 30000 })
+    assert.ok(await panel.evaluate(el => el.isConnected), 'search panel unmounted during an active query')
+    assert.ok(await detailsToggle.isVisible())
+    assert.match(await detailsToggle.innerText(), /^搜索完成/)
+  }
   await query.fill('block')
   // The fixture answers fast enough that the transient states can be skipped
   // between two polls. Requiring one SPECIFIC transient label turned that into
@@ -132,8 +154,8 @@ try {
   // reacted immediately, and the POST + incremental counters below prove the
   // real backend work.
   await pane.getByText(/准备搜索…|正在搜索…|搜索完成/).first().waitFor()
-  const detailsToggle = pane.locator('.dsh-rw-search-details button[aria-expanded]').first()
   await page.waitForFunction(() => /已扫描 [1-9]\d* 项/.test(document.querySelector('.dsh-rw-search-details button[aria-expanded]')?.innerText || ''))
+  const firstPanel = await pane.elementHandle()
   assert.equal(await detailsToggle.getAttribute('aria-expanded'), 'false')
   assert.equal(await page.getByRole('button', { name: '新建目录', exact: true }).isVisible(), false)
   await page.screenshot({ path: path.join(artifacts, 'search-progress.png') })
@@ -141,7 +163,9 @@ try {
   await pane.getByText(/[1-9]\d* 个目录 · \d+ 个文件/).waitFor()
   await page.screenshot({ path: path.join(artifacts, 'search-details.png') })
   await detailsToggle.click()
-  await completed()
+  await completed(firstPanel)
+  assert.equal(jobs.length, 1, 'the original search must finish without a restart')
+  assert.equal(scans.at(-1).id, jobs[0].id)
   await pane.locator(`[data-rw-search-result="${targetRelative}"]`).waitFor()
   await pane.locator(`[data-rw-search-result="${directoryRelative}"]`).waitFor()
   assert.equal(await pane.locator('[data-rw-search-result="node_modules/block-ignored.txt"]').count(), 0)
