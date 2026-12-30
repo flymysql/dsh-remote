@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.8.0 — 2026-12-30
+
+### 远端项目验收和任务找回
+
+- 会话头部显示远端项目。浏览不同工作树时分别显示浏览目录和 Agent 执行目录，可回到原目录或核对已有工作树会话（#707）。
+- 从最近一轮远程编辑或命令进入「验收当前项目」。查看本轮编辑和工作区差异，先预览固定的 CMake/CTest 命令，再确认运行一次。仅限可信的小型 POSIX SSH 项目，远端需 Python 3.9+ 和 CMake/CTest 3.21+。构建脚本以当前 SSH 用户权限运行。
+- 验收时核对实际输入、命令、工具标识及结构化测试报告。输入变化、没有完整结果和跳过测试都会影响结论。外部依赖仍需按项目核实。
+- 从最近项目按原任务编号找回本浏览器提交的 Studio SSH 任务和日志。目标变化时停止读取，断线恢复不会重新提交。支持的宿主版本保持不变，Unidock 保持 0.4.0。
+
+### Review remote work and resume SSH tasks
+
+- See where the Agent runs when browsing another checkout. Return to the execution directory or inspect the managed worktree session (#707).
+- Review the latest remote edits and workspace changes. Preview and confirm one CMake/CTest run for a trusted small POSIX SSH project. Requires Python 3.9+ and CMake/CTest 3.21+. Project scripts run with the SSH user's privileges.
+- Compare inputs, command and tool metadata with a structured test report. Changed inputs, incomplete reports and skipped cases remain visible. External dependencies may differ.
+- Recover Studio SSH jobs submitted in this browser from recent projects. Recheck the target and open the original log without replaying the command. Supported DSH versions and Unidock 0.4.0 are unchanged.
+
 ## 2.7.1 — 2026-12-30
 
 ### 远端 SVN 只读检查修复
