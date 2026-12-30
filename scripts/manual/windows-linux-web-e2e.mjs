@@ -11,7 +11,7 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { broken, fixed } from '../../test/harness/agent-build-model.js'
-import { freePort } from './lib/free-port.mjs'
+import { e2ePort, freePort } from './lib/free-port.mjs'
 
 const guest = process.argv[2]
 assert.equal(process.platform, 'win32')
@@ -101,7 +101,7 @@ async function web() {
     { id: 'agent-e2e', name: fixture },
   ] }]))
   const nonce = randomUUID()
-  const port = String(await freePort())
+  const port = String(await e2ePort('IT_WINDOWS_LINUX_PORT'))
   const base = 'http://127.0.0.1:' + port
   const bin = path.join(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')), 'lib/bin.js')
   host = spawn(process.execPath, [bin, 'web', '--patch', patch, '--host', loopback, '--port', port, '--no-open'], {
