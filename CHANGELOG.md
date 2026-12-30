@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.8.1 — 2026-12-31
+
+### 远程工作区界面
+
+- 重新设计 IDE 欢迎页、文件树和最近任务。会话名及主机优先显示，文件选中状态和未保存标记各自独立。
+- 项目验收先显示执行目标和当前结论。输入变更时以文字和琥珀色提示复验，并将上次的通过数单独列出。
+- 简化工作记录、Git、SVN 和 SSH 设置的工具栏。修复手机设置顶部留白、窄屏目录路径截断和工作记录入口换行。
+- 修正 Web 搜索验收偶发超时。隔离服务端测试插件，防止开发目录的客户端热重载取消正在验收的搜索。校验浏览器实际加载的客户端及原搜索任务编号。
+
+### Remote workspace interface
+
+- Redesigned the IDE welcome page, file tree and recent tasks. Session names and hosts come first. Selection and unsaved changes have distinct markers.
+- Project review leads with the execution target and current status. When inputs change, a text and color cue calls for a recheck and separates the previous test counts.
+- Simplified activity, Git, SVN and SSH controls. Fixed excess space in phone settings, clipped directory paths and wrapping in narrow file trees.
+- Fixed an intermittent Web search acceptance timeout. Server fixtures now have their own package so a checkout rebuild cannot reload the client under test. The browser test checks the served client and the original search ID.
+
 ## 2.8.0 — 2026-12-30
 
 ### 远端项目验收和任务找回
