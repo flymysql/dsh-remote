@@ -63,8 +63,9 @@ test('checkout switching feeds status/graph and the SVG keeps parent edges', asy
   const C1 = { hashFull: 'a1', hash: 'a1', parents: [], author: 'alice', date: '2026-01-01', refs: [], subject: 'root' }
   const C2 = { hashFull: 'b2', hash: 'b2', parents: ['a1'], author: 'bob', date: '2026-01-02', refs: [], subject: 'next' }
   const C3 = { hashFull: 'c3', hash: 'c3', parents: ['a1', 'b2'], author: 'carol', date: '2026-01-03', refs: [], subject: 'merge' }
-  const ui = mountClient({ effectDependencies: true, languages: ['en'], fetch: async url => {
-    const q = new URL(String(url), 'http://localhost').searchParams
+  const ui = mountClient({ effectDependencies: true, languages: ['en'], fetch: async (url, options) => {
+    const request = new Request(new URL(url, 'http://localhost'), options)
+    const q = new URL(request.url).searchParams
     requests.push(q)
     const action = q.get('action')
     if (action === 'checkouts') return reply({ ok: true, available: true, entries: [

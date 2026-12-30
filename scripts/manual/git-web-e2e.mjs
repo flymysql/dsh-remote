@@ -104,6 +104,10 @@ try {
   assert.match(await pane.innerText(), /STAGED_REMOTE/)
   await page.screenshot({ path: path.join(artifacts, 'git-working.png') })
   if (svn) {
+    const checkout = pane.locator('[data-rw-checkout]')
+    await checkout.waitFor()
+    const original = await checkout.inputValue()
+    assert.ok(original)
     await pane.locator('[data-rw-switch-vcs]').click()
     const wc = page.locator('[data-rw-vcs="svn"]')
     await wc.locator('[data-rw-git-file="main.c"]').click()
@@ -113,6 +117,8 @@ try {
     await page.screenshot({ path: path.join(artifacts, 'svn-working.png') })
     await wc.locator('[data-rw-switch-vcs]').click()
     await pane.getByText(/daily-work/).first().waitFor()
+    await checkout.waitFor()
+    assert.equal(await checkout.inputValue(), original)
     console.log('PASS: switched Git to SVN BASE and back on the same SSH session')
   }
   await pane.getByRole('button', { name: /^已暂存/ }).click()
