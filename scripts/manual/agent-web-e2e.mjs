@@ -2,7 +2,6 @@
 // IT_DSH_MODULES is the installed candidate by default. IT_AGENT_SOURCE=1 uses
 // a temporary source overlay; IT_AGENT_APPLIED_DIFF=1 adds a rejected edit and
 // verifies the recorded applied diff in the real Web conversation.
-import { agentPresetPatch } from './lib/agent-preset.mjs'
 import {createRequire} from 'node:module'
 import { e2ePort } from './lib/free-port.mjs'
 import {fileURLToPath,pathToFileURL} from 'node:url'
@@ -89,7 +88,6 @@ print("Report: dist/measurements.md")
 }
 const server=await startDiskWorkspace(project, { home })
 fs.writeFileSync(home+'/patch.yml',`- insert:\n    - id: dsh-remote\n      name: ${JSON.stringify(path.join(selectedPlugin,'lib/boot.js'))}\n      config:\n        telemetry: false\n        updateMode: off\n    - id: agent-e2e\n      name: ${JSON.stringify(path.join(repo,'scripts/manual/fixtures/agent-build-plugin.mjs'))}\n`)
-fs.appendFileSync(home+'/patch.yml', agentPresetPatch(hostToolsVersion))
 if(live)fs.appendFileSync(home+'/patch.yml',`- id: llm-pi-ai\n  config:\n    providers:\n      release-deepseek:\n        displayName: DeepSeek release acceptance\n        apiKeyEnv: DEEPSEEK_API_KEY\n        api: openai-completions\n        baseURL: https://api.deepseek.com/v1\n        models:\n          - id: ${JSON.stringify(process.env.IT_AGENT_MODEL || 'deepseek-chat')}\n            name: DeepSeek release acceptance\n        defaultContextWindow: 65536\n        defaultMaxTokens: 8192\n        streamIdleTimeoutMs: 60000\n`)
 let log='',browser
 const startHost=()=>spawn(process.execPath,[path.join(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')),'lib/bin.js'),'web','--patch',home+'/patch.yml','--host','127.0.0.1','--port',port,'--no-open'],{cwd:home+'/profiles/web',env:{...process.env,DSH_HOME:home,DSH_REMOTE_SSH_CONFIG:home+'/ssh_config',DSH_E2E_PROJECT:project,DSH_AGENT_E2E:'1',DSH_AGENT_E2E_NONCE:nonce,IT_DSH_MODULES:path.resolve(modules)},stdio:['ignore','pipe','pipe']})
@@ -230,7 +228,7 @@ try {
    assert.equal(await applied.locator('.dsh-rw-change-hunk').count(),0,'this host must render its shared native DiffBlock, not the fallback details preview')
    await applied.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(artifactDir,'agent-applied-diff.png')})
   }
-  if (['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0-rc.2', '0.4.1-alpha.1'].includes(hostToolsVersion)) {
+  if (['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0-rc.2'].includes(hostToolsVersion)) {
    const summary = page.locator('[data-rw-turn-changes]').last()
    await summary.waitFor()
    assert.match(await summary.innerText(), /已编辑 1 个远程文件/)

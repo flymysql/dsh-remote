@@ -131,7 +131,7 @@ Automatic mode starts checking immediately when enabled, checks every 30 minutes
 
 ### DSH version compatibility
 
-DSH 0.4.0-rc.2 and 0.4.1-alpha.1 require dsh-remote 2.6.1 or a later version that explicitly supports your host. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
+DSH 0.4.0-rc.2 requires dsh-remote 2.6.1 or a later version that explicitly supports your host. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
 
 **DSH 0.4.0-rc.1, 0.4.0-alpha.3 and 0.4.0-alpha.2** require dsh-remote 2.2.1 or a later release that explicitly supports your host ([#664](https://github.com/flymysql/dsh-remote/issues/664)). If Plugin Hub selects 2.2.0, enter `dsh-remote@2.6.1` in **Add plugin**. On Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.6.1` locally. Restart DSH and refresh the page. Support for 0.4.0-alpha.1 started in 2.2.0.
 
@@ -147,7 +147,7 @@ DSH checks compatibility before loading a bundle. When the versions are incompat
 dsh: skipping profile bundle "dsh-remote": Error: Plugin dsh-remote@… is incompatible …
 ```
 
-A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with exact exceptions for the verified `0.2.3-alpha.4`, `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.3.0-rc.5`, `0.4.0-alpha.1`, `0.4.0-alpha.2`, `0.4.0-alpha.3` and `0.4.0-rc.1` / `0.4.0-rc.2` / `0.4.1-alpha.1`. These loaders prefer top-level `engines.dsh`, while normal npm peer resolution uses default semver rules. The package covers both checks. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
+A caret on `0.x` is locked to that minor line (`^0.1.x` cannot admit `0.2.x`, and vice versa), so since **0.8.29** the ranges are cross-line intervals. The current legacy cap is `<0.2.3-0`, with exact exceptions for the verified `0.2.3-alpha.4`, `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.3.0-rc.5`, `0.4.0-alpha.1`, `0.4.0-alpha.2`, `0.4.0-alpha.3` and `0.4.0-rc.1` / `0.4.0-rc.2`. These loaders prefer top-level `engines.dsh`, while normal npm peer resolution uses default semver rules. The package covers both checks. **If you are below 0.8.29, upgrade the plugin before you upgrade DSH.**
 
 ### Official SSH Environment coexistence
 

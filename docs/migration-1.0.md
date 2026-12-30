@@ -2,9 +2,9 @@
 
 ## 2.6.1
 
-DSH 0.4.0-rc.2 和 0.4.1-alpha.1 需要 dsh-remote 2.6.1 或明确支持对应宿主的后续版本。回退插件至 2.6.0 时，请同时使用已兼容的宿主，例如 0.4.0-rc.1。
+DSH 0.4.0-rc.2 需要 dsh-remote 2.6.1 或明确支持对应宿主的后续版本。回退插件至 2.6.0 时，请同时使用已兼容的宿主，例如 0.4.0-rc.1。
 
-DSH 0.4.0-rc.2 and 0.4.1-alpha.1 require dsh-remote 2.6.1 or a later version that explicitly supports your host. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
+DSH 0.4.0-rc.2 requires dsh-remote 2.6.1 or a later version that explicitly supports your host. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
 
 DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 请安装 `dsh-remote@2.6.1`。1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。保存编辑后，在原 profile 的「添加插件」中输入完整包名和版本。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。
 

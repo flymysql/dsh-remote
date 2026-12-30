@@ -2,7 +2,6 @@
 // IT_DSH_MODULES is the installed candidate by default. IT_AGENT_SOURCE=1 uses
 // a temporary source overlay. IT_AGENT_PTC=1 uses the real PTC preset.
 // This scripted regression intentionally rejects local write and then recovers.
-import { agentPresetPatch } from './lib/agent-preset.mjs'
 import {createRequire} from 'node:module'
 import { e2ePort } from './lib/free-port.mjs'
 import {fileURLToPath} from 'node:url'
@@ -53,7 +52,6 @@ fs.writeFileSync(home+'/profiles/web/package.json',JSON.stringify({name:'dsh-pro
 fs.symlinkSync(path.resolve(modules),home+'/profiles/web/node_modules')
 const server=await startDiskWorkspace(project)
 fs.writeFileSync(home+'/patch.yml',`- insert:\n    - id: dsh-remote\n      name: ${JSON.stringify(path.join(selectedPlugin,'lib/boot.js'))}\n      config:\n        telemetry: false\n        updateMode: off\n    - id: agent-e2e\n      name: ${JSON.stringify(path.join(repo,'scripts/manual/fixtures/agent-local-write-recovery-plugin.mjs'))}\n`)
-fs.appendFileSync(home+'/patch.yml', agentPresetPatch(require('@deepseek-ai/dsh-tools/package.json').version))
 let log='',browser
 const child=spawn(process.execPath,[path.join(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')),'lib/bin.js'),'web','--patch',home+'/patch.yml','--host','127.0.0.1','--port',port,'--no-open'],{cwd:home+'/profiles/web',env:{...process.env,DSH_HOME:home,DSH_REMOTE_SSH_CONFIG:home+'/ssh_config',DSH_E2E_PROJECT:project,DSH_AGENT_E2E:'1',DSH_AGENT_E2E_NONCE:nonce,IT_DSH_MODULES:path.resolve(modules)},stdio:['ignore','pipe','pipe']})
 child.stdout.on('data',d=>log+=d);child.stderr.on('data',d=>log+=d)

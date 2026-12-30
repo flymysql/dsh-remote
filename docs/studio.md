@@ -2,7 +2,7 @@
 
 ## 升级到 2.6.1
 
-DSH 0.4.0-rc.2 和 0.4.1-alpha.1 需要 dsh-remote 2.6.1 或明确支持对应宿主的后续版本。回退插件至 2.6.0 时，请同时使用已兼容的宿主，例如 0.4.0-rc.1。
+DSH 0.4.0-rc.2 需要 dsh-remote 2.6.1 或明确支持对应宿主的后续版本。回退插件至 2.6.0 时，请同时使用已兼容的宿主，例如 0.4.0-rc.1。
 
 1.x 和旧版 2.x 可直接升级到 2.6.1。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
@@ -164,7 +164,7 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-DSH 0.4.0-rc.2 and 0.4.1-alpha.1 require dsh-remote 2.6.1 or a later version that explicitly supports your host. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
+DSH 0.4.0-rc.2 requires dsh-remote 2.6.1 or a later version that explicitly supports your host. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
 
 To upgrade to 2.6.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.6.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
