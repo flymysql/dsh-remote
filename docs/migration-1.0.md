@@ -1,13 +1,17 @@
 # 工作区升级指南 / Upgrade guide
 
-## 2.6.0
+## 2.6.1
 
-DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 请安装 `dsh-remote@2.6.0`。1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。保存编辑后，在原 profile 的「添加插件」中输入完整包名和版本。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。
+DSH 0.4.0-rc.2 需要 dsh-remote 2.6.1 或明确支持对应宿主的后续版本。回退插件至 2.6.0 时，请同时使用已兼容的宿主，例如 0.4.0-rc.1。
 
-On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, install `dsh-remote@2.6.0`. Upgrade directly from 1.x or any earlier 2.x release. You can skip 2.1.2. Save edits, then enter the exact package name and version in **Add plugin** in the same profile. On Web, you can also run the following command locally. Restart DSH and refresh the page.
+DSH 0.4.0-rc.2 requires dsh-remote 2.6.1 or a later version that explicitly supports your host. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
+
+DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 请安装 `dsh-remote@2.6.1`。1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。保存编辑后，在原 profile 的「添加插件」中输入完整包名和版本。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。
+
+On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, install `dsh-remote@2.6.1`. Upgrade directly from 1.x or any earlier 2.x release. You can skip 2.1.2. Save edits, then enter the exact package name and version in **Add plugin** in the same profile. On Web, you can also run the following command locally. Restart DSH and refresh the page.
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.6.0
+dsh plugin --profile web add --save-exact dsh-remote@2.6.1
 ```
 
 已有 Docker 定时计划需要重新核对容器和目录。升级前启动的普通任务仍然只能停止 Docker 客户端，请在容器内核查。从 2.4.0 起记录了工作树关联。关联失效后，在「并行开发」核对并重新关联已打开的会话，不会重发任务。
@@ -41,7 +45,7 @@ Review existing Docker schedules and their target directories again. For tasks s
 使用 DSH 的插件管理器或已有的插件更新入口。Web profile 示例：
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.6.0
+dsh plugin --profile web add --save-exact dsh-remote@2.6.1
 ```
 
 本机全局 `npm install` 不会自动替你配置另一个 DSH profile。升级后如果仍显示旧界面，先保存工作再刷新客户端；需要时重启当前 DSH profile。不要为了修复界面删除远程项目或镜像目录。

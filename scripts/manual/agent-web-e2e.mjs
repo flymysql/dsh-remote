@@ -174,6 +174,7 @@ try {
    event.type==='tool/ptc-dispatch'?[{data:{message:{toolCallId:event.data.rootCallId,content:event.data.content,isError:event.data.isError},meta:event.data.meta}}]:[])
   const edits=status.events.flatMap(event=>event.type==='tool/call'&&event.data.name==='rw_edit'?[event]:
    event.type==='tool/ptc-dispatch-start'&&event.data.name==='rw_edit'?[{data:{callId:event.data.rootCallId,arguments:JSON.stringify(event.data.arguments)}}]:[])
+  assert.equal(status.events.some(event=>event.type==='tool/ptc-dispatch-start'&&event.data.name==='rw_edit'),process.env.IT_AGENT_PTC==='1','edit must use the requested tool mode')
   const failedCall=edits.find(event=>String(event.data.arguments).includes('__MISSING_EDIT_BASELINE__'))
   assert.ok(failedCall,'the real Agent must attempt the intentionally conflicting edit')
   const failed=resultEvents.find(event=>event.data.message?.toolCallId===failedCall.data.callId)
@@ -227,7 +228,7 @@ try {
    assert.equal(await applied.locator('.dsh-rw-change-hunk').count(),0,'this host must render its shared native DiffBlock, not the fallback details preview')
    await applied.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(artifactDir,'agent-applied-diff.png')})
   }
-  if (['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1'].includes(hostToolsVersion)) {
+  if (['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0-rc.2'].includes(hostToolsVersion)) {
    const summary = page.locator('[data-rw-turn-changes]').last()
    await summary.waitFor()
    assert.match(await summary.innerText(), /已编辑 1 个远程文件/)

@@ -1,11 +1,13 @@
 # dsh-remote 远程工作台
 
-## 升级到 2.6.0
+## 升级到 2.6.1
 
-1.x 和旧版 2.x 可直接升级到 2.6.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+DSH 0.4.0-rc.2 需要 dsh-remote 2.6.1 或明确支持对应宿主的后续版本。回退插件至 2.6.0 时，请同时使用已兼容的宿主，例如 0.4.0-rc.1。
+
+1.x 和旧版 2.x 可直接升级到 2.6.1。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.6.0
+dsh plugin --profile web add --save-exact dsh-remote@2.6.1
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -26,7 +28,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.6.0
 
 重新关联只修改父会话的索引。它不会移动目录、迁移任务、重放提示词，也不会把旧会话的任务授权给新会话。独立 CLI 的 SSH 后台任务按计划 ID 恢复，见 [Unidock](unidock.md#background-tasks-and-recovery)。
 
-## 2.6.0 的 AI 工作记录
+## 2.6.1 的 AI 工作记录
 
 轮次正常结束后，同一主机和目录下有其他命令随后成功时，先前的非零退出记录标为「历史失败」。只有原命令重试成功才显示「重试成功」。
 
@@ -80,7 +82,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.6.0.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.6.1.tgz
 dsh web
 ```
 
@@ -162,7 +164,9 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-To upgrade to 2.6.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.6.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+DSH 0.4.0-rc.2 requires dsh-remote 2.6.1 or a later version that explicitly supports your host. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
+
+To upgrade to 2.6.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.6.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation.
 

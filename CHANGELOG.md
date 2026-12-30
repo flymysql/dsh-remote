@@ -2,6 +2,24 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.6.1 — 2026-12-30
+
+### DSH 新版兼容性
+
+- 支持 DSH 0.4.0-rc.2。请在原配置中安装 dsh-remote@2.6.1，重启宿主后刷新页面。回退至 2.6.0 时请使用兼容的 DSH 版本，例如 0.4.0-rc.1。
+- 0.4.1-alpha.1 的官方 SSH 环境在 Linux 上仍有兼容问题，暂不支持该宿主。
+- 修复窄会话栏中 IDE 入口被标题栏控件遮挡的问题。
+- 更新 schemastery，保留原有 SSH 更新器兼容包。Unidock 继续使用 0.4.0。
+- 补充任务回执的锁竞争、超时与陈旧锁回收测试。
+
+### DSH host compatibility
+
+- Support DSH 0.4.0-rc.2. Install dsh-remote@2.6.1 in your existing profile, restart DSH and reload the page. To roll back to 2.6.0, use a compatible host such as 0.4.0-rc.1.
+- Support for 0.4.1-alpha.1 is pending a fix for the official SSH environment on Linux.
+- Keep the IDE toggle accessible in narrow conversation headers.
+- Update schemastery while keeping the SSH bundle compatible with older updaters. Unidock stays at 0.4.0.
+- Exercise receipt lock contention, timeouts and stale lock recovery in regression tests.
+
 ## 2.6.0 — 2026-12-29
 
 ### 找回工作树任务和会话

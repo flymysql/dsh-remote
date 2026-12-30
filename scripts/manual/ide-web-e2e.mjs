@@ -241,7 +241,10 @@ try {
   assert.equal(await page.locator('[data-rw-ide-chat],[data-rw-ide-editor]').count(), 0)
   assert.equal(await editor.inputValue(), 'UNSAVED_IDE_DRAFT\n')
   assert.equal(await page.evaluate(() => window.__ideNodes.editor === document.querySelector('[data-rw-file] textarea') && window.__ideNodes.chat.isConnected), true)
-  await page.locator('[data-rw-ide-toggle]').click()
+  // A clipped action behind the host utilities cannot be used to reopen the IDE.
+  const toggle = page.locator('[data-rw-ide-toggle]')
+  assert.ok(await toggle.getAttribute('aria-label'), 'compact IDE toggle retains its accessible name')
+  await toggle.click()
   await page.setViewportSize({ width: 600, height: 900 })
   await page.getByRole('navigation', { name: 'IDE 模式', exact: true }).getByRole('button', { name: '会话', exact: true }).click()
   await page.waitForTimeout(100)
