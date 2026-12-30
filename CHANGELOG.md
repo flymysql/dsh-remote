@@ -2,6 +2,20 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.7.1 — 2026-12-30
+
+### 远端 SVN 只读检查修复
+
+- 根据主机可用的语言环境运行 SVN，将非致命告警与状态、差异输出分离。保留权限不足和非工作副本的错误提示（#704、#705）。
+- 对直接从磁盘移走的已跟踪文本文件，从工作副本的 BASE 生成删除差异。目录、符号链接、二进制和超限文件仍不展示内容。
+- 确认当前目录没有可用的 SVN 工作副本后，静默轮询和窗口聚焦不再反复探测。手动刷新或切换目标会重新检查，临时连接错误不会被长期缓存。
+
+### Read-only SVN fixes
+
+- Select an available locale and keep non-fatal SVN warnings out of status and diff output. Preserve permission and working-copy diagnostics (#704, #705).
+- Preview tracked text files removed outside SVN as deletions from the local BASE. Keep directory, symlink, binary and size limits in force.
+- Skip repeated background probes after a definitive negative result. Refresh or change targets to check again. Transient connection failures remain retryable.
+
 ## 2.7.0 — 2026-12-30
 
 ### 远端 SVN 工作副本与 SSH 切换

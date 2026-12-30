@@ -198,3 +198,79 @@ test('the 15s background poll keeps the open diff visible while it revalidates',
   tree = await ui.settleComponent(body, p)
   assert.match(ui.textOf(tree), /UPDATED_CHANGE/)
 })
+
+test('#704 SVN autodetection skips negative probes on focus and polls, but honors a refresh during a poll', async t => {
+  const probes = [], wait = deferred()
+  const byId = { a: { cwd: '/mirror/a' }, b: { cwd: '/mirror/b' } }
+  let polls = 0, slow = false
+  const ui = mountClient({ effectDependencies: true, services: { sessions: { list: { getSnapshot: () => ({ byId }) } } }, fetch: async url => {
+    const { pathname, searchParams: q } = new URL(url, 'http://localhost')
+    if (pathname.endsWith('/bindings')) return reply({ mirrors: ['/mirror/a', '/mirror/b', '/mirror/other'].map(dir => ({ dir, host: 'box', remotePath: dir })) })
+    if (q.get('action') === 'checkouts') return reply({ ok: true, entries: [] })
+    if (pathname.endsWith('/svn')) {
+      probes.push(q.get('sessionId'))
+      return reply({ ok: true, available: false, reason: 'not-working-copy' })
+    }
+    polls++
+    if (slow) await wait.promise
+    return reply({ ok: true, available: false, reason: 'not-repository' })
+  } })
+  t.after(() => ui.dispose())
+  const body = ui.body('dsh-remote/changes'), p = props('a')
+  const tree = await ui.settleComponent(body, p)
+  await ui.fireIntervals()
+  ui.dispatchWindowEvent('focus')
+  await ui.tick()
+  assert.equal(polls, 3, 'Git polling must continue')
+  assert.deepEqual(probes, ['a'])
+  slow = true
+  await ui.fireIntervals()
+  ui.dispatchWindowEvent('focus')
+  action(ui, tree, '刷新').onClick()
+  wait.resolve()
+  await ui.tick()
+  assert.equal(polls, 4, 'coalesce concurrent status requests')
+  assert.deepEqual(probes, ['a', 'a'], 'manual refresh overrides the negative cache')
+  byId.a.cwd = '/mirror/other'
+  await ui.fireIntervals()
+  await ui.settleComponent(body, props('b'))
+  await ui.fireIntervals()
+  assert.deepEqual(probes, ['a', 'a', 'a', 'b'], 'probe once for each new binding or session')
+})
+
+test('#704 SVN autodetection retries transient failures and only remembers a conclusive negative result', async t => {
+  let probes = 0
+  const ui = mountClient({ effectDependencies: true, fetch: async url => {
+    if (!url.includes('/svn?')) return reply({ ok: true, available: false, reason: 'git-unavailable' })
+    probes++
+    if (probes === 1) throw new Error('SSH disconnected')
+    return reply({ ok: true, available: false, reason: probes === 2 ? 'timeout' : 'no-svn' })
+  } })
+  t.after(() => ui.dispose())
+  await ui.settleComponent(ui.body('dsh-remote/changes'), props('a'))
+  for (const expected of [2, 3, 3]) {
+    await ui.fireIntervals()
+    assert.equal(probes, expected)
+  }
+})
+
+test('#704 a late positive SVN probe cannot switch the VCS after the same session changes its target', async t => {
+  const wait = deferred(), byId = { a: { cwd: '/mirror/old' } }
+  let probes = 0
+  const ui = mountClient({ effectDependencies: true, services: { sessions: { list: { getSnapshot: () => ({ byId }) } } }, fetch: async url => {
+    if (url.includes('/bindings')) return reply({ mirrors: [{ dir: '/mirror', host: 'box', remotePath: '/workspace' }] })
+    if (!url.includes('/svn?')) return reply({ ok: true, available: false, reason: 'not-repository' })
+    if (++probes === 1) return wait.promise
+    return reply({ ok: true, available: false, reason: 'not-working-copy' })
+  } })
+  t.after(() => ui.dispose())
+  const body = ui.body('dsh-remote/changes'), p = props('a')
+  await ui.settleComponent(body, p)
+  byId.a.cwd = '/mirror/new'
+  wait.resolve(reply({ ok: true, available: true }))
+  await ui.tick()
+  const tree = await ui.settleComponent(body, p)
+  assert.equal(tree.props['data-rw-vcs'], 'git')
+  assert.equal(action(ui, tree, '刷新').disabled, false)
+  assert.equal(probes, 2, 'recheck against the new target')
+})

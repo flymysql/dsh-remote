@@ -14,13 +14,13 @@ if hasattr(sys.stdout, 'reconfigure'):
 
 
 def svn_env():
-    env = dict(os.environ)
-    env.pop('LC_ALL', None)
+    # Don't inherit an unsupported locale from the SSH client.
+    env = {k: v for k, v in os.environ.items() if not k.startswith('LC_')}
+    env.update(LANG='C', LC_MESSAGES='C', LANGUAGE='C')
     for candidate in ('C.UTF-8', 'C.utf8', 'en_US.UTF-8', 'UTF-8'):
         try:
             locale.setlocale(locale.LC_CTYPE, candidate)
             env['LC_CTYPE'] = candidate
-            env['LC_MESSAGES'] = 'C'
             return env
         except locale.Error:
             continue
@@ -68,11 +68,14 @@ def svn(*args, limit=2 * 1024 * 1024):
 def changes():
     # Query the bound directory, never an arbitrary target supplied by the UI.
     xml = svn('status', '--ignore-externals', '--xml', '--', '.')
-    for entry in ET.fromstring(xml).iter('entry'):
+    status = ET.fromstring(xml)
+    if status.find('target') is None:
+        unavailable('svn-error')
+    for entry in status.iter('entry'):
         name = entry.get('path', '')
         wc = entry.find('wc-status')
-        if wc is None:
-            continue
+        if wc is None or not wc.get('item'):
+            unavailable('svn-error')
         item = wc.get('item')
         props = wc.get('props')
         conflict = 'conflicted' in (item, props) or wc.get('tree-conflicted') == 'true'
@@ -82,6 +85,38 @@ def changes():
         yield dict(path=name, item=item, worktreeStatus=code, indexStatus=' ',
                    conflict=conflict, deleted=item in ('deleted', 'missing'),
                    untracked=item == 'unversioned')
+
+
+def missing_patch(meta):
+    # svn diff can exit 0 with no output for a versioned file removed
+    # outside SVN. Read only its local BASE. A trailing @ escapes peg syntax.
+    target = './' + path + '@'
+    entry = ET.fromstring(svn('info', '--xml', '--', target)).find('entry')
+    if entry is None or entry.get('kind') not in ('dir', 'file'):
+        unavailable('svn-error')
+    if entry.get('kind') == 'dir':
+        finish(**meta, reason='directory')
+    props = ET.fromstring(svn('proplist', '--xml', '-v', '-r', 'BASE', '--', target))
+    for prop in props.iter('property'):
+        if prop.get('name') == 'svn:special':
+            finish(**meta, reason='symlink')
+        if prop.get('name') == 'svn:mime-type' and not (prop.text or '').startswith('text/'):
+            finish(**meta, reason='binary')
+    data = svn('cat', '-r', 'BASE', '--', target, limit=LIMIT)
+    if os.path.lexists(path):
+        unavailable('changed')
+    if b'\0' in data:
+        finish(**meta, reason='binary')
+    if not data:
+        finish(**meta, patch='', empty=True)
+    lines = data.decode('utf-8').splitlines()
+    patch = '--- ' + path + ' (BASE)\n+++ /dev/null\n@@ -1,%d +0,0 @@\n' % len(lines)
+    patch += ''.join('-' + line + '\n' for line in lines)
+    if not data.endswith(b'\n'):
+        patch += '\\ No newline at end of file\n'
+    if len(patch.encode('utf-8')) > LIMIT:
+        finish(**meta, reason='too-large')
+    finish(**meta, patch=patch)
 
 
 def inspect():
@@ -123,7 +158,9 @@ def inspect():
         try:
             mode = os.lstat(current).st_mode
         except FileNotFoundError:
-            if file['item'] in ('deleted', 'missing'):
+            if file['item'] == 'missing':
+                missing_patch(meta)
+            if file['item'] == 'deleted':
                 break
             finish(**meta, reason='missing')
         if stat.S_ISLNK(mode):
@@ -135,6 +172,8 @@ def inspect():
             finish(**meta, reason='special')
         elif os.lstat(current).st_size > LIMIT:
             finish(**meta, reason='too-large')
+    if file['item'] == 'missing':
+        unavailable('changed')
     if file['untracked']:
         with open(path, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as src:
             data = src.read(LIMIT + 1)
