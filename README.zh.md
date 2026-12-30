@@ -32,7 +32,7 @@ dsh-remote 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harnes
 dsh plugin --profile web add dsh-remote@2
 ```
 
-使用 **DSH 0.4.0-rc.2** 时，请安装 **dsh-remote 2.7.1**。1.x 和此前的 2.x 均可直接升级。如果插件市场选中了旧版，请在「添加插件」中输入 `dsh-remote@2.7.1`。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
+使用 **DSH 0.4.0-rc.2** 时，请安装 **dsh-remote 2.8.0**。1.x 和此前的 2.x 均可直接升级。如果插件市场选中了旧版，请在「添加插件」中输入 `dsh-remote@2.8.0`。[为什么会选到旧版？](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)
 
 安装或升级后，重启 DSH Web 并刷新页面。自动更新状态在设置 → 远程工作区 → 插件偏好中查看。
 
@@ -60,7 +60,7 @@ unidock ui --open
 
 ## AI 工作记录
 
-**2.8.0 开发预览** · [验收 SSH 上的小型 CMake 项目](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#项目验收预览)。核对 Agent 的执行位置，预览测试命令，关掉页面后从最近项目找回原任务。已发布的 2.7.1 尚不含这些功能。
+**2.8.0** · [验收 SSH 上的小型 CMake 项目](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#项目验收)。核对 Agent 的执行位置，预览并确认检查，关掉页面后从最近项目找回原任务。
 
 在对话末尾点「查看过程」，或从远程文件树、文件页、Git 页打开「AI 工作记录」。在「进展」选择一轮对话，回看改动和验证结果。「预览」通过 SSH 隧道在空闲的本机回环端口打开远程服务。「协作」展示共享任务、负责人和消息。详细报告在「更多细节」中。
 
@@ -138,7 +138,7 @@ SVN 只读查看需要 POSIX SSH 主机已安装 `svn` 和 Python 3。插件不�
 
 ## 兼容与边界
 
-- 主要面向 **DSH Web 0.2.x**。**dsh-remote 2.7.1** 支持 DSH **0.3.0-rc.1** 至 **rc.5**、**0.4.0-alpha.1** 至 **alpha.3**、**0.4.0-rc.1** 和 **0.4.0-rc.2**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
+- 主要面向 **DSH Web 0.2.x**。**dsh-remote 2.8.0** 支持 DSH **0.3.0-rc.1** 至 **rc.5**、**0.4.0-alpha.1** 至 **alpha.3**、**0.4.0-rc.1** 和 **0.4.0-rc.2**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
 - 在 **0.2.3-alpha.4** 和上面列出的 0.3.0、0.4.0 预发布版上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机。会话顶部显示当前后端，可从这里切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
 - 文件栏直接访问远端；镜像按需同步。草稿在当前页面内存，崩溃或强制退出仍可能丢失。
 - 手动工具可按需调用远端已安装的语言服务器及 LLDB 或 GDB。插件不托管扩展。Agent 使用配置的 SSH 身份执行命令，请只配置可信主机。

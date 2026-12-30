@@ -1,0 +1,65 @@
+name: Windows to Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/release-*']
+    paths:
+      - '.github/workflows/windows-linux.yml'
+      - 'scripts/manual/windows-linux-web-e2e.mjs'
+      - 'scripts/manual/fixtures/windows-linux-sshd.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Preserve candidate file bytes on the disposable runner
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Pack the candidate and install the Windows client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+          node scripts/prepare-npm-readme.mjs
+          $candidate = npm pack --ignore-scripts --silent
+          node scripts/verify-release-package.mjs $candidate
+          $hostDir = Join-Path $env:RUNNER_TEMP 'dsh-windows'
+          $peers = node -e 'for (const n of Object.keys(require("./package.json").peerDependencies)) if(n.startsWith("@deepseek-ai/dsh-")) console.log(n+"@0.4.0-rc.2")'
+          npm install --prefix $hostDir @deepseek-ai/dsh@0.4.0-rc.2 @peers playwright-core@1.65.0 (Resolve-Path $candidate).Path --no-audit --no-fund --save-exact
+          "IT_DSH_MODULES=$hostDir\node_modules" >> $env:GITHUB_ENV
+      - name: Exercise Windows DSH Web and Chrome over SSH against an Ubuntu guest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $rootfs = Join-Path $env:RUNNER_TEMP 'ubuntu-base.tar.gz'
+          curl.exe --fail --location --retry 3 --output $rootfs https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.4-base-amd64.tar.gz
+          # Canonical ubuntu-base/releases/24.04/release/SHA256SUMS
+          if ((Get-FileHash $rootfs -Algorithm SHA256).Hash -ne 'c1e67ef7b17a6300e136118bd1dc04725009cb376c1aad10abcf8cd453628d58') { throw 'Ubuntu image digest mismatch' }
+          $guest = 'DshReview-' + [guid]::NewGuid().ToString('N')
+          $location = Join-Path $env:LOCALAPPDATA $guest
+          wsl.exe --import $guest $location $rootfs --version 2
+          try {
+            node scripts/manual/windows-linux-web-e2e.mjs $guest
+          } finally {
+            wsl.exe --unregister $guest
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-linux-review
+          path: ${{ runner.temp }}/windows-linux-evidence/
+          if-no-files-found: warn
+          retention-days: 14

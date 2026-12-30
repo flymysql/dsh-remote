@@ -1,13 +1,13 @@
 # dsh-remote 远程工作台
 
-## 升级到 2.7.1
+## 升级到 2.8.0
 
 DSH 0.4.0-rc.2 从 dsh-remote 2.6.1 起获得支持。如需回退到 2.6.1，可继续使用 rc.2，但该版本不含 SVN 面板和 #701 切换修复。
 
-1.x 和旧版 2.x 可直接升级到 2.7.1。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+1.x 和旧版 2.x 可直接升级到 2.8.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.7.1
+dsh plugin --profile web add --save-exact dsh-remote@2.8.0
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -16,9 +16,9 @@ dsh plugin --profile web add --save-exact dsh-remote@2.7.1
 
 在 Windows 上连接 POSIX 远端时，可以直接打开会话中指向本地报告的盘符和 UNC 链接。镜像内文件仍从远端读取。如果同步状态损坏，自动推送会暂停。请先对比本地和远端文件，确认要保留的改动，再手动推送。
 
-## 项目验收预览
+## 项目验收
 
-以下功能在 2.8.0 开发分支上试用。已发布的 2.7.1 安装方式不变。
+从 2.8.0 起，在原会话查看执行位置、验收结果和原任务日志。
 
 1. **确认执行位置。** 会话头部显示项目名，悬停看完整路径。切换文件树里的工作树只改变浏览位置。当两者不同时，可以「回到 Agent 目录」，也可以「查看工作树会话」，核对受管工作树后再打开相应会话。原会话仍绑定原目录。
 2. **从改动开始。** 最近一轮远程编辑或命令结束后，点「验收当前项目」。也可以从「AI 工作记录」进入。展开编辑记录查看对话里的修改，点「查看工作区差异」回到执行目录的版本改动。工作区可能包含其他人或其他工具的修改。
@@ -35,7 +35,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.7.1
 
 - 包含未跟踪和被忽略的文件，排除 `.git` 和顶层 `build`。上限为 2,048 个目录及文件、16 MiB 文件内容。链接、跨设备目录、特殊文件及常见敏感文件名会阻止预览。文件名检查无法识别所有密钥。依赖 Git 元数据、指定构建目录或自定义命令的项目请继续使用原有手动工具。
 - 「重新核对」读取当前输入，不启动测试。比较文件内容和项目结构、可执行标记、目录身份、固定命令、工具标识与部分构建环境。改动后点「复验当前改动」才能启动新检查。这里无法证明外部库、系统环境或运行时依赖完全一致。
-- 只有进程成功退出、JUnit 报告完整、至少一项测试且全部通过、无跳过或禁用项、输入核对一致时，才给出通过副本与本次核对一致的结论。以面板中的核对时间为准。没有测试时 CTest 会报错，具体原因见原任务日志。普通命令日志中的成功字样不能作为项目验收依据。
+- 只有进程成功退出、JUnit 报告完整、至少一项测试且全部通过、无跳过或禁用项、输入核对一致时，才给出通过副本与本次核对一致的结论。以面板中的核对时间为准。保存远端文件、打开新一轮对话或重新聚焦窗口后，点「重新核对」确认当前输入。没有测试时 CTest 会报错，具体原因见原任务日志。普通命令日志中的成功字样不能作为项目验收依据。
 
 ## 找回 SSH 后台任务
 
@@ -49,7 +49,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.7.1
 
 重新关联只修改父会话的索引。它不会移动目录、迁移任务、重放提示词，也不会把旧会话的任务授权给新会话。独立 CLI 的 SSH 后台任务按计划 ID 恢复，见 [Unidock](unidock.md#background-tasks-and-recovery)。
 
-## 2.7.1 的 AI 工作记录
+## 2.8.0 的 AI 工作记录
 
 轮次正常结束后，同一主机和目录下有其他命令随后成功时，先前的非零退出记录标为「历史失败」。只有原命令重试成功才显示「重试成功」。
 
@@ -103,7 +103,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.7.1.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.8.0.tgz
 dsh web
 ```
 
@@ -185,9 +185,9 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-### Project review preview
+### Project review
 
-This workflow is under development for 2.8.0. Switching the file tree to another checkout leaves the Agent in its original directory. Check the two paths, return to the Agent root or review the managed worktree's session. After the latest remote edit or command, select **Review current project**. Expand recorded edits or open the execution directory's working tree changes. Select **Preview project check** to see the exact command before confirming one run within five minutes.
+Switching the file tree to another checkout leaves the Agent in its original directory. Check the two paths, return to the Agent root or review the managed worktree's session. After the latest remote edit or command, select **Review current project**. Expand recorded edits or open the execution directory's working tree changes. Select **Preview project check** to see the exact command before confirming one run within five minutes.
 
 Use a trusted, small project with a top-level `CMakeLists.txt`, Python 3.9+, CMake/CTest 3.21+ and a toolchain on a plugin-managed POSIX SSH host. Requires permission to execute. Official SSH and selected containers are unsupported. The private copy includes untracked and ignored files except `.git` and top-level `build`. Limits are 2,048 entries and 16 MiB. Links, cross-device entries, special files and common sensitive filenames block the check. **Build scripts run with the SSH user's privileges and may access files and networks outside the copy.** The supervisor removes the copy on normal completion. A power loss or forced termination may leave it behind.
 
@@ -199,7 +199,7 @@ Use **Resume task** in the remote project picker to reopen the original session 
 
 DSH 0.4.0-rc.2 support started in dsh-remote 2.6.1. You can keep rc.2 when rolling back to 2.6.1, which lacks the SVN panel and the switch fix for #701.
 
-To upgrade to 2.7.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.7.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.8.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.8.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation.
 
