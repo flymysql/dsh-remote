@@ -151,6 +151,35 @@ try {
     assert.equal(value.status, 'idle')
     return value
   }
+  // #701: a direct API POST skips RequestInit validation at the actual
+  // button. Exercise both directions in the same browser and live session.
+  const switchFromChip = async (both, from, action) => {
+    const sessionId = 'environment-official-e2e'
+    const page = both.page
+    await page.locator('[data-rw-execution=' + from + ']').waitFor()
+    const [response] = await Promise.all([
+      page.waitForResponse(res => res.request().method() === 'POST' &&
+        new URL(res.url()).pathname.endsWith('/dsh-remote/environment') &&
+        res.request().postDataJSON()?.sessionId === sessionId),
+      page.locator('[data-rw-execution=' + from + ']').click(),
+    ])
+    assert.equal(response.request().postDataJSON().action, action)
+    assert.equal(response.status(), 200)
+    const selected = await response.json()
+    assert.equal(selected.sessionId, sessionId)
+    assert.equal(selected.mode, action)
+    assert.equal(selected.supported, true)
+    assert.equal(selected.host, 'ssh-fixture-a')
+    assert.equal(selected.workspace, officialProject)
+    await page.locator('[data-rw-execution=' + action + ']').waitFor()
+    // Reload so an optimistic UI-only transition cannot satisfy the check.
+    await page.reload()
+    await page.locator('[data-rw-execution=' + action + ']').waitFor()
+    const persisted = await both.get('/dsh-remote/environment?sessionId=' + sessionId)
+    assert.equal(persisted.value.mode, action)
+    assert.equal(persisted.value.workspace, officialProject)
+    return selected
+  }
   const resetOfficial = () => {
     fs.writeFileSync(path.join(officialProject, 'src/main.c'), broken)
     fs.rmSync(path.join(officialProject, 'dist'), { recursive: true, force: true })
@@ -222,11 +251,14 @@ try {
         both.post('/env-e2e/start', { kind: 'official', cwd: officialMirror?.localMirror || localProject, defer: integrated }),
       ])
       if (integrated) {
-        const selected = await both.post('/dsh-remote/environment', { sessionId: 'environment-official-e2e', action: 'official' })
-        assert.equal(selected.status, 200, JSON.stringify(selected.value))
-        assert.equal(selected.value.supported, true)
-        assert.equal(selected.value.host, 'ssh-fixture-a')
-        report.evidence.explicitSelection = selected.value
+        await both.post('/env-e2e/prompt', { kind: 'official' })
+        await waitIdle(both, 'official', 0)
+        for (const name of ['继续', '稍后配置']) {
+          await both.page.getByRole('button', { name, exact: true }).click({ timeout: 1500 }).catch(() => {})
+        }
+        await both.page.evaluate(() => localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: 'environment-official-e2e' })))
+        await both.page.reload()
+        report.evidence.explicitSelection = await switchFromChip(both, 'plugin', 'official')
         await both.post('/env-e2e/prompt', { kind: 'official' })
       }
       const [pluginStatus, bothOfficialStatus] = await Promise.all([waitIdle(both, 'plugin', 6), waitIdle(both, 'official', 6)])
@@ -244,10 +276,18 @@ try {
       assert.equal(fs.readFileSync(path.join(otherProject, 'UNTOUCHED'), 'utf8'), otherSentinel)
       report.profiles.both = { boot: true, pluginStatus: 200, concurrent: { pluginStep: pluginStatus.step, officialStep: bothOfficialStatus.step }, selection: bothOfficialStatus.selection, toolsSeen: bothOfficialStatus.toolsSeen }
       if (integrated) {
-        await both.page.evaluate(() => localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: 'environment-official-e2e' })))
-        await both.page.reload()
-        await both.page.locator('[data-rw-execution=official]').waitFor()
         report.evidence.backendChip = 'official'
+        const restored = await switchFromChip(both, 'official', 'plugin')
+        assert.equal(restored.canUseOfficial, true)
+        await both.post('/env-e2e/prompt', { kind: 'official' })
+        const again = await waitIdle(both, 'official', 8)
+        assert.ok(again.events.some(event => (event.type === 'tool/call' || event.type === 'tool/ptc-dispatch-start') && event.data.name === 'rw_exec'))
+        assert.equal(fs.readFileSync(path.join(officialProject, 'plugin-return'), 'utf8'), 'PLUGIN_RETURN')
+        for (const dir of [officialMirror.localMirror, pluginProject, mirror.localMirror, localProject]) {
+          assert.equal(fs.existsSync(path.join(dir, 'plugin-return')), false)
+        }
+        report.evidence.chipRoundTrip = { sessionId: restored.sessionId, mode: restored.mode, reload: true, marker: 'PLUGIN_RETURN' }
+        console.log('PASS: #701 real SSH browser switch, official build, switch back and rw_exec on the original target')
       }
 
       // Current alpha.4 behavior before integration: one Session can select an
