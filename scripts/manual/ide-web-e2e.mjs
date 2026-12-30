@@ -1,4 +1,5 @@
 // Real native IDE UI, SSH, Agent, compiler and responsive header acceptance. Never edits a user profile.
+import { agentPresetPatch } from './lib/agent-preset.mjs'
 import * as fs from 'node:fs'
 import { e2ePort } from './lib/free-port.mjs'
 import os from 'node:os'
@@ -58,6 +59,7 @@ fs.writeFileSync(path.join(headerPlugin, 'package.json'), JSON.stringify({ name:
 fs.writeFileSync(path.join(headerPlugin, 'index.mjs'), "export const name='ide-header-fixture'; export const inject=[]; export function apply(){}\n")
 fs.copyFileSync(path.join(repo, 'scripts/manual/fixtures/ide-header-client.js'), path.join(headerPlugin, 'client.js'))
 fs.writeFileSync(home + '/patch.yml', `- insert:\n    - id: dsh-remote\n      name: ${JSON.stringify(path.join(modules, 'dsh-remote/lib/boot.js'))}\n      config:\n        telemetry: false\n        updateMode: off\n    - id: ide-e2e\n      name: ${JSON.stringify(path.join(repo, 'scripts/manual/fixtures/ide-workbench-plugin.mjs'))}\n    - id: ide-header-fixture\n      name: ${JSON.stringify(path.join(headerPlugin, 'index.mjs'))}\n`)
+fs.appendFileSync(home + '/patch.yml', agentPresetPatch(require('@deepseek-ai/dsh-tools/package.json').version, false))
 const child = spawn(process.execPath, [path.join(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')), 'lib/bin.js'), 'web', '--patch', home + '/patch.yml', '--host', '127.0.0.1', '--port', port, '--no-open'], { cwd: home + '/profiles/web', env: { ...process.env, DSH_HOME: home, DSH_REMOTE_SSH_CONFIG: home + '/ssh_config', IT_DSH_MODULES: modules, DSH_E2E_PROJECT: project, DSH_IDE_E2E: '1', DSH_IDE_E2E_NONCE: nonce }, stdio: ['ignore', 'pipe', 'pipe'] })
 let log = '', browser
 child.stdout.on('data', data => log += data); child.stderr.on('data', data => log += data)
@@ -241,7 +243,10 @@ try {
   assert.equal(await page.locator('[data-rw-ide-chat],[data-rw-ide-editor]').count(), 0)
   assert.equal(await editor.inputValue(), 'UNSAVED_IDE_DRAFT\n')
   assert.equal(await page.evaluate(() => window.__ideNodes.editor === document.querySelector('[data-rw-file] textarea') && window.__ideNodes.chat.isConnected), true)
-  await page.locator('[data-rw-ide-toggle]').click()
+  // A clipped action behind the host utilities cannot be used to reopen the IDE.
+  const toggle = page.locator('[data-rw-ide-toggle]')
+  assert.ok(await toggle.getAttribute('aria-label'), 'compact IDE toggle retains its accessible name')
+  await toggle.click()
   await page.setViewportSize({ width: 600, height: 900 })
   await page.getByRole('navigation', { name: 'IDE 模式', exact: true }).getByRole('button', { name: '会话', exact: true }).click()
   await page.waitForTimeout(100)

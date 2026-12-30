@@ -17,8 +17,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(here, '..', 'package.json'), 'utf8'))
-const verifiedPrereleases = ['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1']
-const unverifiedVersions = ['0.2.3-alpha.5', '0.3.0-rc.6', '0.3.0', '0.4.0-rc.2', '0.4.0']
+const verifiedPrereleases = ['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0-rc.2', '0.4.1-alpha.1']
+const unverifiedVersions = ['0.2.3-alpha.5', '0.3.0-rc.6', '0.3.0', '0.4.0-rc.3', '0.4.0', '0.4.1-alpha.2', '0.4.1']
 
 // semver 只作为 devDependency 存在；装不到就跳过（不让 CI 因缺依赖而红）。
 let semver
@@ -122,9 +122,9 @@ test('the authoritative engines range mirrors the DSH peer boundary', () => {
   assert.equal(pkg.dsh?.engines?.dsh, pkg.engines?.dsh, 'the legacy annotation must not drift')
 })
 
-test('cordis admits both existing hosts and the alpha.4 host under npm rules', () => {
+test('cordis admits the supported host versions under npm rules', () => {
   const range = pkg.peerDependencies['@deepseek-ai/cordis']
-  assert.match(range, /^\^4\.0\.4 \|\| ~4\.2\.0-alpha\.3 \|\| ~4\.2\.2-alpha\.3$/)
+  assert.equal(range, '^4.0.4 || ~4.2.0-alpha.3 || ~4.2.2-alpha.3 || 4.3.1-alpha.1')
   if (!semver) return
   assert.ok(semver.satisfies('4.1.0', range))
   assert.ok(semver.satisfies('4.2.0-alpha.3', range))
@@ -133,7 +133,9 @@ test('cordis admits both existing hosts and the alpha.4 host under npm rules', (
   assert.ok(semver.satisfies('4.2.2-alpha.3', range)) // 0.4.0-alpha.1 hosts run cordis 4.2.2-alpha.3
   assert.ok(semver.satisfies('4.2.2-alpha.4', range)) // DSH 0.4.0-alpha.2 and alpha.3
   assert.ok(semver.satisfies('4.2.2', range))
-  assert.ok(semver.satisfies('4.3.0', range)) // 0.4.0-rc.1 hosts run cordis 4.3.0
+  assert.ok(semver.satisfies('4.3.0', range)) // 0.4.0-rc.1 and rc.2
+  assert.ok(semver.satisfies('4.3.1-alpha.1', range))
+  assert.equal(semver.satisfies('4.3.1-alpha.2', range), false)
 })
 
 test('lockfile root manifest has the same compatibility declarations', () => {

@@ -1,6 +1,7 @@
 // Real Environment / execution host + dsh-remote coexistence acceptance.
 // Uses a disposable sshd, fixed test keys, two independent project roots and a
 // scripted model. No private host, normal DSH profile or model credential is used.
+import { agentPresetPatch } from './lib/agent-preset.mjs'
 import { createRequire } from 'node:module'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -20,7 +21,7 @@ const browserModules = path.resolve(process.env.IT_BROWSER_MODULES || modules)
 if (!process.env.IT_DSH_MODULES) throw Error('Set IT_DSH_MODULES to a supported host node_modules directory')
 const require = createRequire(path.join(modules, '__environment_e2e__.cjs'))
 const dsh = require('@deepseek-ai/dsh/package.json').version
-assert.ok(['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1'].includes(dsh))
+assert.ok(['0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0-rc.2', '0.4.1-alpha.1'].includes(dsh))
 const service = dsh === '0.2.3-alpha.4' ? 'environment' : 'exec-host'
 const browserRequire = createRequire(path.join(browserModules, '__environment_browser__.cjs'))
 const { chromium } = browserRequire('playwright-core')
@@ -106,6 +107,7 @@ try {
     if (mode !== 'official') inserts.unshift(`    - id: dsh-remote\n      name: ${JSON.stringify(path.join(selectedPlugin, 'lib/boot.js'))}\n      config:\n        telemetry: false\n        updateMode: off`)
     const patch = path.join(home, 'patch.yml')
     fs.writeFileSync(patch, `- insert:\n${inserts.join('\n')}\n`)
+    fs.appendFileSync(patch, agentPresetPatch(dsh))
     if (mode !== 'plugin') {
       fs.appendFileSync(patch, `- id: ${service}-ssh-config\n  config:\n    file: ${JSON.stringify(sshConfig)}\n    hosts: [fixture-a, fixture-b]\n    ssh:\n      node: ${JSON.stringify(process.execPath)}\n      daemonPath: ${JSON.stringify(daemonPath)}\n      hostKeys: [${JSON.stringify(fingerprint)}]\n      knownHostsFile: ${JSON.stringify(path.join(ssh, 'official_known_hosts'))}\n`)
     }
