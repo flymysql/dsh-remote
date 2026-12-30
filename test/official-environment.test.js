@@ -114,6 +114,8 @@ test('an externally selected mismatched target fails closed without changing the
 test('execution chip shows the backend and performs an explicit switch', async () => {
   const calls = []
   const ui = mountClient({ fetch: async (url, options) => {
+    // Apply the browser's RequestInit checks, including AbortSignal branding (#701).
+    new Request(new URL(url, 'http://localhost'), options)
     calls.push({ url, options })
     const official = options?.method === 'POST'
     return { ok: true, status: 200, json: async () => ({ ok: true, bound: true, mode: official ? 'official' : 'plugin', backend: official ? 'official' : 'dsh-remote', host: official ? 'ssh-fixture-a' : '', cwd: official ? '/srv/project' : '', workspace: '/srv/project', canUseOfficial: true, canUsePlugin: true }) }

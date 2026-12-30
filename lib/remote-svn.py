@@ -1,0 +1,139 @@
+"""Run with python3 -I -B on the SSH host. No checkout, URL or user config."""
+import hashlib
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+LIMIT = 96 * 1024
+CODES = {'added': 'A', 'modified': 'M', 'deleted': 'D', 'replaced': 'R',
+         'missing': '!', 'conflicted': 'C', 'unversioned': '?', 'obstructed': '~',
+         'incomplete': '!'}
+
+
+def finish(**data):
+    print(json.dumps(data, ensure_ascii=False))
+    sys.exit(0)
+
+
+def unavailable(reason):
+    finish(available=False, reason=reason)
+
+
+def svn(*args, limit=2 * 1024 * 1024):
+    cmd = ['svn', '--non-interactive', '--no-auth-cache', '--config-dir', config, *args]
+    with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT) as proc:
+        data = proc.stdout.read(limit + 1)
+        if len(data) > limit:
+            proc.kill()
+            unavailable('too-large')
+        if proc.wait():
+            if b'E155007' in data or b'W155007' in data:
+                unavailable('not-working-copy')
+            if b'E000013' in data or b'Permission denied' in data:
+                unavailable('permission')
+            unavailable('svn-error')
+        return data
+
+
+def changes():
+    # Query the bound directory, never an arbitrary target supplied by the UI.
+    xml = svn('status', '--ignore-externals', '--xml', '--', '.')
+    for entry in ET.fromstring(xml).iter('entry'):
+        name = entry.get('path', '')
+        wc = entry.find('wc-status')
+        item = wc.get('item')
+        props = wc.get('props')
+        conflict = 'conflicted' in (item, props) or wc.get('tree-conflicted') == 'true'
+        code = 'C' if conflict else CODES.get(item, 'M' if props == 'modified' else '')
+        if not code or item == 'external' or wc.get('file-external') == 'true':
+            continue
+        yield dict(path=name, item=item, worktreeStatus=code, indexStatus=' ',
+                   conflict=conflict, deleted=item in ('deleted', 'missing'),
+                   untracked=item == 'unversioned')
+
+
+def inspect():
+    os.chdir(workspace)
+    info = ET.fromstring(svn('info', '--xml', '--depth', 'empty', '--', '.')).find('entry')
+    # No credential-bearing repository URL crosses the SSH boundary.
+    identity = [os.getcwd(), info.findtext('repository/uuid'), info.findtext('relative-url'),
+                os.stat('.').st_dev, os.stat('.').st_ino]
+    wc = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    meta = dict(available=True, wc=wc, revision=info.get('revision'))
+    if action == 'info':
+        finish(**meta)
+    files = []
+    truncated = False
+    for record in changes():
+        name = record['path']
+        if name != '.' and (any(ord(c) < 32 or c in '\x7f\\' for c in name) or
+                            any(p in ('', '.', '..', '.svn') for p in name.split('/'))):
+            truncated = True
+            continue
+        if len(files) >= 500:
+            truncated = True
+            break
+        files.append(record)
+    if action == 'status':
+        finish(**meta, files=files, truncated=truncated)
+    if wc != expected:
+        unavailable('changed')
+    file = next((f for f in files if f['path'] == path), None)
+    if not file:
+        unavailable('changed')
+    if path == '.':
+        finish(**meta, reason='directory')
+    current = '.'
+    for part in path.split('/'):
+        current = os.path.join(current, part)
+        try:
+            mode = os.lstat(current).st_mode
+        except FileNotFoundError:
+            if file['item'] == 'deleted':
+                break
+            finish(**meta, reason='missing')
+        if stat.S_ISLNK(mode):
+            finish(**meta, reason='symlink')
+        if stat.S_ISDIR(mode):
+            if current == './' + path or os.path.lexists(current + '/.svn'):
+                finish(**meta, reason='directory')
+        elif not stat.S_ISREG(mode) or current != './' + path:
+            finish(**meta, reason='special')
+        elif os.lstat(current).st_size > LIMIT:
+            finish(**meta, reason='too-large')
+    if file['untracked']:
+        with open(path, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as src:
+            data = src.read(LIMIT + 1)
+        if len(data) > LIMIT:
+            finish(**meta, reason='too-large')
+        if b'\0' in data:
+            finish(**meta, reason='binary')
+        lines = data.decode('utf-8').splitlines()
+        patch = '--- /dev/null\n+++ ' + path + '\n@@ -0,0 +1,%d @@\n' % len(lines)
+        patch += ''.join('+' + line + '\n' for line in lines)
+        finish(**meta, patch=patch if lines else '', empty=not lines)
+    # With --old . the remaining arguments are literal local paths. Do
+    # not append an extra @ as one would for an SVN peg-revision target.
+    data = svn('diff', '--internal-diff', '--depth', 'empty', '--old', '.', '--', './' + path, limit=LIMIT)
+    if b'\0' in data or b'Cannot display: file marked as a binary type' in data:
+        finish(**meta, reason='binary')
+    finish(**meta, patch=data.decode('utf-8'))
+
+
+workspace, action, path, expected = sys.argv[1:]
+try:
+    with tempfile.TemporaryDirectory() as config:
+        inspect()
+except PermissionError:
+    unavailable('permission')
+except (FileNotFoundError, NotADirectoryError):
+    unavailable('missing')
+except UnicodeDecodeError:
+    unavailable('binary')
+except (OSError, ET.ParseError):
+    unavailable('svn-error')
