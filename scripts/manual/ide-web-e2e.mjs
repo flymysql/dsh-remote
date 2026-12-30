@@ -106,6 +106,13 @@ try {
   await welcome.waitFor(); await waitWelcomeLayout()
   await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.txt' }).first().waitFor()
   assert.ok((await welcome.innerText()).trim().length > 25, 'initial IDE welcome must include useful instructions')
+  const activityLink = page.locator('[data-rw-ide-tree] [data-rw-studio-tree]')
+  await activityLink.waitFor()
+  assert.ok(await activityLink.evaluate(el => {
+    const line = document.createRange()
+    line.selectNodeContents(el.lastChild)
+    return line.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth + 1
+  }), 'the activity link fits on one line in the narrow explorer')
   await page.screenshot({ path: path.join(artifacts, 'ide-welcome.png') })
   await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.txt' }).first().click()
   await page.locator('[data-rw-ide-editor] [data-rw-file]').waitFor()

@@ -73,6 +73,8 @@ try {
     const box = await list.boundingBox(), panel = await picker.boundingBox()
     const row = await list.getByRole('button', { name: 'project-00', exact: true }).boundingBox()
     const visibleRows = Math.floor(box.height / row.height)
+    const crumbs = picker.locator('.dsh-rw-picker-crumb-bar')
+    assert.ok(await crumbs.evaluate(el => el.scrollWidth <= el.clientWidth + 1), name + ': the short fixture path must remain fully visible')
     measurements.push({ name, viewport: { width, height }, listHeight: box.height, rowHeight: row.height, visibleRows })
     assert.ok(visibleRows >= 8, name + ': directory list should show at least eight rows, got ' + visibleRows)
     assert.ok(panel.y >= 0 && panel.y + panel.height <= height + 1, name + ': dialog fits the viewport')

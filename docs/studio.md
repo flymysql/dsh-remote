@@ -1,13 +1,15 @@
 # dsh-remote 远程工作台
 
-## 升级到 2.8.0
+## 升级到 2.8.1
+
+新版把会话名和目标主机放在最近任务的前面。项目需要复验时，面板会将上次的通过数与当前状态分开显示。
 
 DSH 0.4.0-rc.2 从 dsh-remote 2.6.1 起获得支持。如需回退到 2.6.1，可继续使用 rc.2，但该版本不含 SVN 面板和 #701 切换修复。
 
-1.x 和旧版 2.x 可直接升级到 2.8.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+1.x 和旧版 2.x 可直接升级到 2.8.1。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.8.0
+dsh plugin --profile web add --save-exact dsh-remote@2.8.1
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -49,7 +51,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.8.0
 
 重新关联只修改父会话的索引。它不会移动目录、迁移任务、重放提示词，也不会把旧会话的任务授权给新会话。独立 CLI 的 SSH 后台任务按计划 ID 恢复，见 [Unidock](unidock.md#background-tasks-and-recovery)。
 
-## 2.8.0 的 AI 工作记录
+## 2.8.1 的 AI 工作记录
 
 轮次正常结束后，同一主机和目录下有其他命令随后成功时，先前的非零退出记录标为「历史失败」。只有原命令重试成功才显示「重试成功」。
 
@@ -103,7 +105,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.8.0.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.8.1.tgz
 dsh web
 ```
 
@@ -199,7 +201,7 @@ Use **Resume task** in the remote project picker to reopen the original session 
 
 DSH 0.4.0-rc.2 support started in dsh-remote 2.6.1. You can keep rc.2 when rolling back to 2.6.1, which lacks the SVN panel and the switch fix for #701.
 
-To upgrade to 2.8.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.8.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.8.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.8.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation.
 

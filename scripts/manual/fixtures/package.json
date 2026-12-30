@@ -1,0 +1,5 @@
+{
+  "name": "dsh-remote-e2e-fixtures",
+  "private": true,
+  "type": "module"
+}
