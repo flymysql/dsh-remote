@@ -80,6 +80,63 @@ test('remote changes autodetect SVN, omit staging and history, and discard the o
   assert.match(ui.textOf(tree), /未安装 svn/)
 })
 
+test('SVN helper ignores non-fatal stderr warnings and diffs missing tracked files', { skip: process.platform === 'win32' || spawnSync('python3', ['--version']).status !== 0 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-svn-shim-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const bin = path.join(dir, 'bin')
+  const ws = path.join(dir, 'ws')
+  fs.mkdirSync(bin)
+  fs.mkdirSync(ws)
+  const shim = path.join(bin, 'svn')
+  fs.writeFileSync(shim, `#!/bin/sh
+echo "svn: warning: cannot set LC_CTYPE locale" >&2
+test "$LC_MESSAGES" = C && test "$LANG" = C && test "$LC_ALL" != nonexistent.UTF-8 || exit 3
+if test -n "$SVN_TEST_ERROR"; then
+  echo "svn: $SVN_TEST_ERROR: private diagnostic" >&2
+  exit 1
+fi
+for arg in "$@"; do
+  case "$arg" in
+    info)
+      printf '<?xml version="1.0" encoding="UTF-8"?><info><entry kind="file" revision="9"><repository><uuid>u1</uuid></repository><relative-url>^/trunk</relative-url></entry></info>'
+      exit 0 ;;
+    status)
+      if test -n "$SVN_TEST_STATUS"; then printf '%s' "$SVN_TEST_STATUS"; exit 0; fi
+      printf '<?xml version="1.0" encoding="UTF-8"?><status><target path="."><entry path="gone.txt"><wc-status item="missing" props="none"/></entry></target></status>'
+      exit 0 ;;
+    diff) exit 0 ;;
+    proplist) printf '<properties/>'; exit 0 ;;
+    cat)
+      case "$*" in *"cat -r BASE -- ./gone.txt@") printf 'old line' ;; *) exit 2 ;; esac
+      exit 0 ;;
+  esac
+done
+echo "svn: E155007: not a working copy" >&2
+exit 1
+`, { mode: 0o755 })
+  const env = { ...process.env, PATH: bin + ':' + process.env.PATH, LANG: 'bad', LC_ALL: 'nonexistent.UTF-8' }
+  const remote = { ...binding, ws, pool: { exec: command => ({ code: 0, stdout: execFileSync('/bin/sh', ['-c', command], { env, encoding: 'utf8' }) }) } }
+  const status = await inspectRemoteSvn(remote)
+  assert.equal(status.available, true)
+  assert.equal(status.files.length, 1)
+  assert.equal(status.files[0].path, 'gone.txt')
+  assert.equal(status.files[0].item, 'missing')
+  const diff = await inspectRemoteSvn(remote, { action: 'diff', path: 'gone.txt', target: status.target })
+  assert.equal(diff.available, true)
+  assert.match(diff.patch, /-old line\n\\ No newline at end of file/)
+  assert.doesNotMatch(diff.patch, /warning/)
+  fs.writeFileSync(path.join(ws, 'gone.txt'), 'restored')
+  assert.equal((await inspectRemoteSvn(remote, { action: 'diff', path: 'gone.txt', target: status.target })).reason, 'changed')
+  for (const xml of ['<status/>', '<status><target><entry path="gone.txt"/></target></status>']) {
+    env.SVN_TEST_STATUS = xml
+    assert.equal((await inspectRemoteSvn(remote)).reason, 'svn-error')
+  }
+  for (const [code, reason] of [['E155007', 'not-working-copy'], ['W155007', 'not-working-copy'], ['E000013', 'permission'], ['E200000', 'svn-error']]) {
+    env.SVN_TEST_ERROR = code
+    assert.deepEqual(await inspectRemoteSvn(remote), { ok: true, available: false, reason })
+  }
+})
+
 const hasSvn = process.platform !== 'win32' && ['svnadmin', 'svn', 'python3'].every(bin => spawnSync(bin, ['--version']).status === 0)
 test('real SVN BASE, special paths, symlinks and subdirectory boundaries', { skip: !hasSvn }, async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-svn-'))
@@ -94,7 +151,15 @@ test('real SVN BASE, special paths, symlinks and subdirectory boundaries', { ski
   const name = "中文 ' @123", file = path.join(ws, name)
   fs.writeFileSync(file, 'base\n')
   for (const f of ['deleted', 'conflict', 'a@']) fs.writeFileSync(path.join(ws, f), 'base\n')
+  const removed = ['缺失 @123', 'gone-dir', 'gone-link', 'gone-empty', 'gone-binary', 'gone-large']
+  fs.writeFileSync(path.join(ws, removed[0]), 'one\ntwo\n')
+  fs.mkdirSync(path.join(ws, 'gone-dir'))
+  fs.symlinkSync('../private', path.join(ws, 'gone-link'))
+  fs.writeFileSync(path.join(ws, 'gone-empty'), '')
+  fs.writeFileSync(path.join(ws, 'gone-binary'), 'binary by property')
+  fs.writeFileSync(path.join(ws, 'gone-large'), 'x'.repeat(100 * 1024))
   svn('add', ws, path.join(wc, 'private'))
+  svn('propset', 'svn:mime-type', 'application/octet-stream', path.join(ws, 'gone-binary'))
   svn('commit', '-m', 'base', wc)
   const other = path.join(home, 'other')
   svn('checkout', pathToFileURL(repo).href, other)
@@ -103,6 +168,7 @@ test('real SVN BASE, special paths, symlinks and subdirectory boundaries', { ski
   fs.writeFileSync(path.join(ws, 'conflict'), 'local\n')
   svn('update', '--accept', 'postpone', wc)
   svn('delete', path.join(ws, 'deleted'))
+  for (const f of removed) fs.rmSync(path.join(ws, f), { recursive: true })
   fs.writeFileSync(path.join(ws, 'added'), 'new\n')
   svn('add', path.join(ws, 'added'))
   fs.writeFileSync(path.join(ws, 'a@'), 'literal\n')
@@ -122,6 +188,12 @@ test('real SVN BASE, special paths, symlinks and subdirectory boundaries', { ski
   assert.match((await diff(name)).patch, /-base\n\+updated/)
   assert.match((await diff('added')).patch, /\+new/)
   assert.match((await diff('deleted')).patch, /-base/)
+  assert.equal(result.files.find(f => f.path === removed[0])?.item, 'missing')
+  assert.match((await diff(removed[0])).patch, /@@ -1,2 \+0,0 @@\n-one\n-two\n$/)
+  assert.equal((await diff('gone-empty')).empty, true)
+  for (const [f, reason] of [['gone-dir', 'directory'], ['gone-link', 'symlink'], ['gone-large', 'too-large'], ['gone-binary', 'binary']]) {
+    assert.equal((await diff(f)).reason, reason)
+  }
   assert.match((await diff('a@')).patch, /\+literal/)
   assert.match((await diff('--option')).patch, /\+untracked/)
   for (const [name, reason] of [['link', 'symlink'], ['large', 'too-large'], ['binary', 'binary'], ['private', 'changed']]) {
