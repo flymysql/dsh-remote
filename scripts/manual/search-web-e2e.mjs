@@ -189,9 +189,25 @@ try {
   await openOptions(); await menuItem('区分大小写').click(); await closeOptions(); await query.fill('block'); await selectScope('文件和目录'); await completed()
   await page.setViewportSize({ width: 390, height: 844 })
   await pane.locator(`[data-rw-search-result="${targetRelative}"]`).waitFor()
+  // At phone width the host can keep its navigation drawer above the results.
+  // Exercise its own close control and verify that the search field is reachable.
+  const drawer = page.locator('[data-sidebar-toggle]:visible').first()
+  const unobstructed = el => {
+    const box = el.getBoundingClientRect()
+    return document.elementFromPoint(box.left + 6, box.top + box.height / 2) === el
+  }
+  if (await drawer.isVisible() && !await query.evaluate(unobstructed)) await drawer.click()
+  // The drawer stops accepting pointer events before its slide-out ends.
+  // Wait for the visible edge as well as the search field's hit target.
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-sidebar-toggle]')].every(el => {
+    const box = el.getBoundingClientRect()
+    return box.width === 0 || box.right <= 0 || getComputedStyle(el).visibility === 'hidden'
+  }), null, { timeout: 5000 })
+  await page.waitForFunction(unobstructed, await query.elementHandle(), { timeout: 5000 })
+  await query.click({ trial: true, timeout: 5000 })
   const dimensions = await pane.evaluate(element => ({ width: element.getBoundingClientRect().width, scroll: element.scrollWidth, client: element.clientWidth }))
   assert.ok(dimensions.width > 250 && dimensions.scroll <= dimensions.client + 1)
-  await page.screenshot({ path: path.join(artifacts, 'search-mobile.png') })
+  await page.screenshot({ path: path.join(artifacts, 'search-mobile.png'), animations: 'disabled' })
   assert.ok(scans.some(job => job.status === 'running' && job.scannedDirs > 0), 'actual backend emitted incremental counts during remote traversal')
   assert.ok(jobs.some(job => job.requestOptions.includeIgnored === true), 'expanded ignore control reaches the real backend')
   assert.ok(jobs.some(job => job.query === 'BLOCK' && job.requestOptions.caseSensitive === true), 'expanded case control reaches the real backend')

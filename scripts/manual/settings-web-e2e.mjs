@@ -152,6 +152,10 @@ try{
  assert.equal(probes.length,6,'saving host settings must not trigger automatic rechecks')
  assert.equal(await settings.getByRole('button',{name:'检测连接',exact:true}).count(),3,'three rows remain after saving marks the host as using SSH config and hides its duplicate discovered alias')
  await aligned()
+ // Some host versions split the modal title and close button into two separate rows.
+ // A flexible header must not push the first host down by a third of the viewport.
+ const mobileTop=await settings.evaluate(el=>el.getBoundingClientRect().top)
+ assert.ok(mobileTop>=0 && mobileTop<page.viewportSize().height/4, 'mobile settings start directly below navigation')
  await page.screenshot({path:path.join(artifactDir,'mobile-hosts.png')})
  await settings.getByRole('tab',{name:'连接工具',exact:true}).click()
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)

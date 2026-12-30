@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { createStudio } from '../lib/studio.js'
 import { SshPool } from '../lib/pool.js'
 import { startDiskWorkspace } from './harness/disk-workspace.js'
-import { mountClient } from './harness/render.js'
+import { elements, mountClient } from './harness/render.js'
 import { fileChange } from '../lib/file-changes.js'
 
 const makeHome = t => {
@@ -134,19 +134,22 @@ test('review shows stale, unknown, incomplete and failed results separately. Los
   assert.equal(calls.filter(q => q.op === 'ctestStart').length, 1)
   const job = { id, exitCode: 0, status: 'succeeded', ctest: { digest, files: 2 } }
   const tests = { total: 1, passed: 1, skipped: 0, failed: 0 }
-  for (const [fields, message] of [
-    [{ current: true }, /Files matched/], [{ current: false }, /Files or tools changed/],
-    [{ tests: { ...tests, passed: -1, total: -1 } }, /Incomplete check/],
-    [{ current: null }, /Current files unverified/], [{ tests: null }, /Incomplete check/],
-    [{ tests: { ...tests, passed: 0, skipped: 1 } }, /Incomplete check/],
-    [{ tests: { ...tests, passed: 0, failed: 1 } }, /Build or tests failed/],
-    [{ job: { ...job, status: 'unknown' } }, /Outcome unknown/],
+  for (const [fields, message, phase] of [
+    [{ current: true }, /Files matched/, 'passed'], [{ current: false }, /Files or tools changed/, 'stale'],
+    [{ tests: { ...tests, passed: -1, total: -1 } }, /Incomplete check/, 'incomplete'],
+    [{ current: null }, /Current files unverified/, 'unverified'], [{ tests: null }, /Incomplete check/, 'incomplete'],
+    [{ tests: { ...tests, passed: 0, skipped: 1 } }, /Incomplete check/, 'incomplete'],
+    [{ tests: { ...tests, passed: 0, failed: 1 } }, /Build or tests failed/, 'failed'],
+    [{ job: { ...job, status: 'unknown' } }, /Outcome unknown/, 'uncertain'],
   ]) {
     result = { current: true, job, tests, ...fields }
     await action(tree, 'refresh')()
     tree = await render()
     assert.equal(calls.at(-1).id, id)
     assert.match(text(tree), message)
+    const panel = elements(tree).find(el => el.props['data-rw-project-review'] != null)
+    assert.equal(panel.props['data-rw-phase'], phase)
+    if (phase === 'stale' || phase === 'unverified') assert.match(text(tree), /Last run/)
     if (fields.current === true) {
       dispatch('rw-file-saved', { detail: 'beta' })
       assert.match(text(await render()), /Files matched/)
