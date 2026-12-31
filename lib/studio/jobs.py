@@ -1,6 +1,18 @@
 def summary(path):
     meta = load(path / "meta")
     info = load(path / "progress") if (path / "progress").exists() else dict(status="starting", heartbeat=meta["created"])
+    # Only immutable metadata can identify a submission. In particular, a
+    # progress update cannot turn an ordinary job into a reviewed CTest job.
+    require("submissionDigest" not in info, "Invalid SSH submission metadata")
+    if "submissionDigest" in meta:
+        require(meta.get("id") == path.name and re.fullmatch(r"[0-9a-f]{32}", path.name)
+                and isinstance(meta["submissionDigest"], str) and re.fullmatch(r"[0-9a-f]{64}", meta["submissionDigest"])
+                and meta.get("kind") == "task" and meta.get("command") == ""
+                and type(meta.get("timeout")) is int and 1 <= meta["timeout"] <= 604800
+                and meta.get("container") is None and meta.get("containerId") is None
+                and not {"ctest", "recipe"}.intersection(meta)
+                and not (meta.keys() | {"ctest", "recipe", "container", "containerId"}).intersection(info),
+                "Invalid SSH submission metadata")
     if info["status"] in ("running", "starting", "stopping") and time.time() - info["heartbeat"] > 20:
         info["status"] = "unknown"
         info["error"] = "No supervisor heartbeat for 20 seconds. Check the remote process."
@@ -131,6 +143,18 @@ def require_service_control(meta):
                 "Cannot confirm shutdown of a legacy Docker service. Check the container manually.")
 
 
+def verify_submission(req, command, timeout, recipe, ctest):
+    ident = req.get("jobId")
+    require(isinstance(ident, str) and re.fullmatch(r"[0-9a-f]{32}", ident), "Invalid SSH submission job ID")
+    require("\0" not in command, "Invalid task command")
+    require(recipe is None and ctest is None and req.get("kind", "task") == "task"
+            and not {"recipe", "ctest", "container", "containerId"}.intersection(req),
+            "Submission digest requires an ordinary SSH task")
+    # Match JSON.stringify on the host, including UTF-8 and argument order.
+    payload = json.dumps([ident, req["scope"], command, timeout], ensure_ascii=False, separators=(",", ":"))
+    require(req["submissionDigest"] == digest(payload.encode("utf-8")), "SSH submission digest mismatch")
+
+
 def jobs(req, *, recipe=None, ctest=None):
     op = req["op"]
     if op == "containers":
@@ -142,7 +166,13 @@ def jobs(req, *, recipe=None, ctest=None):
     if op == "launch":
         command = req["command"]
         require(isinstance(command, str) and 0 < len(command.strip()) <= 8192, "Invalid task command")
-        timeout = int(req.get("timeout") or 86400)
+        if "submissionDigest" in req:
+            raw = req.get("timeout", 86400)
+            require(type(raw) is int or isinstance(raw, str) and re.fullmatch(r"[0-9]+", raw), "Invalid task timeout")
+            timeout = int(raw)
+            verify_submission(req, command, timeout, recipe, ctest)
+        else:
+            timeout = int(req.get("timeout") or 86400)
         require(1 <= timeout <= 604800, "Use a timeout from 1 to 604800 seconds")
         argv = ["/bin/sh", "-c", command]
         container = req.get("container")
@@ -163,6 +193,9 @@ def jobs(req, *, recipe=None, ctest=None):
             prior = summary(task)
             if ctest is not None:
                 require(prior.get("ctest") == ctest, "CTest task identity mismatch")
+            if "submissionDigest" in req or "submissionDigest" in prior:
+                require(req.get("submissionDigest") == prior.get("submissionDigest") and prior.get("timeout") == timeout,
+                        "SSH task identity mismatch")
             return prior
         task.mkdir()
         owned = True if req.get("owned") is True or kind == "service" else False
@@ -179,6 +212,7 @@ def jobs(req, *, recipe=None, ctest=None):
             port=port if isinstance(port, int) and 1024 <= port <= 65535 else None,
             kind=kind,
             owned=owned,
+            **({"submissionDigest": req["submissionDigest"]} if "submissionDigest" in req else {}),
             **({"ctest": ctest} if ctest is not None else {}),
             **({"containerControl": "stdin-v1"} if docker_exec else {}),
         ))

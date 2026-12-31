@@ -36,7 +36,7 @@ Search and reopen recent remote projects directly. The explorer keeps session co
 
 Unsaved drafts remain in page memory, with an unload warning; browser crashes or forced termination can still lose them. The file pane accesses the remote host directly. Mirrors update through `rw_sync` / `rw_push`, or explicitly enabled autoPush. A completed sync describes that operation, not continuous equality.
 
-The new interface primarily targets DSH Web 0.2.x; DSH 0.2.2 requires Node.js ≥24.9. Older hosts use the available fallback interfaces. Manual tools can invoke language servers and LLDB or GDB installed on the remote host. The plugin does not host extensions. The Git panel is read-only. Confirm write operations in the remote workspace tools.
+The new interface primarily targets DSH Web 0.2.x; DSH 0.2.2 requires Node.js ≥24.9. Older hosts use the available fallback interfaces. The plugin does not host extensions. The Git panel is read-only. Verify the checkout in the terminal before writing.
 
 
 ---
@@ -139,11 +139,11 @@ Automatic mode starts checking immediately when enabled, checks every 30 minutes
 
 DSH 0.4.0-rc.2 support started in dsh-remote 2.6.1. You can keep rc.2 when rolling back to 2.6.1, which lacks the SVN panel and the switch fix for #701.
 
-**DSH 0.4.0-rc.1, 0.4.0-alpha.3 and 0.4.0-alpha.2** require dsh-remote 2.2.1 or a later release that explicitly supports your host ([#664](https://github.com/flymysql/dsh-remote/issues/664)). If Plugin Hub selects 2.2.0, enter `dsh-remote@2.8.2` in **Add plugin**. On Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.8.2` locally. Restart DSH and refresh the page. Support for 0.4.0-alpha.1 started in 2.2.0.
+**DSH 0.4.0-rc.1, 0.4.0-alpha.3 and 0.4.0-alpha.2** require dsh-remote 2.2.1 or a later release that explicitly supports your host ([#664](https://github.com/flymysql/dsh-remote/issues/664)). If Plugin Hub selects 2.2.0, enter `dsh-remote@2.9.0` in **Add plugin**. On Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.9.0` locally. Restart DSH and refresh the page. Support for 0.4.0-alpha.1 started in 2.2.0.
 
 In 2.2.1, the built-in file browser reads remote files using the new workspace roots, including in multi-folder workspaces. Requests with an explicit host ID stay with DSH. You can select a remote folder when editing a workspace and see its SSH host and directory in the session’s **Environment** section.
 
-**DSH 0.3.0-rc.4 rejects 2.0.0 ([#461](https://github.com/flymysql/dsh-remote/issues/461)).** In Desktop, open **Plugins → Add plugin** and enter `dsh-remote@2.8.2`. For Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.8.2`. Restart DSH after installation. Version 2.0.1 adds rc.4 support, so no compatibility exemption is needed.
+**DSH 0.3.0-rc.4 rejects 2.0.0 ([#461](https://github.com/flymysql/dsh-remote/issues/461)).** In Desktop, open **Plugins → Add plugin** and enter `dsh-remote@2.9.0`. For Web, run `dsh plugin --profile web add --save-exact dsh-remote@2.9.0`. Restart DSH after installation. Version 2.0.1 adds rc.4 support, so no compatibility exemption is needed.
 
 **DSH 0.3.0-rc.3 rejects 1.6.11 ([#453](https://github.com/flymysql/dsh-remote/issues/453)).** During pnpm’s [default 24-hour waiting period](https://pnpm.io/settings/dependency-resolution#minimumreleaseage), both a bare package name and `@latest` can select an older release. Use `dsh-remote@2` to request the 2.x line or enter `dsh-remote@2.0.0` in the **Package name or address** field under **Add plugin**. `dsh-remote@1.6.12` also supports rc.3. The plugin’s automatic updater is enabled by default and may upgrade it to 2.x. If your environment strictly enforces the waiting period, retry once the release is old enough. Leave compatibility checks enabled.
 

@@ -105,7 +105,29 @@ try {
   })
   await welcome.waitFor(); await waitWelcomeLayout()
   await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.txt' }).first().waitFor()
-  assert.ok((await welcome.innerText()).trim().length > 25, 'initial IDE welcome must include useful instructions')
+  const checkWelcome = async () => {
+    await welcome.waitFor()
+    const layout = await welcome.evaluate(node => ({
+      titleSize: parseFloat(getComputedStyle(node.querySelector('h1')).fontSize),
+      actions: [...node.querySelectorAll('[data-rw-welcome-action]')].map(b => b.dataset.rwWelcomeAction),
+      fits: node.scrollWidth <= node.clientWidth + 1 && [...node.querySelectorAll('button')].every(b =>
+        b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height >= 40),
+    }))
+    assert.deepEqual(layout.actions, ['files', 'activity'])
+    assert.ok(layout.titleSize >= 16 && layout.titleSize <= 24 && layout.fits, JSON.stringify(layout))
+  }
+  await checkWelcome()
+  await welcome.getByRole('button', { name: '浏览项目文件', exact: true }).click()
+  await page.locator('[data-rw-ide-tree] [data-rw-tree-row]:focus').waitFor()
+  // The tab belongs to the native sidebar. Leaving IDE removes the overlay
+  // stylesheet while preserving the tab and its own layout.
+  await page.locator('[data-rw-ide-exit]').click()
+  await page.locator('[data-rw-ide-shell]').waitFor({ state: 'detached' })
+  await checkWelcome()
+  await welcome.screenshot({ path: path.join(artifacts, 'standard-welcome.png') })
+  await page.locator('[data-rw-ide-toggle]').click()
+  await waitWelcomeLayout()
+  await checkWelcome()
   const activityLink = page.locator('[data-rw-ide-tree] [data-rw-studio-tree]')
   await activityLink.waitFor()
   assert.ok(await activityLink.evaluate(el => {
@@ -114,6 +136,15 @@ try {
     return line.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth + 1
   }), 'the activity link fits on one line in the narrow explorer')
   await page.screenshot({ path: path.join(artifacts, 'ide-welcome.png') })
+  // Both actions reuse one native tab. An explicit Git/SVN click must leave
+  // activity even after opening a different file in the meantime.
+  await welcome.locator('[data-rw-welcome-action="activity"]').click()
+  await page.locator('[data-rw-ide-editor] [data-rw-studio="activity"]').waitFor()
+  await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.txt' }).first().click()
+  await page.locator('[data-rw-ide-editor] [data-rw-file]').waitFor()
+  await page.locator('[data-rw-ide-tree]').getByRole('button', { name: '远端 Git / SVN 改动', exact: true }).click()
+  await page.locator('[data-rw-ide-editor] [data-rw-vcs]').waitFor()
+  assert.equal(await page.locator('[data-rw-ide-editor] [data-rw-studio]:visible').count(), 0)
   await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.txt' }).first().click()
   await page.locator('[data-rw-ide-editor] [data-rw-file]').waitFor()
   await welcome.waitFor({ state: 'hidden' })

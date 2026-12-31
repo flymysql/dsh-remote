@@ -209,3 +209,56 @@ test('IDE surfaces keep an opaque floor under alpha theme tokens (issue #200)', 
   assert.ok(!/background:var\(--dsw-alias-bg-base[^;]*\);/.test(css),
     'a bare var(--dsw-alias-bg-base) background is exactly what alpha themes unseat (#200)')
 })
+
+test('a restored welcome tab owns its styles and routes only to the still-mounted workspace', () => {
+  const calls = []
+  let mounted = 'remote-a'
+  const controller = { mounted: { getSnapshot: () => mounted }, openTabIn: (...args) => calls.push(args) }
+  const React = {
+    createElement: (tag, props, ...children) => ({ tag, props, children }),
+    useState: () => [0, () => {}], useEffect: () => {},
+  }
+  let active = { alias: 'linux', remotePath: '/long/project/under/development/current' }
+  const code = section('    const WELCOME_CSS =', '    const REMOTE_IDE_CSS =') +
+    section('    function WorkspaceIllustration()', '    function ensureRemoteIdeWelcome(')
+  const render = new Function('useMirrorForCwd', 'sessionCwdFor', 'React', 'remoteIdeController', 'SIDEBAR_RIGHT', 'workspaceSummary', 'workspaceText',
+    'uiGlyph', 'openStudio', 'document', 'NATIVE_EXPLORER', 'T', 'FONT_SANS', 'FONT_MONO',
+    code + '\nreturn RemoteIdeWelcome')(() => {}, () => '', React, controller, controller, () => active, key => key,
+    name => name, (...args) => calls.push(args), { querySelector: () => null }, 'files', {}, 'sans-serif', 'monospace')
+  const [style, content] = render({ sessionId: mounted }).children
+  assert.equal(style.tag, 'style')
+  assert.match(style.children[0], /\[data-rw-ide-welcome\]/)
+  assert.doesNotMatch(style.children[0], /data-rw-ide-shell/)
+  const [, heading, location, actions, docs] = content.children
+  assert.equal(heading.tag, 'h1')
+  assert.equal(location.children[0], 'linux · …/current')
+  assert.equal(location.props.title, 'linux · ' + active.remotePath)
+  assert.equal(docs.props.rel, 'noopener noreferrer')
+  const buttons = actions.children.filter(Boolean)
+  assert.deepEqual(buttons.map(b => b.props['data-rw-welcome-action']), ['files', 'activity'])
+  for (const b of buttons) b.props.onClick()
+  mounted = 'other'
+  for (const b of buttons) b.props.onClick()
+  assert.deepEqual(calls, [['remote-a', 'files'], ['remote-a', { tab: 'activity' }]])
+  active.local = true
+  assert.equal(render({ sessionId: mounted }).children[1].children[3].children.filter(Boolean).length, 1)
+  active = null
+  const cold = render({ sessionId: mounted }).children[1].children
+  assert.equal(cold[1].children[0], 'ide.welcome')
+  assert.deepEqual(cold[3].children.filter(Boolean).map(b => b.props['data-rw-welcome-action']), ['files'])
+})
+
+test('explicit Git/SVN navigation clears only the mounted session and refreshes the shared changes tab', () => {
+  const targets = new Map([['a', { tab: 'activity' }], ['b', { tab: 'review' }]])
+  const calls = []
+  const controller = { mounted: { getSnapshot: () => 'a' }, openTabIn: (...args) => calls.push(args) }
+  const events = { dispatchEvent: e => calls.push([e.type, e.detail, targets.has(e.detail)]) }
+  const open = new Function('SIDEBAR_RIGHT', 'studioTargets', 'NATIVE_CHANGES', 'window', 'CustomEvent',
+    section('    function openWorkspaceChanges(', '    function openStudio(') + '\nreturn openWorkspaceChanges')(
+    controller, targets, 'changes', events, class { constructor(type, { detail }) { Object.assign(this, { type, detail }) } })
+  open('b', () => assert.fail('stale explorer must not navigate'))
+  open('a', () => calls.push(['mount', targets.has('a')]))
+  open('a')
+  assert.deepEqual([...targets], [['b', { tab: 'review' }]])
+  assert.deepEqual(calls, [['mount', false], ['rw-studio-open', 'a', false], ['a', 'changes'], ['rw-studio-open', 'a', false]])
+})

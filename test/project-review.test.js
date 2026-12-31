@@ -205,7 +205,11 @@ async function checkProjectOverSSH(t, home) {
   for (let i = 0; i < 30; ++i) {
     await wait(160)
     tree = await render()
-    if (!/Running the project check/.test(text(tree))) break
+    // The automatic status poll can still be reading over SSH. While busy,
+    // it replaces the running summary and owns the in-flight refresh.
+    const status = text(tree)
+    if (status.includes('Checking…')) continue
+    if (!status.includes('Running the project check')) break
     await action(tree, 'refresh')()
   }
   assert.match(text(tree), /Files matched/)

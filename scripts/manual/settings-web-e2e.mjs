@@ -1,6 +1,7 @@
 // Real DSH settings UI, isolated profile, loopback SSH; never uses user configuration.
 import * as fs from 'node:fs'
 import { e2ePort } from './lib/free-port.mjs'
+import { finishHostOnboarding } from './lib/host-onboarding.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import {spawn} from 'node:child_process'
@@ -40,14 +41,7 @@ try{
    if(!seed()){const observer=new MutationObserver(()=>{if(seed())observer.disconnect()});observer.observe(document,{childList:true,subtree:true})}
  })
  await page.goto(url)
- for(const name of ['继续','稍后配置'])await page.getByRole('button',{name,exact:true}).click({timeout:1000}).catch(()=>{})
- // A clean host without model credentials can show its account introduction
- // after the older onboarding steps. Dismiss it through the real close control.
- const introduction=page.getByRole('dialog',{name:'开始使用',exact:true})
- if(await introduction.waitFor({timeout:8000}).then(()=>true,()=>false)){
-   await introduction.getByRole('button',{name:'关闭',exact:true}).click()
-   await introduction.waitFor({state:'hidden'})
- }
+ await finishHostOnboarding(page)
  await page.getByText('更多',{exact:true}).last().click()
  await page.getByText('设置',{exact:true}).click()
  await page.getByText('远程工作区',{exact:true}).first().click()

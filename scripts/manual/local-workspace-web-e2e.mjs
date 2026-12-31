@@ -57,13 +57,40 @@ try {
   await select('local-primary')
   await page.locator('[data-rw-ide-toggle]').click()
   await page.locator('[data-rw-ide-shell="local-primary"]').waitFor()
-  await page.locator('[data-rw-ide-welcome]').getByText('本地开发工作区', { exact: true }).waitFor()
+  const welcome = page.locator('[data-rw-ide-welcome]')
+  await welcome.getByRole('heading', { name: '本地工作区', exact: true, level: 1 }).waitFor()
+  assert.equal(await welcome.locator('[data-rw-welcome-action="activity"]').count(), 0)
+  await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.js' }).waitFor()
+  await welcome.getByRole('button', { name: '浏览项目文件', exact: true }).click()
+  await page.locator('[data-rw-ide-tree] [data-rw-tree-row]:focus').waitFor()
   const tree = page.locator('[data-rw-ide-tree]'), editor = page.locator('[data-rw-ide-editor]')
   await tree.locator('[data-rw-tree-row]').filter({ hasText: 'notes.js' }).click()
   const input = editor.locator('textarea:visible'); await input.waitFor()
   assert.equal(await input.inputValue(), 'const localValue = 1;\n')
-  await input.fill('const localValue = 2;\n'); await input.press('Control+s')
-  await page.waitForFunction(async ({ base, file }) => (await (await fetch(base + '/dsh-remote/read?sessionId=local-primary&workspace=local&path=' + encodeURIComponent(file))).json()).content === 'const localValue = 2;\n', { base, file: project + '/notes.js' })
+  await input.fill('const localValue = 2;\n')
+  // An async waitForFunction predicate returns a truthy Promise even when the
+  // first read is stale. Wait for the matching atomic write before reading.
+  const [saved] = await Promise.all([
+    page.waitForResponse(response => {
+      const request = response.request()
+      if (request.method() !== 'POST' || new URL(response.url()).pathname !== '/dsh-remote/write') return false
+      const body = request.postDataJSON()
+      return body?.workspace === 'local' && body.sessionId === 'local-primary' && body.path === project + '/notes.js'
+    }),
+    input.press('Control+s'),
+  ])
+  assert.equal(saved.status(), 200)
+  const receipt = await saved.json()
+  assert.equal(receipt.ok, true)
+  assert.ok(receipt.revision)
+  const readback = await page.request.get(base + '/dsh-remote/read', {
+    params: { sessionId: 'local-primary', workspace: 'local', path: project + '/notes.js' },
+  })
+  assert.equal(readback.status(), 200)
+  const preview = await readback.json()
+  assert.equal(preview.content, 'const localValue = 2;\n')
+  assert.equal(preview.eol, 'crlf')
+  assert.equal(preview.revision, receipt.revision)
   assert.equal(fs.readFileSync(project + '/notes.js', 'utf8'), 'const localValue = 2;\r\n')
   assert.ok(await editor.locator('[data-rw-highlight-editor] span[style*="color"]').count(), 'real code highlighting must remain visible')
   await tree.getByRole('button', { name: '搜索本地工作区', exact: true }).click()

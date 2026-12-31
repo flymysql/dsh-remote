@@ -108,7 +108,7 @@ An optional artifact must be a relative file path supplied at review and confirm
 
 ### Recover a task from Studio
 
-In the parent session, open **AI activity → Manual tools → Agents → Find SSH tasks**. Full access is required. Use the same Unidock home, SSH alias (or host if no alias is configured) and absolute checkout path. The list uses the peer identity from the last worktree refresh. It does not probe tasks. Only an explicit refresh, log, download or confirmed cancellation contacts the task host. A changed peer or checkout blocks remote actions. Downloads use the current declared file (up to 1 MiB) and verify its digest.
+In the parent session, select the worktree in the file tree, open **Review worktree sessions** and choose **Find SSH tasks**. Full access is required. Use the same Unidock home, SSH alias (or host if no alias is configured) and absolute checkout path. The list uses the peer identity from the last worktree refresh. It does not probe tasks. Only an explicit refresh, log, download or confirmed cancellation contacts the task host. A changed peer or checkout blocks remote actions. Downloads use the current declared file (up to 1 MiB) and verify its digest.
 
 ### Recover a lost task ID
 
