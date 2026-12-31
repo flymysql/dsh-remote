@@ -285,8 +285,14 @@ try {
    await page.locator('[data-rw-studio-file]').last().click()
    const studio=page.locator('[data-rw-studio]')
    await studio.waitFor()
-   const click=name=>studio.getByRole('button',{name,exact:true}).click()
    await studio.locator('[data-rw-activity-event]').first().waitFor()
+   const assertNoManualTools=async()=>{
+     assert.equal(await studio.getAttribute('data-rw-studio'),'activity')
+     assert.equal(await studio.getByRole('button',{name:/手动工具|Manual tools/i}).count(),0)
+     assert.equal(await studio.locator('input,textarea').count(),0)
+     assert.doesNotMatch(await studio.innerText(),/手动配置容器与服务|启动持久任务|创建快照|批量启动 Agent|运行已核对的计划/)
+   }
+   await assertNoManualTools()
    const summary=page.locator('[data-rw-turn-activity]').last()
    await summary.scrollIntoViewIfNeeded()
    assert.match(await summary.innerText(),/2 \/ 3/)
@@ -310,6 +316,7 @@ try {
      const pane=studio.locator('[data-rw-report="'+name+'"]')
      await pane.waitFor()
      assert.equal(await studio.getByLabel('查看轮次').count(),['runtime','team','resources'].includes(name)?0:1)
+     await assertNoManualTools()
      return pane
    }
    const captureReport=async name=>page.screenshot({path:path.join(artifactDir,'report-'+name+'.png')})
@@ -351,66 +358,92 @@ try {
    await resources.locator('[data-rw-chart="CPU"] circle').nth(1).waitFor({timeout:12000})
    await captureReport('resources')
    console.log('PASS: overview, diff impact, actual test result, benchmark samples, remote resources, artifact and relationship graphs')
-   await click('手动工具')
-   await click('任务')
-   await studio.getByLabel('远端 Shell 命令').fill('printf STUDIO_E2E_OK')
-   await click('启动持久任务')
-   await click('确认执行')
-   await studio.getByText(/STUDIO_E2E_OK/).first().waitFor({timeout:20000})
-   await studio.getByText(/succeeded/).first().waitFor({timeout:18000})
-   await page.screenshot({path:path.join(artifactDir,'studio-jobs.png')})
-   console.log('PASS: session-bound studio opens, confirms, launches and streams a remote disk task')
-   await click('快照')
-   const capture=async name=>{
-     await studio.getByLabel('快照名称').fill(name)
-     await click('创建快照')
-     await click('确认执行')
-     await studio.locator('option').filter({hasText:name}).first().waitFor({state:'attached'})
+   // Retired authoring controls must not surface in any activity view. Exercise
+   // the existing, confirmed Studio operations directly on this fixture only.
+   const studioRequest=(op,data={})=>post('/dsh-remote/studio',{sessionId:'remote-build-e2e',op,...data},{'X-DSH-Studio':'2'})
+   const {scope,sessionId}=await studioRequest('info')
+   assert.equal(sessionId,'remote-build-e2e')
+   assert.match(scope,/^[0-9a-f]{64}$/)
+   const write=(op,data)=>studioRequest(op,{...data,scope,confirmed:true})
+   const waitForStudio=async(op,data,ready)=>{
+     for(let attempt=0;attempt<60;attempt++){
+       const result=await studioRequest(op,{scope,...data})
+       if(ready(result))return result
+       await page.waitForTimeout(250)
+     }
+     throw Error('Studio timed out waiting for '+op)
    }
-   await capture('before-test')
-   fs.writeFileSync(project+'/remote-only-entry.txt','EDITED_AFTER_CHECKPOINT\n')
-   await capture('after-test')
-   await click('查看净变化')
-   await studio.getByText(/EDITED_AFTER_CHECKPOINT/).first().waitFor()
-   await page.screenshot({path:path.join(artifactDir,'studio-snapshots.png')})
-   await click('撤销所选')
-   await click('确认执行')
-   await studio.locator('pre').filter({hasText:'remote-only-entry.txt'}).first().waitFor()
-   await studio.getByText('操作完成',{exact:true}).waitFor()
-   assert.equal(fs.readFileSync(project+'/remote-only-entry.txt','utf8'),'UPDATED_BY_EXTERNAL_TOOL\n')
-   await click('Git')
-   await studio.getByText(/main/).first().waitFor()
-   await click('流水线')
-   await studio.getByText('高级配置',{exact:true}).click()
-   await studio.getByLabel('步骤 JSON').fill(JSON.stringify([{name:'probe',command:'printf FLOW_OK'}]))
-   await click('核对目标主机')
-   await click('运行已核对的计划')
-   await click('确认执行')
-   await studio.getByText('succeeded',{exact:true}).first().waitFor({timeout:30000})
-   await page.screenshot({path:path.join(artifactDir,'studio-flow.png')})
-   await click('预览')
+   const decoded=reply=>Buffer.from(reply.chunk,'base64').toString('utf8')
+   const command='printf STUDIO_E2E_OK'
+   await assert.rejects(studioRequest('launch',{scope,command}),/HTTP 403/)
+   await assert.rejects(studioRequest('launch',{scope:'stale',command,confirmed:true}),/HTTP 409/)
+   const job=await write('launch',{command,label:'Studio SSH probe'})
+   await waitForStudio('jobs',{},({jobs})=>jobs.some(j=>j.id===job.id&&j.status==='succeeded'))
+   const output=await studioRequest('log',{scope,id:job.id})
+   assert.equal(output.id,job.id)
+   assert.equal(output.exitCode,0)
+   assert.equal(decoded(output),'STUDIO_E2E_OK')
+   console.log('PASS: scoped Studio API enforces confirmation and streams the original SSH job log')
+
+   const file='remote-only-entry.txt'
+   const beforeEdit=await write('checkpoint',{label:'before-test'})
+   fs.writeFileSync(path.join(project,file),'EDITED_AFTER_CHECKPOINT\n')
+   const afterEdit=await write('checkpoint',{label:'after-test'})
+   const {snapshots}=await studioRequest('history',{scope})
+   assert.deepEqual(snapshots.slice(0,2).map(s=>[s.id,s.label]),[[afterEdit.id,'after-test'],[beforeEdit.id,'before-test']])
+   const snapshotsToCompare={before:beforeEdit.id,after:afterEdit.id}
+   const {changes}=await studioRequest('delta',{scope,...snapshotsToCompare})
+   const edit=changes.find(c=>c.path===file)
+   assert.match(edit.patch,/-UPDATED_BY_EXTERNAL_TOOL/)
+   assert.match(edit.patch,/\+EDITED_AFTER_CHECKPOINT/)
+   const {restored}=await write('undo',{...snapshotsToCompare,paths:[file]})
+   assert.deepEqual(restored,[file])
+   assert.equal(fs.readFileSync(path.join(project,file),'utf8'),'UPDATED_BY_EXTERNAL_TOOL\n')
+   assert.equal((await studioRequest('refs',{scope})).current,'main')
+
+   const planned=await studioRequest('plan',{scope,steps:[{name:'probe',command:'printf FLOW_OK'}]})
+   assert.equal(planned.steps[0].sessionId,sessionId)
+   assert.equal(planned.steps[0].scope,scope)
+   assert.equal(planned.steps[0].target,'127.0.0.1:'+project)
+   const {flow}=await write('startFlow',{token:planned.token})
+   await assert.rejects(write('startFlow',{token:planned.token}))
+   const {flows}=await waitForStudio('flows',{},reply=>reply.flows.some(f=>f.id===flow.id&&f.state==='succeeded'))
+   const completed=flows.find(f=>f.id===flow.id)
+   assert.equal(completed.steps[0].id,flow.steps[0].id)
+   assert.equal(decoded(await studioRequest('flowLog',{scope,id:completed.steps[0].id})),'FLOW_OK')
+   const indexReply=await studioRequest('taskIndex',{sessionIds:[sessionId]})
+   for(const original of [job,flow]){
+     const indexed=indexReply.tasks.find(row=>row.jobId===original.id)
+     assert.equal(indexed.sessionId,sessionId)
+     const {task}=await studioRequest('taskDetail',{scope,runId:indexed.runId})
+     assert.equal(task.status,'succeeded')
+     assert.equal(task.jobId,original.id)
+   }
    const listen=await e2ePort('IT_STUDIO_LISTEN_PORT')
    const service=(await import('node:http')).createServer((req,res)=>res.end('PREVIEW_FIXTURE'))
    await new Promise(resolve=>service.listen(0,'127.0.0.1',resolve))
    try{
-     await studio.getByLabel('本机端口').fill(String(listen))
-     await studio.getByLabel('远端端口').fill(String(service.address().port))
-     await click('建立预览')
-     await click('确认执行')
-     await studio.frameLocator('iframe').getByText('PREVIEW_FIXTURE').waitFor()
-     await click('关闭预览')
-     await click('确认执行')
-     await studio.locator('iframe').waitFor({state:'detached'})
-   }finally{service.close()}
-   console.log('PASS: remote file refresh, net diff, undo, workflow, real SSH service preview')
-   await click('并行开发')
-   await studio.getByText('批量启动 Agent',{exact:true}).click()
-   await studio.getByLabel('并行任务').fill('alpha | STUDIO_BRANCH_alpha\nbeta | STUDIO_BRANCH_beta')
-   await click('启动并行任务')
-   await click('确认执行')
-   const children=studio.locator('[data-rw-checkout-session]')
-   await children.nth(1).waitFor()
-   const tasks=await children.evaluateAll(rows=>rows.map(row=>({name:row.dataset.rwCheckoutName,sessionId:row.dataset.rwCheckoutSession})))
+     const {url}=await write('preview',{listenPort:listen,targetPort:service.address().port})
+     assert.equal(url,'http://127.0.0.1:'+listen+'/')
+     assert.equal((await studioRequest('info')).preview,url)
+     assert.equal(await (await page.request.get(url)).text(),'PREVIEW_FIXTURE')
+   }finally{
+     try{await write('closePreview')}finally{service.close()}
+   }
+   assert.equal((await studioRequest('info')).preview,'')
+   console.log('PASS: remote file refresh, snapshot history, net diff, undo, Git refs, workflow and real SSH preview')
+
+   const branches=['alpha','beta'].map(name=>({name,prompt:'STUDIO_BRANCH_'+name}))
+   const {submitted}=await write('parallel',{tasks:branches})
+   assert.equal(submitted.length,branches.length)
+   const {trees}=await studioRequest('trees',{scope})
+   const tasks=branches.map(({name},i)=>{
+     const checkout=trees.find(tree=>tree.name===name)
+     assert.ok(submitted[i].sessionId,submitted[i].error)
+     assert.equal(checkout.sessionId,submitted[i].sessionId)
+     assert.equal(checkout.path,submitted[i].path)
+     return {name,sessionId:checkout.sessionId}
+   })
    const state=path.join(home,'.dsh-remote-studio')
    for(const job of tasks){
      const tree=fs.readdirSync(state).map(dir=>path.join(state,dir,'worktrees',job.name)).find(dir=>fs.existsSync(dir))
@@ -431,33 +464,22 @@ try {
        const {planId}=sshRecipe(args)
        sshRecipe({...args,planId})
      }
-     await studio.locator('[data-rw-task-tree="'+tasks[0].name+'"]').click()
-     await click('查看日志')
-     await studio.getByText('once.txt',{exact:true}).first().waitFor({timeout:12000})
-     const attachment=page.waitForEvent('download',{timeout:8000})
-     await click('下载当前产物')
-     const downloaded=await attachment
-     assert.equal(fs.readFileSync(await downloaded.path(),'utf8'),tasks[0].name)
+     const name=tasks[0].name
+     const {history}=await studioRequest('treeTasks',{scope,name})
+     assert.equal(history.total,1)
+     const {planId}=history.tasks[0]
+     const {task:record}=await waitForStudio('treeTail',{name,planId},reply=>reply.task.status==='VERIFIED')
+     assert.equal(record.tail,name)
+     assert.equal(record.artifact.path,'once.txt')
+     const {task:download}=await studioRequest('treeDownload',{scope,name,planId})
+     assert.equal(Buffer.from(download.artifact.bytes,'base64').toString('utf8'),name)
      console.log('PASS: Studio found the background task, checked its log and downloaded the current artifact')
    }
-   await page.screenshot({path:path.join(artifactDir,'studio-agents.png')})
-   await click('← AI 工作记录')
-   const studioRequest=(op,data={})=>post('/dsh-remote/studio',{sessionId:'remote-build-e2e',op,...data},{'X-DSH-Studio':'2'})
-   const {scope}=await studioRequest('info')
-   const write=(op,data)=>studioRequest(op,{...data,scope,confirmed:true})
    const team=await view('team')
    await team.getByText('已关闭 Unidock 自动安装。',{exact:true}).waitFor()
    await team.getByText('STUDIO_BRANCH_alpha',{exact:true}).first().waitFor()
    await team.getByText('STUDIO_BRANCH_beta',{exact:true}).first().waitFor()
    // The compact team cards show the task; final model output lives in the team response.
-   const waitForStudio=async(op,data,ready)=>{
-     for(let attempt=0;attempt<40;attempt++){
-       const result=await studioRequest(op,{scope,...data})
-       if(ready(result))return result
-       await page.waitForTimeout(250)
-     }
-     throw Error('Studio timed out waiting for '+op)
-   }
    await waitForStudio('team',{},({agents})=>tasks.every(({name})=>
      agents.some(agent=>agent.name===name&&agent.result?.includes('Independent checkout '+name))))
    console.log('PASS: two real sessions on distinct SSH worktrees edit different files without touching the root')
@@ -479,16 +501,13 @@ try {
    await board.getByText('studio-peer',{exact:true}).waitFor()
    await team.getByText(/STUDIO_REVIEW_READY/).waitFor()
    await captureReport('team')
+   await page.screenshot({path:path.join(artifactDir,'studio-agents.png')})
    console.log('PASS: a second process claims a Studio task and posts a message, visible on the live team board')
 
    // Both endpoints share the test machine. Each preview needs its own local port.
    const targetPort=await e2ePort('IT_STUDIO_TARGET_PORT')
    fs.mkdirSync(path.join(project,'preview'))
    fs.writeFileSync(path.join(project,'preview/index.html'),'STUDIO_LIVE_PREVIEW')
-   const openServices=async()=>{
-     await click('手动工具')
-     await click('运行与联调')
-   }
    const checkPreview=async(pane,frame)=>{
      await pane.frameLocator(frame).getByText('STUDIO_LIVE_PREVIEW',{exact:true}).waitFor()
      const preview=new URL(await pane.locator(frame).getAttribute('src'))
@@ -498,44 +517,22 @@ try {
      assert.equal((await studioRequest('info')).preview,preview.href)
      return preview
    }
-   await openServices()
-   await studio.locator('summary').filter({hasText:'手动配置容器与服务'}).click()
-   await studio.getByLabel('服务名',{exact:true}).fill('studio-preview')
-   await studio.getByLabel('端口',{exact:true}).fill(String(targetPort))
-   await studio.getByLabel('启动命令',{exact:true}).fill(
-     'python3 -u -m http.server '+targetPort+' --bind 127.0.0.1 --directory preview')
-   await click('启动服务')
-   const [started]=await Promise.all([
-     page.waitForResponse(res=>res.url().endsWith('/dsh-remote/studio')&&res.request().postDataJSON()?.op==='serviceStart'),
-     click('确认执行'),
-   ])
-   const managed=await started.json()
-   assert.ok(managed.id,managed.error)
+   const managed=await write('serviceStart',{name:'studio-preview',port:targetPort,
+     command:'python3 -u -m http.server '+targetPort+' --bind 127.0.0.1 --directory preview'})
+   assert.equal(managed.kind,'service')
+   assert.ok(managed.owned&&managed.id)
    const waitStopped=()=>waitForStudio('log',{id:managed.id},job=>job.status==='cancelled')
    let stopped=false
    try{
-     await studio.getByText('studio-preview',{exact:true}).waitFor()
-     await click('日志')
-     const log=studio.locator('pre').filter({hasText:'Serving HTTP on 127.0.0.1 port '+targetPort})
-     await log.waitFor({timeout:20000})
-     await studio.locator('[data-rw-service-preview="'+targetPort+'"]').click({timeout:20000})
-     await click('确认执行')
-     const manualFrame='iframe[title="Preview"]'
-     await checkPreview(studio,manualFrame)
-     // A second log update must include the real iframe request, without pressing Refresh.
-     await log.filter({hasText:/GET \/ HTTP\/1\.[01]" 200/}).waitFor({timeout:20000})
-     await page.screenshot({path:path.join(artifactDir,'studio-services.png')})
-     await click('关闭预览')
-     await click('确认执行')
-     await studio.locator(manualFrame).waitFor({state:'detached'})
-     assert.equal((await studioRequest('info')).preview,'')
-     console.log('PASS: manual service starts, streams the iframe GET in its log, and closes its dynamic SSH preview')
-     await click('← AI 工作记录')
+     await waitForStudio('services',{},({services})=>services.some(s=>s.id===managed.id&&s.status==='running'))
+     const listening=await waitForStudio('log',{id:managed.id},reply=>decoded(reply).includes('Serving HTTP on 127.0.0.1 port '+targetPort))
      const runtime=await view('runtime')
      await runtime.getByText('studio-preview',{exact:true}).waitFor({timeout:20000})
      await runtime.locator('[data-rw-preview-port="'+targetPort+'"]').click({timeout:20000})
      const frame='iframe[title="Live Preview"]'
      const preview=await checkPreview(runtime,frame)
+     await waitForStudio('log',{id:managed.id,offset:listening.offset},reply=>/GET \/ HTTP\/1\.[01]" 200/.test(decoded(reply)))
+     await page.screenshot({path:path.join(artifactDir,'studio-services.png')})
      await captureReport('runtime')
      // Reopen the board to exercise liveSummary restoration, not just the click result.
      await view('overview')
@@ -545,14 +542,21 @@ try {
      await runtime.locator('[data-rw-close-preview]').click()
      await runtime.locator(frame).waitFor({state:'detached'})
      assert.equal((await studioRequest('info')).preview,'')
-     await openServices()
-     await studio.getByText('studio-preview',{exact:true}).waitFor()
-     await click('停止')
-     await click('确认执行')
+     const active=studio.locator('[data-rw-active-runs] > div').filter({hasText:'studio-preview'})
+     await active.getByRole('button',{name:'停止',exact:true}).click()
+     await active.getByRole('button',{name:'确认停止',exact:true}).waitFor()
+     assert.equal((await studioRequest('log',{scope,id:managed.id,metadataOnly:true})).status,'running')
+     const [stop]=await Promise.all([
+       page.waitForResponse(res=>res.url().endsWith('/dsh-remote/studio')&&res.request().postDataJSON()?.op==='serviceStop'),
+       active.getByRole('button',{name:'确认停止',exact:true}).click(),
+     ])
+     const stopRequest=stop.request().postDataJSON()
+     assert.ok(stop.ok()&&stopRequest.confirmed&&stopRequest.sessionId===sessionId&&stopRequest.scope===scope&&stopRequest.id===managed.id)
      await waitStopped()
      stopped=true
-     await studio.getByText('cancelled',{exact:true}).waitFor({timeout:20000})
-     console.log('PASS: manual stop ends the managed service and the service panel refreshes to cancelled')
+     await runtime.getByText('cancelled',{exact:true}).waitFor({timeout:20000})
+     await active.waitFor({state:'detached',timeout:20000})
+     console.log('PASS: confirmed stop in AI activity ends the original service and refreshes its status')
    }finally{
      try{
        if((await studioRequest('info')).preview)await write('closePreview')

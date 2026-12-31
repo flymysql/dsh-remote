@@ -14,14 +14,17 @@ const reply = value => ({ ok: true, status: 200, json: async () => ({ ok: true, 
 
 function fixture(t, options = {}) {
   const storage = new Map([[key, JSON.stringify(options.saved ?? [receipt])]])
-  const opened = [], calls = []
+  const opened = [], calls = [], indexReads = []
   let current = 'other', mountedListener
   const sessions = { original: { cwd: mirror.dir }, other: { cwd: '/local' } }
   const ui = mountClient({
     effectDependencies: true,
     window: {
       localStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v) },
-      dispatchEvent: event => ui.dispatchWindowEvent(event.type, event),
+      dispatchEvent: event => {
+        if (event.type === 'rw-studio-open') options.onStudio?.(event.detail)
+        ui.dispatchWindowEvent(event.type, event)
+      },
     },
     services: {
       sessions: { list: { getSnapshot: () => ({ byId: sessions }) } },
@@ -29,6 +32,7 @@ function fixture(t, options = {}) {
       sidebarRight: {
         mounted: { getSnapshot: () => current, subscribe: f => { mountedListener = f; return () => { mountedListener = null } } },
         openTabIn: (...args) => opened.push(args),
+        ...options.sidebar,
       },
     },
     fetch: async (url, init = {}) => {
@@ -37,6 +41,11 @@ function fixture(t, options = {}) {
       if (path.endsWith('/bindings')) return reply({ mirrors: [mirror] })
       if (!path.endsWith('/studio')) return reply({ entries: [] })
       const data = JSON.parse(init.body)
+      // Read-only host history is independent of the remote operations below.
+      if (data.op === 'taskIndex') {
+        indexReads.push(data)
+        return reply({ version: 1, tasks: [] })
+      }
       calls.push(data)
       if (data.op === 'info') return reply(options.info || info)
       if (data.op === 'log') {
@@ -44,9 +53,8 @@ function fixture(t, options = {}) {
         return reply({ ...(options.job || job), chunk: data.metadataOnly ? '' : btoa('saved log'), offset: 9 })
       }
       if (data.op === 'flows') return reply({ flows: options.flows })
-      if (data.op === 'stopFlow') return reply({ id: data.id })
-      if (data.op === 'jobs') return reply({ jobs: [job] })
-      if (data.op === 'launch') return reply({ ...job, id: 'f'.repeat(32), command: data.command })
+      if (['stopFlow', 'serviceStop', 'cancel'].includes(data.op)) return reply({ id: data.id })
+      if (data.op === 'jobs') return reply({ jobs: options.jobs || [job] })
       throw Error('Unexpected operation: ' + data.op)
     },
   })
@@ -66,6 +74,7 @@ function fixture(t, options = {}) {
   const resume = async () => {
     ui.button(await chooser(), /找回任务/).el.props.onClick()
     assert.deepEqual(opened, ['original', 'close'])
+    assert.deepEqual(indexReads, [{ op: 'taskIndex', sessionIds: [sessionId], sessionId: null, scope: null }])
     assert.deepEqual(calls, [], 'picker must not probe SSH')
     current = 'original'
     mountedListener()
@@ -74,7 +83,7 @@ function fixture(t, options = {}) {
     return render()
   }
   const mountSession = id => { current = id; mountedListener?.() }
-  return { ui, storage, calls, chooser, resume, render, sessions, opened, mountSession, picker }
+  return { ui, storage, calls, indexReads, chooser, resume, render, sessions, opened, mountSession, picker }
 }
 
 test('recent work opens only the original session and reads its task without replay', async t => {
@@ -87,7 +96,7 @@ test('recent work opens only the original session and reads its task without rep
   assert.match(ui.textOf(tree), /核对测试结果/)
   assert.doesNotMatch(ui.textOf(tree), /启动持久任务|清除记录/)
   assert.deepEqual(calls.map(c => c.op), ['info', 'log', 'log'])
-  assert.ok(calls.slice(1).every(c => c.id === job.id && c.sessionId === sessionId && c.scope === info.scope))
+  assert.ok(calls.slice(1).every(c => c.id === job.id && !('runId' in c) && c.sessionId === sessionId && c.scope === info.scope))
   assert.equal(calls[1].metadataOnly, true)
 })
 
@@ -109,9 +118,10 @@ test('target drift and missing task require rechecking, never submission', async
 })
 
 test('task shortcuts require a matching session mirror and can be removed without touching the remote', async t => {
-  const { ui, chooser, sessions, calls, storage } = fixture(t)
+  const { ui, chooser, sessions, calls, storage, indexReads } = fixture(t)
   sessions.original.cwd = '/local'
   assert.doesNotMatch(ui.textOf(await chooser()), /找回任务/)
+  assert.deepEqual(indexReads, [], 'local-only sessions must not be sent to Studio')
   sessions.original.cwd = mirror.dir
   const tree = await chooser()
   const remove = ui.buttons(tree).find(b => b.title === '仅移除此快捷入口')
@@ -120,21 +130,32 @@ test('task shortcuts require a matching session mirror and can be removed withou
   assert.deepEqual(calls, [])
 })
 
-test('manual launch stores a bounded non-executable receipt without the command, label or output', async t => {
-  const { ui, storage, resume, render } = fixture(t)
-  ui.button(await resume(), /所有任务/).el.props.onClick()
-  await ui.tick()
-  const tasks = await render()
-  const input = ui.elements(tasks).find(e => e.props['aria-label'] === '远端 Shell 命令').props
-  input.onChange({ target: { value: 'private-command' } })
-  ui.button(await render(), /启动持久任务/).el.props.onClick()
-  await ui.tick()
-  ui.button(await render(), /^确认执行$/).el.props.onClick()
-  await ui.tick()
-  const saved = JSON.parse(storage.get(key))
-  assert.equal(saved.length, 2)
-  assert.deepEqual(saved[0], { ...receipt, jobId: 'f'.repeat(32), at: saved[0].at })
-  assert.ok(Number.isFinite(saved[0].at))
+test('an original SSH job can be stopped after confirmation without a command editor or replay', async t => {
+  const { ui, storage, calls, resume, render } = fixture(t, { job: { ...job, status: 'running' } })
+  const tree = await resume()
+  assert.equal(ui.inputs(tree).length, 0)
+  assert.doesNotMatch(ui.textOf(tree), /手动工具|启动持久任务|所有任务|快照|新建任务|运行与联调/)
+  assert.equal(ui.elements(tree).some(el => el.props['data-rw-tools-nav'] != null), false)
+  ui.button(tree, /停止任务/).el.props.onClick()
+  assert.equal(calls.some(c => c.op === 'cancel'), false)
+  const pending = await render()
+  assert.match(ui.textOf(pending), /not for local storage/)
+  await ui.button(pending, /^确认执行$/).el.props.onClick()
+  assert.deepEqual(calls.filter(c => c.op === 'cancel'), [{ sessionId, scope: info.scope, op: 'cancel', id: job.id, confirmed: true }])
+  assert.equal(calls.some(c => ['launch', 'planTask', 'startFlow'].includes(c.op)), false)
+  assert.deepEqual(JSON.parse(storage.get(key)), [receipt])
+})
+
+test('a target change while reviewing a stop blocks the request and clears previously read output', async t => {
+  const options = { job: { ...job, status: 'running' } }
+  const { ui, calls, resume, render } = fixture(t, options)
+  ui.button(await resume(), /停止任务/).el.props.onClick()
+  options.info = { ...info, targetRevision: 'rev_' + '9'.repeat(16) }
+  await ui.button(await render(), /确认执行/).el.props.onClick()
+  const tree = await render()
+  assert.match(ui.textOf(tree), /执行位置已变化/)
+  assert.doesNotMatch(ui.textOf(tree), /saved log|停止任务/)
+  assert.deepEqual(calls.map(c => c.op), ['info', 'log', 'log', 'info'])
 })
 
 test('a later session switch cancels the pending task deep link', async t => {
@@ -149,6 +170,78 @@ test('a later session switch cancels the pending task deep link', async t => {
   sessions.original.cwd = '/local'
   mountSession('original')
   assert.equal(opened.filter(Array.isArray).length, 0)
+})
+
+test('first visit waits for sidebar adoption after mounted and opens Studio exactly once in standard mode', async t => {
+  let adopted = false
+  const attempts = [], revealed = []
+  const { ui, chooser, mountSession, render, calls, storage } = fixture(t, {
+    onStudio: id => revealed.push(id),
+    sidebar: {
+      openTabIn(id, kind) {
+        attempts.push([id, kind])
+        if (adopted) return 'sidebar-tab'
+      },
+      tabsIn: () => [],
+    },
+  })
+  ui.button(await chooser(), /找回任务/).el.props.onClick()
+  mountSession('original')
+  assert.deepEqual(revealed, [])
+  ui.timers.flush(100)
+  assert.equal(attempts.length, 2)
+  assert.deepEqual(revealed, [])
+  assert.deepEqual(calls, [])
+  adopted = true // the host does not publish a second mounted event
+  ui.timers.flush(100)
+  ui.timers.flush(15000)
+  assert.deepEqual(attempts, Array(3).fill([sessionId, 'dsh-remote/changes']))
+  assert.deepEqual(revealed, [sessionId])
+  assert.equal(storage.has('dsh-remote.ide-layout.v1'), false)
+  ui.resetState()
+  assert.match(ui.textOf(await render()), /saved log/)
+  assert.deepEqual(calls.map(c => c.op), ['info', 'log', 'log'])
+})
+
+test('waiting for adoption stops on navigation back, target change, or timeout, even if the original session returns', async t => {
+  let attempts = 0
+  const revealed = []
+  const { ui, chooser, mountSession, sessions } = fixture(t, {
+    onStudio: id => revealed.push(id),
+    sidebar: { openTabIn() { attempts++ }, tabsIn: () => [] },
+  })
+  const click = ui.button(await chooser(), /找回任务/).el.props.onClick
+  click()
+  mountSession('original')
+  mountSession('other')
+  mountSession('original')
+  ui.timers.flush(200)
+  assert.equal(attempts, 1)
+  click()
+  sessions.original.cwd = '/other'
+  ui.timers.flush(200)
+  assert.equal(attempts, 2)
+  sessions.original.cwd = mirror.dir
+  click()
+  ui.timers.flush(15000)
+  const expired = attempts
+  ui.timers.flush(15000)
+  assert.equal(attempts, expired)
+  assert.deepEqual(revealed, [])
+})
+
+test('void-returning legacy sidebar controllers reveal a successful tab without repeated requests', async t => {
+  let attempts = 0
+  const revealed = []
+  const { ui, chooser, mountSession } = fixture(t, {
+    onStudio: id => revealed.push(id),
+    sidebar: { openTabIn() { attempts++ } },
+  })
+  ui.button(await chooser(), /找回任务/).el.props.onClick()
+  mountSession('original')
+  ui.timers.flush(15000)
+  assert.equal(attempts, 1)
+  assert.deepEqual(revealed, [sessionId])
 })
 
 test('a stale or malformed local receipt cannot direct a different job or trigger an action', async t => {
@@ -205,36 +298,64 @@ test('rechecking a changed target clears the old log and stops following the old
 })
 
 
-test('workflow cancellation separates schedule and process state and keeps the unresolved job accessible', async t => {
-  const step = { id: 'original-id', name: 'build', status: 'submitting', target: 'dev:/src/app', command: 'make' }
-  const flow = { id: 'original-flow', state: 'running', started: Date.now(), steps: [step] }
-  const { ui, calls, resume, render } = fixture(t, { flows: [flow] })
-  ui.button(await resume(), /^流水线$/).el.props.onClick()
-  await ui.tick()
-  let tree = await render()
-  assert.match(ui.textOf(tree), /提交待核实/)
-  assert.equal(ui.button(tree, /^日志$/).el.props.disabled, false)
-  flow.state = 'cancelled'
-  step.status = 'unknown'
-  ui.button(tree, /^刷新$/).el.props.onClick()
-  await ui.tick()
-  tree = await render()
-  assert.match(ui.textOf(tree), /已取消后续调度/)
-  assert.match(ui.textOf(tree), /进程退出待核实/)
-  assert.equal(ui.button(tree, /^日志$/).el.props.disabled, false)
-  assert.equal(ui.button(tree, /^删除$/).el.props.disabled, true)
-  assert.equal(ui.button(tree, /^复用$/).el.props.disabled, true)
-  ui.button(tree, /重新核实并请求停止/).el.props.onClick()
+async function previewRuns(t, options) {
+  const { ui, calls, resume, render } = fixture(t, options)
+  ui.button(await resume(), /AI 工作记录/).el.props.onClick()
+  const activity = await render()
+  assert.equal(activity.props['data-rw-studio'], 'activity')
+  assert.match(ui.textOf(activity), /AI 工作记录.*验收项目.*Git 改动/)
+  assert.doesNotMatch(ui.textOf(activity), /手动工具|Manual tools|启动持久任务|所有任务|任务日志/)
+  assert.equal(ui.elements(activity).some(el => el.props['data-rw-tools-nav'] != null), false)
+  ui.buttons(activity).find(b => b.el.props['data-rw-view'] === 'runtime').el.props.onClick()
+  const active = ui.components(await render()).find(c => c.type.name === 'ActiveRuns')
+  ui.resetState()
+  const runs = () => ui.settleComponent(active.type, active.props)
+  const tree = await runs()
+  return { ui, calls, tree, runs }
+}
+
+test('a redacted schedule remains stoppable from preview without exposing plan editing or other manual tools', async t => {
+  const flow = { id: 'redacted-flow', state: 'failed', started: Date.now(), next: null, steps: [], targetChanged: true, warning: 'restore' }
+  const { ui, calls, tree, runs } = await previewRuns(t, { flows: [flow] })
+  assert.match(ui.textOf(tree), /执行位置或权限已变化/)
+  assert.doesNotMatch(ui.textOf(tree), /复用|删除|日志|添加步骤|启动流水线/)
+  const stop = ui.button(tree, /^停止和取消定时$/)
+  assert.equal(stop.disabled, false)
+  stop.el.props.onClick()
   assert.equal(calls.some(c => c.op === 'stopFlow'), false)
-  ui.button(await render(), /^确认执行$/).el.props.onClick()
-  await ui.tick()
-  assert.deepEqual(calls.filter(c => c.op === 'stopFlow').map(c => c.id), [flow.id])
+  await ui.button(await runs(), /^确认停止$/).el.props.onClick()
+  assert.deepEqual(calls.filter(c => c.op === 'stopFlow'), [{ sessionId, scope: info.scope, op: 'stopFlow', id: flow.id, confirmed: true }])
+  assert.equal(calls.some(c => ['startFlow', 'launch', 'flowLog', 'deleteFlow'].includes(c.op)), false)
+})
+
+test('preview distinguishes unresolved workflow exit from cancellation, hides finished schedules, and rechecks the target before stopping', async t => {
+  const step = { id: 'original-id', name: 'build', status: 'unknown', target: 'dev:/src/app', command: 'private command' }
+  const options = { flows: [{ id: 'original-flow', state: 'cancelled', started: Date.now(), steps: [step] }] }
+  const { ui, calls, runs, tree } = await previewRuns(t, options)
+  assert.match(ui.textOf(tree), /进程退出待核实/)
+  assert.doesNotMatch(ui.textOf(tree), /private command|复用|删除/)
+  ui.button(tree, /停止和取消定时/).el.props.onClick()
+  options.info = { ...info, targetRevision: 'rev_' + '3'.repeat(16) }
   step.status = 'succeeded'
-  ui.button(await render(), /^刷新$/).el.props.onClick()
-  await ui.tick()
-  tree = await render()
-  assert.match(ui.textOf(tree), /succeeded/)
-  assert.doesNotMatch(ui.textOf(tree), /进程退出待核实/)
-  assert.equal(ui.button(tree, /^删除$/).el.props.disabled, false)
-  assert.equal(calls.some(c => ['startFlow','launch'].includes(c.op)), false)
+  await ui.button(await runs(), /确认停止/).el.props.onClick()
+  const checked = await runs()
+  assert.match(ui.textOf(checked), /执行位置已变化/)
+  assert.doesNotMatch(ui.textOf(checked), /停止和取消定时|进程退出待核实/)
+  assert.equal(calls.some(c => ['startFlow', 'launch', 'stopFlow'].includes(c.op)), false)
+})
+
+test('preview offers a stop only for owned, authorized services and never restarts a service', async t => {
+  const jobs = [
+    { ...job, kind: 'service', owned: true, status: 'running' },
+    { ...job, id: 'a'.repeat(32), kind: 'service', owned: false, status: 'running' },
+    { ...job, id: 'b'.repeat(32), kind: 'service', container: 'build', owned: true, status: 'running' },
+  ]
+  const { ui, calls, runs, tree } = await previewRuns(t, { jobs })
+  const controls = ui.buttons(tree).filter(b => b.label === '停止')
+  assert.deepEqual(controls.map(b => b.disabled), [false, true, true])
+  controls[0].el.props.onClick()
+  assert.equal(calls.some(c => c.op === 'serviceStop'), false)
+  await ui.button(await runs(), /确认停止/).el.props.onClick()
+  assert.deepEqual(calls.filter(c => c.op === 'serviceStop').map(c => c.id), [job.id])
+  assert.equal(calls.some(c => /Restart|Start|launch/.test(c.op)), false)
 })

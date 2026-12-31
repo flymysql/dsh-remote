@@ -1,4 +1,4 @@
-// Issue #580 — ManualStudio's compiler-log jump.
+// Issue #580 — the original task's compiler-log jump.
 //
 // The log panel turns `path:line:col: error:` lines into buttons that open the
 // file. A compiler may print an ABSOLUTE path (GCC/MSVC do for files outside the
@@ -51,6 +51,6 @@ test('a missing workspace leaves the diagnostic untouched (no leading slash inve
 })
 
 test('the log panel jump uses this helper', () => {
-  const jump = source.slice(source.indexOf('      const jump = (path, line) =>'), source.indexOf('      const showLog = (id, flow = false) =>'))
+  const jump = source.slice(source.indexOf('      const jump = (path, line) =>'), source.indexOf('      const showLog = (id) =>'))
   assert.match(jump, /studioDiagnosticPath\(/, 'jump() must not concatenate the workspace by hand')
 })

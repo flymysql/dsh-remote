@@ -209,3 +209,34 @@ test('IDE surfaces keep an opaque floor under alpha theme tokens (issue #200)', 
   assert.ok(!/background:var\(--dsw-alias-bg-base[^;]*\);/.test(css),
     'a bare var(--dsw-alias-bg-base) background is exactly what alpha themes unseat (#200)')
 })
+
+test('a restored welcome tab owns its styles and routes only to the still-mounted workspace', () => {
+  const calls = []
+  let mounted = 'remote-a'
+  const controller = { mounted: { getSnapshot: () => mounted }, openTabIn: (...args) => calls.push(args) }
+  const React = { createElement: (tag, props, ...children) => ({ tag, props, children }) }
+  const active = { alias: 'linux', remotePath: '/long/project/under/development/current' }
+  const code = section('    const WELCOME_CSS =', '    const REMOTE_IDE_CSS =') +
+    section('    function WorkspaceIllustration()', '    function ensureRemoteIdeWelcome(')
+  const render = new Function('React', 'remoteIdeController', 'SIDEBAR_RIGHT', 'workspaceSummary', 'workspaceText',
+    'uiGlyph', 'openStudio', 'document', 'NATIVE_EXPLORER', 'T', 'FONT_SANS', 'FONT_MONO',
+    code + '\nreturn RemoteIdeWelcome')(React, controller, controller, () => active, key => key,
+    name => name, (...args) => calls.push(args), { querySelector: () => null }, 'files', {}, 'sans-serif', 'monospace')
+  const [style, content] = render({ sessionId: mounted }).children
+  assert.equal(style.tag, 'style')
+  assert.match(style.children[0], /\[data-rw-ide-welcome\]/)
+  assert.doesNotMatch(style.children[0], /data-rw-ide-shell/)
+  const [, heading, location, actions, docs] = content.children
+  assert.equal(heading.tag, 'h1')
+  assert.equal(location.children[0], 'linux · …/current')
+  assert.equal(location.props.title, 'linux · ' + active.remotePath)
+  assert.equal(docs.props.rel, 'noopener noreferrer')
+  const buttons = actions.children.filter(Boolean)
+  assert.deepEqual(buttons.map(b => b.props['data-rw-welcome-action']), ['files', 'activity'])
+  for (const b of buttons) b.props.onClick()
+  mounted = 'other'
+  for (const b of buttons) b.props.onClick()
+  assert.deepEqual(calls, [['remote-a', 'files'], ['remote-a', { tab: 'activity' }]])
+  active.local = true
+  assert.equal(render({ sessionId: mounted }).children[1].children[3].children.filter(Boolean).length, 1)
+})
