@@ -1,15 +1,15 @@
 # dsh-remote 远程工作台
 
-## 升级到 2.8.2
+## 升级到 2.9.0
 
-新版会在流水线丢失启动回执时核对原任务。取消后续调度与进程退出分别显示。回退前请确认所有在途任务已经结束。
+新版从项目选择器找回已记录的任务，欢迎页直接进入文件和 AI 工作记录。流水线丢失启动回执时仍会核对原任务。取消后续调度与进程退出分别显示。回退前请确认所有在途任务已经结束。
 
 DSH 0.4.0-rc.2 从 dsh-remote 2.6.1 起获得支持。如需回退到 2.6.1，可继续使用 rc.2，但该版本不含 SVN 面板和 #701 切换修复。
 
-1.x 和旧版 2.x 可直接升级到 2.8.2。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+1.x 和旧版 2.x 可直接升级到 2.9.0。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.8.2
+dsh plugin --profile web add --save-exact dsh-remote@2.9.0
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源与项目验收需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -51,7 +51,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.8.2
 
 重新关联只修改父会话的索引。它不会移动目录、迁移任务、重放提示词，也不会把旧会话的任务授权给新会话。独立 CLI 的 SSH 后台任务按计划 ID 恢复，见 [Unidock](unidock.md#background-tasks-and-recovery)。
 
-## 2.8.2 的 AI 工作记录
+## 2.9.0 的 AI 工作记录
 
 轮次正常结束后，同一主机和目录下有其他命令随后成功时，先前的非零退出记录标为「历史失败」。只有原命令重试成功才显示「重试成功」。
 
@@ -95,7 +95,7 @@ candidate QPS=1450 P99=7.2 ms
 ```
 
 AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Client->>API: read` 和 `API-->>Client: result` 可生成带方向的消息时序。
-## 继续工作（2.9.0 开发版）
+## 继续工作（2.9.0）
 
 欢迎页显示当前项目。点击「浏览项目文件」进入文件树，或点击「查看 AI 工作记录」回看本轮工作。窄屏和标准侧栏也能直接进入。Git 和终端仍在各自的入口。
 
@@ -122,7 +122,7 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
-Workflow steps retain their original job IDs across lost replies. Cancelling a schedule can leave a worker running. If its exit is unconfirmed, check the original log and target, then use **Recheck and request stop** after reconnecting. Keep the record until the exit is confirmed. Activity reports show observations from command logs. A current project check requires a complete report bound to the checked inputs.
+Workflow steps retain their original job IDs across lost replies. Cancelling a schedule can leave a worker running. If its exit is unconfirmed, check the original log and target, then reconnect and select **AI activity → Preview → Stop and unschedule → Confirm stop**. Keep the record until the exit is confirmed. Activity reports show observations from command logs. A current project check requires a complete report bound to the checked inputs.
 
 ### Project review
 
@@ -132,7 +132,7 @@ Use a trusted, small project with a top-level `CMakeLists.txt`, Python 3.9+, CMa
 
 Only a successful exit, a complete JUnit report with at least one test, no failures or skips, and matching inputs support a match at review time. File content, project structure, executable flags, directory identity, the command, tool metadata and selected environment variables are checked. External dependencies may differ. **Refresh result** compares inputs without launching a job.
 
-### Continue work (2.9.0 development)
+### Continue work (2.9.0)
 
 The welcome tab links directly to files and AI activity. The project picker shows up to 100 recent managed SSH, CTest and workflow runs across browsers using the same DSH home. The list reads local records only. Opening an item can restore its original session, checks its current permissions and target, and reads the selected attempt without running the command again. On older hosts open the original session first. Existing browser shortcuts remain independent.
 
@@ -144,7 +144,7 @@ Use **AI activity → Preview** to stop existing work. Confirm a remote process 
 
 DSH 0.4.0-rc.2 support started in dsh-remote 2.6.1. You can keep rc.2 when rolling back to 2.6.1, which lacks the SVN panel and the switch fix for #701.
 
-To upgrade to 2.8.2, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.8.2` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.9.0, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.9.0` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation.
 
