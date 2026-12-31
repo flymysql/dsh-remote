@@ -15,6 +15,27 @@ const { createTaskHandoffStore, defaultUnidockHome } = await import(new URL('cor
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
 
+function rejectUntrustedUiRequest(req, port) {
+  const p = String(port)
+  const allowedHosts = new Set([`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`])
+  const host = String(req.headers.host || '').trim().toLowerCase()
+  if (!host || !allowedHosts.has(host)) return 'Untrusted Host header'
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase()
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+    return 'Cross-site request blocked'
+  }
+  const origin = String(req.headers.origin || '').trim()
+  if (origin) {
+    let originHost = ''
+    try {
+      const parsed = new URL(origin)
+      if (parsed.protocol === 'http:') originHost = parsed.host.toLowerCase()
+    } catch {}
+    if (!originHost || !allowedHosts.has(originHost)) return 'Untrusted Origin header'
+  }
+  return ''
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data)
   res.writeHead(status, {
@@ -361,8 +382,15 @@ export async function startUiServer({
     }
   }
 
+  let actualPort = Number(port) || 0
+
   const server = http.createServer(async (req, res) => {
     try {
+      const rejection = rejectUntrustedUiRequest(req, actualPort)
+      if (rejection) {
+        sendJson(res, 403, { ok: false, error: rejection })
+        return
+      }
       const url = new URL(req.url || '/', 'http://127.0.0.1')
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         res.writeHead(200, {
@@ -403,7 +431,7 @@ export async function startUiServer({
   })
 
   const address = server.address()
-  const actualPort = typeof address === 'object' && address ? address.port : Number(port)
+  actualPort = typeof address === 'object' && address ? address.port : Number(port)
   const url = `http://127.0.0.1:${actualPort}/`
 
   return {

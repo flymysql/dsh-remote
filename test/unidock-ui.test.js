@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import http from 'node:http'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -119,4 +120,17 @@ test('unidock ui serves loopback minimalist board with CSP, live sessions, bindi
   const cancelBody = await cancelled.json()
   assert.equal(cancelBody.ok, true)
   assert.equal(cancelBody.cancelled, true)
+
+  // Issue #714: reject DNS rebinding Host, cross-site Sec-Fetch-Site, and foreign Origin headers
+  const rawReq = (reqPath, headers) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: ui.port, path: reqPath, headers }, (res) => {
+      res.resume()
+      res.on('end', () => resolve(res.statusCode))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+  assert.equal(await rawReq('/api/state', { Host: `evil.example:${ui.port}` }), 403)
+  assert.equal(await rawReq('/api/state', { Host: `127.0.0.1:${ui.port}`, 'Sec-Fetch-Site': 'cross-site' }), 403)
+  assert.equal(await rawReq('/api/state', { Host: `127.0.0.1:${ui.port}`, Origin: 'http://evil.example' }), 403)
 })
