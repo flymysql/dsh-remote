@@ -124,20 +124,26 @@ echo '${report}' > results.xml`)
   assert.throws(() => run('ctestStart', { jobId: regular.id, digest: job.ctest.digest }), /identity mismatch/)
 })
 
-test('CTest requires fresh, complete case data and cleans up cancelled or changed copies', posix, async t => {
-  const { run, start, finish, tool } = project(t)
-  for (const [name, script] of [
-    ['summary', 'echo "100% tests passed"'],
-    ['partial', 'echo \'<testsuite tests="1"/>\' > results.xml'],
-    ['unknown', 'echo \'<testsuite tests="1"><testcase name="x" status="other"/></testsuite>\' > results.xml'],
-    ['link', 'ln -s src/CMakeLists.txt results.xml'],
-    ['changed', `echo '${report}' > results.xml; echo x >> src/CMakeLists.txt`],
-    ['bad-exit', `echo '${report}' > results.xml; exit 2`],
-  ]) {
+// Each case launches a real supervisor. Keep workspaces and watchdogs
+// independent so a slow case cannot consume another case's timeout.
+for (const [name, script] of [
+  ['summary', 'echo "100% tests passed"'],
+  ['partial', 'echo \'<testsuite tests="1"/>\' > results.xml'],
+  ['unknown', 'echo \'<testsuite tests="1"><testcase name="x" status="other"/></testsuite>\' > results.xml'],
+  ['link', 'ln -s src/CMakeLists.txt results.xml'],
+  ['changed', `echo '${report}' > results.xml; echo x >> src/CMakeLists.txt`],
+  ['bad-exit', `echo '${report}' > results.xml; exit 2`],
+]) {
+  test(`CTest rejects untrusted case data and removes the copy (${name})`, posix, async t => {
+    const { start, finish, tool } = project(t)
     tool('ctest', script)
     start(name)
     assert.equal((await finish(name)).tests, null, name)
-  }
+  })
+}
+
+test('CTest cancellation removes the private copy and leaves no test results', posix, async t => {
+  const { run, start, finish, tool } = project(t)
   tool('ctest', 'sleep 25')
   start('cancel')
   run('cancel', { id: 'cancel' })
