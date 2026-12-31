@@ -136,6 +136,15 @@ try {
     return line.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth + 1
   }), 'the activity link fits on one line in the narrow explorer')
   await page.screenshot({ path: path.join(artifacts, 'ide-welcome.png') })
+  // Both actions reuse one native tab. An explicit Git/SVN click must leave
+  // activity even after opening a different file in the meantime.
+  await welcome.locator('[data-rw-welcome-action="activity"]').click()
+  await page.locator('[data-rw-ide-editor] [data-rw-studio="activity"]').waitFor()
+  await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.txt' }).first().click()
+  await page.locator('[data-rw-ide-editor] [data-rw-file]').waitFor()
+  await page.locator('[data-rw-ide-tree]').getByRole('button', { name: '远端 Git / SVN 改动', exact: true }).click()
+  await page.locator('[data-rw-ide-editor] [data-rw-vcs]').waitFor()
+  assert.equal(await page.locator('[data-rw-ide-editor] [data-rw-studio]:visible').count(), 0)
   await page.locator('[data-rw-ide-tree] [data-rw-tree-row]').filter({ hasText: 'notes.txt' }).first().click()
   await page.locator('[data-rw-ide-editor] [data-rw-file]').waitFor()
   await welcome.waitFor({ state: 'hidden' })

@@ -8,14 +8,14 @@ All notable changes to **dsh-remote**.
 
 - 同一 DSH 宿主和用户目录下，换浏览器或重启后可从项目选择器找回受管 SSH 任务、CTest 和流水线。查看列表只读取本地索引。打开详情时重新核对原会话、工作区和权限，查看历史不会重提任务。
 - 每次复验和定时执行都有独立记录，可回看原步骤、日志和结果。保留旧浏览器快捷入口和获准访问的 Unidock 交接引用。
-- 重新设计标准侧栏与 IDE 的欢迎页。远端工作区可直接浏览文件或查看 AI 工作记录。移除手动工具面板和创建表单，保留已有任务、计划、日志和停止操作。使用对话或终端发起新工作。
+- 重新设计标准侧栏与 IDE 的欢迎页。远端工作区可直接浏览文件或查看 AI 工作记录。修复查看记录后无法从文件树切回 Git / SVN 改动的问题。移除手动工具面板和创建表单，保留已有任务、计划、日志和停止操作。使用对话或终端发起新工作。
 - 索引不保存命令、路径、提示词或日志。启动前设置 `DSH_REMOTE_TASK_INDEX=0` 可关闭索引。升级和回退请参阅[升级指南](https://github.com/flymysql/dsh-remote/blob/main/docs/migration-1.0.md)。
 
 ### Resume work across browsers
 
 - Reopen tracked SSH jobs, CTest runs and workflows from the project picker after switching browsers or restarting DSH with the same user directory. Listing reads the local index. Opening a run verifies its original session, workspace and permissions without resubmitting it.
 - Each repeat check and scheduled run keeps its own steps, logs and results. Existing browser shortcuts and authorized read-only Unidock references remain available.
-- The sidebar and IDE welcome page now open project files and AI activity directly. The manual tools panel and creation forms have been removed. Existing jobs, schedules, logs and stop controls remain available. Start new work through chat or the terminal.
+- The sidebar and IDE welcome page now open project files and AI activity directly. Opening Git or SVN changes from the file tree now leaves the activity view. The manual tools panel and creation forms have been removed. Existing jobs, schedules, logs and stop controls remain available. Start new work through chat or the terminal.
 - The index excludes commands, paths, prompts and logs. Set `DSH_REMOTE_TASK_INDEX=0` before startup to disable it. See the [upgrade guide](https://github.com/flymysql/dsh-remote/blob/main/docs/migration-1.0.md) before downgrading.
 
 ## 2.8.2 — 2026-12-31

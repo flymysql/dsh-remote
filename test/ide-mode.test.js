@@ -247,3 +247,18 @@ test('a restored welcome tab owns its styles and routes only to the still-mounte
   assert.equal(cold[1].children[0], 'ide.welcome')
   assert.deepEqual(cold[3].children.filter(Boolean).map(b => b.props['data-rw-welcome-action']), ['files'])
 })
+
+test('explicit Git/SVN navigation clears only the mounted session and refreshes the shared changes tab', () => {
+  const targets = new Map([['a', { tab: 'activity' }], ['b', { tab: 'review' }]])
+  const calls = []
+  const controller = { mounted: { getSnapshot: () => 'a' }, openTabIn: (...args) => calls.push(args) }
+  const events = { dispatchEvent: e => calls.push([e.type, e.detail, targets.has(e.detail)]) }
+  const open = new Function('SIDEBAR_RIGHT', 'studioTargets', 'NATIVE_CHANGES', 'window', 'CustomEvent',
+    section('    function openWorkspaceChanges(', '    function openStudio(') + '\nreturn openWorkspaceChanges')(
+    controller, targets, 'changes', events, class { constructor(type, { detail }) { Object.assign(this, { type, detail }) } })
+  open('b', () => assert.fail('stale explorer must not navigate'))
+  open('a', () => calls.push(['mount', targets.has('a')]))
+  open('a')
+  assert.deepEqual([...targets], [['b', { tab: 'review' }]])
+  assert.deepEqual(calls, [['mount', false], ['rw-studio-open', 'a', false], ['a', 'changes'], ['rw-studio-open', 'a', false]])
+})
