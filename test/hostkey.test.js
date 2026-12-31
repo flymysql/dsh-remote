@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { blobAlgorithm, createHostKeyGuard, isHostKeyKnown, keyFingerprint, loadKnownHosts, makeKeyBlob } from '../lib/hostkey.js'
@@ -187,6 +190,63 @@ test('a store incident does not overwrite a real connection error on the guard',
     assert.match(String(guard.lastIncident), /corrupt/i, 'the incident stays observable on its own channel')
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('concurrent processes preserve each host and accept only one first key for a shared host (#726)', async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-hostkey-writers-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'known_hosts.json')
+  const script = `
+    const [moduleURL, file, number] = process.argv.slice(1)
+    const { createHostKeyGuard, makeKeyBlob } = await import(moduleURL)
+    const key = makeKeyBlob('ssh-ed25519', Number(number))
+    const pin = host => createHostKeyGuard({ host, port: 22 }, file).verifier(key)
+    for (let i = 0; i < 12; i++) {
+      if (!pin(number + '-' + i)) throw new Error('could not save host')
+    }
+    console.log(pin('shared'))
+  `
+  const source = new URL('../lib/hostkey.js', import.meta.url).href
+  const write = n => promisify(execFile)(process.execPath, ['--input-type=module', '-e', script, source, file, String(n)])
+  const results = await Promise.all([write(1), write(2), write(3)])
+  assert.equal(results.filter(r => r.stdout.trim() === 'true').length, 1)
+  const hosts = loadKnownHosts(file)
+  assert.equal(Object.keys(hosts).length, 37)
+  for (const n of [1, 2, 3]) {
+    const expected = keyFingerprint(makeKeyBlob('ssh-ed25519', n))
+    for (let i = 0; i < 12; i++) assert.equal(hosts[n + '-' + i + ':22'].fingerprint, expected)
+    assert.equal(hosts['shared:22'].fingerprint === expected, results[n - 1].stdout.trim() === 'true')
+  }
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.deepEqual(readdirSync(dir), ['known_hosts.json'])
+})
+
+test('failed trust-store writes leave no temp file, no lock and no partial record (#726)', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dsh-hostkey-failed-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'known_hosts.json')
+  const key = makeKeyBlob('ssh-ed25519', 2)
+  assert.equal(createHostKeyGuard({ host: 'original', port: 22 }, file).verifier(key), true)
+  const previous = readFileSync(file, 'utf8')
+  for (const op of ['writeFileSync', 'renameSync']) {
+    const original = fs[op]
+    const failing = t.mock.method(fs, op, (...args) => {
+      const target = op === 'writeFileSync' ? typeof args[0] === 'number' : args[1] === file
+      if (target) throw Object.assign(new Error('disk failure'), { code: 'EIO' })
+      return original(...args)
+    })
+    syncBuiltinESMExports()
+    try {
+      const guard = createHostKeyGuard({ host: 'second', port: 22 }, file)
+      assert.equal(guard.verifier(key), false)
+      assert.match(guard.lastError, /EIO/)
+    } finally {
+      failing.mock.restore()
+      syncBuiltinESMExports()
+    }
+    assert.equal(readFileSync(file, 'utf8'), previous)
+    assert.deepEqual(readdirSync(dir), ['known_hosts.json'])
   }
 })
 
