@@ -86,7 +86,7 @@ These screenshots show the earlier report layout in a real DSH Web session. DSH 
 
 Each run timed 500 batches of 256 C function calls from Python. P99 measures a whole batch, including Python overhead. Host charts sample over SSH only while visible. This host returned no NVIDIA GPU metrics. The call graph here was inferred from the edit, without a full static analysis.
 
-[Remote workspace 2.3](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english) covers snapshots, durable tasks and parallel worktrees under **Manual tools**. These tools and live resource charts require Python 3.9+ on a POSIX remote.
+Open files or AI activity from the [workspace welcome tab](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md#english). Continue existing tasks from the project picker. Live resource charts require Python 3.9+ on a POSIX remote.
 
 ## Local workspaces too
 
@@ -110,7 +110,7 @@ Read-only SVN inspection requires an existing working copy, `svn` and Python 3 o
 
 In 2.1, use the file tree’s **Git worktree** selector to browse another checkout without moving the agent’s working directory. In the Git panel, open **Commit history** to inspect a commit’s files and patches or follow its parents.
 
-Switch between working-tree and staged diffs, filter files and jump from a changed line to source. The browsing panel stays read-only. Open Workspace to review and confirm staging, commits and pushes.
+Switch between working-tree and staged diffs, filter files and jump from a changed line to source. The browsing panel stays read-only. Check the checkout and diff in the terminal before staging, committing or pushing.
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-git.png" alt="Remote Git working-tree and staged changes with file list and source diff" width="675"/>
 
@@ -143,7 +143,7 @@ Tool cards show applied changes, actual exit codes and build output, with compil
 - Primarily targets **DSH Web 0.2.x**. **dsh-remote 2.8.2** supports DSH **0.3.0-rc.1** through **rc.5**, **0.4.0-alpha.1** through **alpha.3**, **0.4.0-rc.1** and **0.4.0-rc.2**. DSH 0.2.2 needs **Node.js ≥24.9**. See the [compatibility reference](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#dsh-version-compatibility) for older-host fallbacks, Desktop/TUI and agent-diff differences.
 - On **0.2.3-alpha.4** and the 0.3.0 and 0.4.0 prereleases listed above, a workspace bound through a concrete SSH config alias can explicitly opt into official SSH Environment / exec-host. The header shows the active backend and lets you switch back. The default is dsh-remote. Official sandbox failures never fall back to plugin SSH. See [coexistence requirements and limits](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.en.md#official-ssh-environment-coexistence).
 - Files access the remote host directly; mirrors sync on demand. Drafts live in page memory and can be lost after a crash or forced exit.
-- Manual tools can invoke language servers and LLDB or GDB installed on the remote host. The plugin does not host extensions. Only connect to trusted hosts. The agent runs commands as your configured SSH user.
+- The plugin does not host extensions. Only connect to trusted hosts. The agent runs commands as your configured SSH user.
 
 ## Documentation and community
 

@@ -86,7 +86,7 @@ unidock ui --open
 
 每轮计时 500 批，每批由 Python 调用 C 函数 256 次。P99 是整批耗时，包含 Python 调用开销。资源页只在可见时通过 SSH 采样，本次主机未返回 NVIDIA GPU 指标。本例中的调用关系来自编辑片段，未经全仓静态分析。
 
-快照、持久任务和并行工作树见 [2.3 远程工作台](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md) 的「手动工具」。这些工具和实时资源采样需要远端 POSIX 环境和 Python 3.9+。
+在[远程工作区](https://github.com/flymysql/dsh-remote/blob/main/docs/studio.md)的欢迎页打开项目文件或查看 AI 工作记录。从项目选择器继续已有任务。实时资源采样需要远端 POSIX 环境和 Python 3.9+。
 
 ## 本地工作区也能用
 
@@ -110,7 +110,7 @@ SVN 只读查看需要 POSIX SSH 主机已安装 `svn` 和 Python 3。插件不�
 
 在 2.1 中，使用文件树顶部的「Git 工作树」即可浏览其他工作树，Agent 的工作目录保持不变。在 Git 面板打开「提交历史」，选中一次提交即可查看改动文件和逐文件差异，也可以继续查看父提交。
 
-分别查看工作区和已暂存 diff，筛选文件，点击改动行定位源码。浏览面板保持只读。要暂存、提交或推送，请进入远程工作台并核对操作。
+分别查看工作区和已暂存 diff，筛选文件，点击改动行定位源码。浏览面板保持只读。暂存、提交或推送前，请在终端核对目录和改动。
 
 <img src="https://raw.githubusercontent.com/flymysql/dsh-remote/main/docs/shots/workbench-git.png" alt="远端 Git 工作区与已暂存改动、文件列表和源码 diff" width="675"/>
 
@@ -143,7 +143,7 @@ SVN 只读查看需要 POSIX SSH 主机已安装 `svn` 和 Python 3。插件不�
 - 主要面向 **DSH Web 0.2.x**。**dsh-remote 2.8.2** 支持 DSH **0.3.0-rc.1** 至 **rc.5**、**0.4.0-alpha.1** 至 **alpha.3**、**0.4.0-rc.1** 和 **0.4.0-rc.2**。0.2.2 需要 **Node.js ≥24.9**。旧版宿主回退、Desktop/TUI 与 Agent diff 差异见[兼容说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#dsh-版本兼容性)。
 - 在 **0.2.3-alpha.4** 和上面列出的 0.3.0、0.4.0 预发布版上，同一 SSH config 别名绑定的工作区可显式选择官方 SSH Environment / 执行主机。会话顶部显示当前后端，可从这里切回。默认仍是 dsh-remote，官方沙箱失败不会回退到插件 SSH。前置条件与限制见[共存说明](https://github.com/flymysql/dsh-remote/blob/main/docs/reference.zh.md#官方-ssh-environment-共存)。
 - 文件栏直接访问远端；镜像按需同步。草稿在当前页面内存，崩溃或强制退出仍可能丢失。
-- 手动工具可按需调用远端已安装的语言服务器及 LLDB 或 GDB。插件不托管扩展。Agent 使用配置的 SSH 身份执行命令，请只配置可信主机。
+- 插件不托管扩展。Agent 使用配置的 SSH 身份执行命令，请只配置可信主机。
 
 ## 文档与社区
 
