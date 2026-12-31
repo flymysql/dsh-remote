@@ -120,6 +120,11 @@ test('createCollabDispatcher wakes a worker synchronously, auto-joins, captures 
   assert.equal(leakRes.run.status, 'completed')
   assert.match(leakRes.run.summary, /Summary redacted/)
   assert.doesNotMatch(leakRes.run.summary, /ghp_/)
+  // Issue #719: getRun() must also redact secrets from logTail for all callers (Studio, UI, MCP).
+  const leakRun = dispatcher.getRun(session.sessionId, leakRes.run.runId)
+  assert.equal(leakRun.logTailRedacted, true)
+  assert.match(leakRun.logTail, /Log tail redacted/)
+  assert.doesNotMatch(leakRun.logTail, /ghp_/)
 })
 
 test('foreground dispatch rejects before launch or after aborting and persisting a cancelled run', async (t) => {
