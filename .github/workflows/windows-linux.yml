@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/windows-linux.yml'
       - 'scripts/manual/windows-linux-web-e2e.mjs'
+      - 'scripts/manual/sftp-subsystem-accept.mjs'
       - 'scripts/manual/fixtures/windows-linux-sshd.sh'
 
 permissions:
@@ -39,6 +40,18 @@ jobs:
           $peers = node -e 'for (const n of Object.keys(require("./package.json").peerDependencies)) if(n.startsWith("@deepseek-ai/dsh-")) console.log(n+"@0.4.0-rc.2")'
           npm install --prefix $hostDir @deepseek-ai/dsh@0.4.0-rc.2 @peers playwright-core@1.65.0 (Resolve-Path $candidate).Path --no-audit --no-fund --save-exact
           "IT_DSH_MODULES=$hostDir\node_modules" >> $env:GITHUB_ENV
+      - name: Verify the packaged client against a Windows OpenSSH SFTP subsystem
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'OpenSSH-Win64.zip'
+          $out = Join-Path $env:RUNNER_TEMP 'test-openssh'
+          curl.exe --fail --location --retry 3 --output $zip https://github.com/PowerShell/Win32-OpenSSH/releases/download/10.4.0.0p1-Preview/OpenSSH-Win64.zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'b67ff8becd203502190ec42ac7787c24c2cd3325ed7700485fe7a1c83d2a7957') { throw 'OpenSSH checksum mismatch' }
+          Expand-Archive -Path $zip -DestinationPath $out
+          $server = Join-Path $out 'OpenSSH-Win64/sftp-server.exe'
+          $plugin = Join-Path $env:IT_DSH_MODULES 'dsh-remote'
+          node scripts/manual/sftp-subsystem-accept.mjs $server $plugin
       - name: Exercise Windows DSH Web and Chrome over SSH against an Ubuntu guest
         shell: pwsh
         run: |
