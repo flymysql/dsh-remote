@@ -11,7 +11,11 @@ function flowFixture(t, run, policy = 'danger-full-access') {
   const live = { id: 'a'.repeat(64), running: true, status: 'running', name: 'dev', mounts: [] }
   const docker = buildDockerRuntimeTarget(live, '/project')
   const manager = new StudioFlows(home, async () => ({ scope: 'scope', policy,
-    run: req => req.op === 'runtimeInspect' ? { containers: [live] } : run(req) }))
+    async run(req) {
+      if (req.op === 'runtimeInspect') return { containers: [live] }
+      if (req.op === 'log') return { id: req.id, kind: 'task', container: live.name, containerId: live.id, ...await run(req) }
+      return run(req)
+    } }))
   t.after(() => { manager.close(); rmSync(home, { recursive: true, force: true }) })
   const flow = manager.start({ owner: 'owner', minutes: 5,
     steps: [{ sessionId: 'step', name: 'build', scope: 'scope', container: 'dev', docker, directory: '/', containerId: live.id, dependsOn: [] }] })
@@ -243,7 +247,7 @@ test('queued at restart: skip only proven unsent steps and check eligible legacy
     const calls = []
     const resolve = async () => ({ scope: 's', run(req) {
       calls.push(req)
-      return { status: 'failed', exitCode: 42 }
+      return { id: req.id, kind: 'task', status: 'failed', exitCode: 42 }
     } })
     const first = new StudioFlows(home, resolve)
     const one = { sessionId: 's', name: 'one', scope: 's', command: 'check', dependsOn: [] }
@@ -296,7 +300,7 @@ test('a replacement manager owns recovery even if the old launch returns late', 
   const resolve = async () => ({ scope: 's', run(req) {
     ops.push(req.op)
     if (req.op === 'launch') { notify(); return response }
-    return { status: 'succeeded', exitCode: 0 }
+    return { id: req.id, kind: 'task', status: 'succeeded', exitCode: 0 }
   } })
   const first = new StudioFlows(home, resolve)
   const { id } = first.start({ owner: 'a', minutes: 0, steps: [
@@ -339,12 +343,13 @@ test('a workflow never sends launch unless its pending receipt is durable', asyn
 })
 
 test('wrong receipts and unrecognized statuses cannot finalize a lost submission', async t => {
-  for (const wrong of [{ id: 'other-flow', status: 'succeeded' }, { status: 'incomplete' }]) {
+  for (const wrong of [{ id: undefined }, { id: 'other-flow' }, { kind: undefined }, { kind: 'service' },
+    { container: 'other' }, { containerId: 'b'.repeat(64) }, { status: 'incomplete' }]) {
     const ops = []
     const { manager, flow, step } = flowFixture(t, req => {
       ops.push(req.op)
       if (req.op === 'launch') throw new Error('lost reply')
-      return wrong
+      return { status: 'succeeded', ...wrong }
     })
     await manager.tick()
     manager.change('owner', flow.id, false)
@@ -355,4 +360,21 @@ test('wrong receipts and unrecognized statuses cannot finalize a lost submission
     assert.equal(flow.next, null)
     assert.match(step.error, /unconfirmed/)
   }
+})
+
+test('invalid workflow timeouts cannot leave a permanently unconfirmed job', async () => {
+  let probes = 0
+  const resolve = async () => {
+    probes++
+    return { scope: 's', binding: { host: 'demo', ws: '/src' } }
+  }
+  const plan = timeout => planFlow({ steps: [{ name: 'sample', command: 'true', timeout }] }, 'owner', resolve)
+  for (const invalid of [604801, '604801', -1, 0, '0', true, [], '1.5', 1.5, '5s', '1e2']) {
+    await assert.rejects(plan(invalid), /timeout/i)
+  }
+  assert.equal(probes, 0)
+  for (const timeout of [1, '12', 604800, '604800']) {
+    assert.equal((await plan(timeout)).steps[0].timeout, Number(timeout))
+  }
+  for (const timeout of ['', null, undefined]) assert.equal((await plan(timeout)).steps[0].timeout, undefined)
 })

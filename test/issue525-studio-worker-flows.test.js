@@ -108,7 +108,7 @@ test('StudioFlows cancels the schedule when a step session vanishes and retains 
       scope: 'scope-a',
       async run(req) {
         if (req.op === 'launch') return { status: 'running' }
-        if (req.op === 'log') return { status: 'succeeded', exitCode: 0 }
+        if (req.op === 'log') return { id: req.id, kind: 'task', status: 'succeeded', exitCode: 0 }
         return { status: 'stopping' }
       },
     }

@@ -34,6 +34,7 @@ test('report counts observed test cases, skipped cases remain separate', () => {
   assert.deepEqual(reportTests('ℹ pass 4\nℹ fail 1\nℹ skipped 2'), { passed:4,failed:1,skipped:2 })
   assert.deepEqual(reportTests('=== 2 failed, 8 passed, 1 skipped in 1.3s ==='), {passed:8,failed:2,skipped:1})
   assert.deepEqual(reportTests('80% tests passed, 1 tests failed out of 5'), {passed:null,failed:1,skipped:null})
+  assert.deepEqual(reportTests('100% tests passed, 0 tests failed out of 1\n50% tests passed, 2 tests failed out of 4'), {passed:null,failed:2,skipped:null})
   // The mixed CTest sample has one pass, one failure, a skip and a disabled test.
   assert.deepEqual(reportTests('67% tests passed, 1 tests failed out of 3'), {passed:null,failed:1,skipped:null})
   assert.equal(reportTests('all done'),null)
