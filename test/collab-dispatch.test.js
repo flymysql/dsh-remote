@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { EventEmitter, getEventListeners } from 'node:events'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,7 +13,6 @@ import {
   detectAgentDrivers,
   formatProactiveCollabGuidance,
   prepareDriverSpawn,
-  resolveWinBatchShim,
 } from '../lib/engine/collab/dispatch.js'
 import { createStudio } from '../lib/studio.js'
 
@@ -37,7 +36,7 @@ function makeFakeAgentBin(dir, name, jsBody) {
     writeFileSync(cmdPath, `@echo off\r\n"${process.execPath}" "${jsPath}" %*\r\n`)
     return cmdPath
   }
-  const binPath = path.join(dir, name)
+  const binPath = path.join(dir, name + '.cjs')
   writeFileSync(binPath, `#!/usr/bin/env node\n${jsBody}\n`, { mode: 0o755 })
   chmodSync(binPath, 0o755)
   return binPath
@@ -127,6 +126,12 @@ test('createCollabDispatcher wakes a worker synchronously, auto-joins, captures 
   assert.equal(leakRun.logTailRedacted, true)
   assert.match(leakRun.logTail, /Log tail redacted/)
   assert.doesNotMatch(leakRun.logTail, /ghp_/)
+  const tail = (runId, tailChars) => dispatcher.getRun(session.sessionId, runId, { tailChars })
+  assert.equal(tail(leakRes.run.runId, 8).logTailRedacted, true)
+  assert.doesNotMatch(tail(leakRes.run.runId, 8).logTail, /123456/)
+  assert.equal(tail(res.run.runId, 0).logTail, '')
+  assert.equal(tail(res.run.runId, 10).logTail.trim(), 'codex-rev')
+  assert.equal(tail(res.run.runId, 10).logTailRedacted, undefined)
 })
 
 test('foreground dispatch rejects before launch or after aborting and persisting a cancelled run', async (t) => {
@@ -349,6 +354,7 @@ test('DSH rw_studio drives collabDrivers/collabDispatch, enforces cwd confinemen
     const args = process.argv.slice(2);
     const outIdx = args.indexOf('-o');
     if (outIdx >= 0 && args[outIdx + 1]) fs.writeFileSync(args[outIdx + 1], 'DSH-woken Codex completed review');
+    process.stdout.write('ghp_' + 'abcdefgh12345678'.repeat(2) + ' '.repeat(3980));
   `)
   const prevBin = process.env.UNIDOCK_AGENT_CODEX_BIN
   process.env.UNIDOCK_AGENT_CODEX_BIN = fakeCodex
@@ -415,6 +421,9 @@ test('DSH rw_studio drives collabDrivers/collabDispatch, enforces cwd confinemen
 
   const status = await ai('collabDispatchStatus', { collabSessionId: session.sessionId })
   assert.equal(status.runs.length, 1)
+  const details = await ai('collabDispatchStatus', { collabSessionId: session.sessionId, runId: dispatched.run.runId })
+  assert.equal(details.run.logTailRedacted, true)
+  assert.doesNotMatch(details.run.logTail, /abcdefgh12345678/)
 
   const live = await studio.route.handler({
     method: 'POST',
@@ -490,38 +499,53 @@ test('assessCollabOpportunity & formatProactiveCollabGuidance surface proactive 
   assert.match(mcpPrompt, /team_dispatch/)
 })
 
-test('prepareDriverSpawn avoids cmd.exe shell injection for Windows .cmd shims (#712)', (t) => {
+test('Windows direct and npm Node shims preserve arguments without a shell (#712)', (t) => {
+  const dir = path.join(makeTempDir(t), '编译 区')
+  const script = path.join(dir, 'node_modules', 'codex', 'bin.cjs')
+  mkdirSync(path.dirname(script), { recursive: true })
+  writeFileSync(script, "require('node:fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))")
+  const argv = ['exec', 'review "line 1" & 计划\nline 2 | 60% done!', 'folder with spaces\\']
+  for (const [name, body] of [
+    ['direct.bat', '@echo off\r\n"' + process.execPath + '" "' + script + '" %*\r\n'],
+    ['codex.cmd', [
+      '@ECHO off', 'SET dp0=%~dp0', 'IF EXIST "%dp0%\\node.exe" (', '  SET "_prog=%dp0%\\node.exe"',
+      ') ELSE (', '  SET "_prog=node"', ')',
+      'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\codex\\bin.cjs" %*',
+    ].join('\r\n')],
+  ]) {
+    const wrapper = path.join(dir, name)
+    writeFileSync(wrapper, body)
+    const launch = prepareDriverSpawn(wrapper, argv, { platform: 'win32' })
+    assert.equal(launch.shell, false)
+    assert.equal(launch.bin, process.execPath)
+    assert.deepEqual(launch.argv, [script, ...argv])
+    const output = path.join(dir, 'args.json')
+    writeFileSync(output, '[]')
+    const result = spawnSync(launch.bin, launch.argv, { shell: launch.shell, cwd: dir, timeout: 10000 })
+    assert.equal(result.status, 0, String(result.error || result.stderr))
+    assert.deepEqual(JSON.parse(readFileSync(output, 'utf8')), argv)
+  }
+  assert.deepEqual(prepareDriverSpawn(process.execPath, argv, { platform: 'win32' }),
+    { bin: process.execPath, argv, shell: false })
+})
+
+test('unsupported Windows wrappers never fall back to shell execution (#712)', async (t) => {
   const dir = makeTempDir(t)
-  const scriptPath = path.join(dir, 'cli.cjs')
-  const npmScript = path.join(dir, 'node_modules', 'codex', 'bin.js')
-  mkdirSync(path.dirname(npmScript), { recursive: true })
-  writeFileSync(scriptPath, 'process.exit(0)\n')
-  writeFileSync(npmScript, 'process.exit(0)\n')
-
-  const directCmd = path.join(dir, 'direct.cmd')
-  writeFileSync(directCmd, `@echo off\r\n"${process.execPath}" "${scriptPath}" %*\r\n`)
-  const directLaunch = prepareDriverSpawn(directCmd, ['exec', 'say "hi" & calc %TEMP%'], { platform: 'win32' })
-  assert.equal(directLaunch.shell, false)
-  assert.equal(directLaunch.bin, process.execPath)
-  assert.deepEqual(directLaunch.argv, [scriptPath, 'exec', 'say "hi" & calc %TEMP%'])
-
-  const npmCmd = path.join(dir, 'codex.cmd')
-  writeFileSync(npmCmd, '@ECHO off\r\n"%_prog%"  "%dp0%\\node_modules\\codex\\bin.js" %*\r\n')
-  const resolved = resolveWinBatchShim(npmCmd)
-  assert.ok(resolved)
-  assert.equal(resolved.prefixArgs[0], npmScript)
-  const npmLaunch = prepareDriverSpawn(npmCmd, ['exec', 'prompt "with" & | %PATH%'], { platform: 'win32' })
-  assert.equal(npmLaunch.shell, false)
-  assert.deepEqual(npmLaunch.argv, [npmScript, 'exec', 'prompt "with" & | %PATH%'])
-
-  const unknownCmd = path.join(dir, 'custom.cmd')
-  writeFileSync(unknownCmd, '@echo off\r\necho custom %*\r\n')
-  assert.throws(
-    () => prepareDriverSpawn(unknownCmd, ['exec', 'hello " & whoami'], { platform: 'win32' }),
-    { code: 'COLLAB_UNSAFE_BATCH_ARGS' },
-  )
-  assert.throws(
-    () => prepareDriverSpawn(unknownCmd, ['exec', '%COMSPEC%'], { platform: 'win32' }),
-    { code: 'COLLAB_UNSAFE_BATCH_ARGS' },
-  )
+  const unknown = path.join(dir, 'custom.cmd')
+  writeFileSync(unknown, '@echo off\r\necho custom %*\r\n')
+  for (const arg of ['plain', 'prompt with spaces', 'one & two', 'line\nbreak']) {
+    assert.throws(() => prepareDriverSpawn(unknown, [arg], { platform: 'win32' }),
+      { code: 'COLLAB_UNSAFE_BATCH_ARGS' })
+  }
+  if (process.platform !== 'win32') return
+  const collabStore = createCollabStore({ rootDir: dir })
+  const { sessionId } = collabStore.createSession({ workspaceId: 'ws_driver', title: 'Windows launch' })
+  const dispatcher = createCollabDispatcher({
+    collabStore, rootDir: dir, env: { UNIDOCK_AGENT_CODEX_BIN: unknown },
+    spawnImpl: () => assert.fail('unsupported wrappers must not be spawned'),
+  })
+  t.after(() => dispatcher.dispose())
+  await assert.rejects(dispatcher.dispatch({ sessionId, host: 'codex', cwd: dir, prompt: 'review' }),
+    { code: 'COLLAB_UNSAFE_BATCH_ARGS' })
+  assert.deepEqual(dispatcher.listRuns(sessionId), [])
 })

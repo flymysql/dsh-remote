@@ -16,23 +16,17 @@ const { createTaskHandoffStore, defaultUnidockHome } = await import(new URL('cor
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
 
 function rejectUntrustedUiRequest(req, port) {
-  const p = String(port)
-  const allowedHosts = new Set([`127.0.0.1:${p}`, `localhost:${p}`, `[::1]:${p}`])
-  const host = String(req.headers.host || '').trim().toLowerCase()
-  if (!host || !allowedHosts.has(host)) return 'Untrusted Host header'
-  const secFetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase()
-  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
-    return 'Cross-site request blocked'
-  }
-  const origin = String(req.headers.origin || '').trim()
-  if (origin) {
-    let originHost = ''
-    try {
-      const parsed = new URL(origin)
-      if (parsed.protocol === 'http:') originHost = parsed.host.toLowerCase()
-    } catch {}
-    if (!originHost || !allowedHosts.has(originHost)) return 'Untrusted Origin header'
-  }
+  if (req.headersDistinct.host?.length !== 1) return 'Untrusted Host header'
+  const authority = req.headers.host.toLowerCase()
+  const host = port === 80 ? authority.replace(/:80$/, '') : authority
+  const suffix = port === 80 ? '' : ':' + port
+  if (!['127.0.0.1', 'localhost', '[::1]'].some(name => host === name + suffix)) return 'Untrusted Host header'
+  const site = req.headers['sec-fetch-site']?.toLowerCase()
+  if (site !== undefined && site !== 'same-origin' && site !== 'none') return 'Cross-site request blocked'
+  // A browser serializes an Origin without credentials, path or query.
+  // Loopback aliases are separate origins and should not be mixed.
+  const origin = req.headers.origin
+  if (origin !== undefined && origin.toLowerCase() !== 'http://' + host) return 'Untrusted Origin header'
   return ''
 }
 
@@ -382,11 +376,9 @@ export async function startUiServer({
     }
   }
 
-  let actualPort = Number(port) || 0
-
   const server = http.createServer(async (req, res) => {
     try {
-      const rejection = rejectUntrustedUiRequest(req, actualPort)
+      const rejection = rejectUntrustedUiRequest(req, req.socket.localPort)
       if (rejection) {
         sendJson(res, 403, { ok: false, error: rejection })
         return
@@ -431,7 +423,7 @@ export async function startUiServer({
   })
 
   const address = server.address()
-  actualPort = typeof address === 'object' && address ? address.port : Number(port)
+  const actualPort = typeof address === 'object' && address ? address.port : Number(port)
   const url = `http://127.0.0.1:${actualPort}/`
 
   return {
