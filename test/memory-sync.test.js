@@ -105,6 +105,24 @@ test('git sync updates a changed remote url and reports a hard push failure', as
   rmSync(dir, { recursive: true, force: true })
 })
 
+test('git sync rejects option-like and dangerous-protocol remote/branch values (#721)', async () => {
+  const dir = hub()
+  const called = []
+  const spawn = (args) => { called.push(args); return Promise.resolve({ code: 0, stdout: '', stderr: '' }) }
+  for (const remote of ['--upload-pack=id', 'ext::sh -c id', 'fd::3/repo']) {
+    const res = await createGitSyncer({ hubDir: dir, remote, spawn }).sync()
+    assert.equal(res.ok, false)
+    assert.match(res.error, /unsafe git remote/)
+  }
+  for (const branch of ['--upload-pack=id', '../escape', 'bad.lock']) {
+    const res = await createGitSyncer({ hubDir: dir, remote: 'https://example.invalid/mem.git', branch, spawn }).sync()
+    assert.equal(res.ok, false)
+    assert.match(res.error, /unsafe git branch/)
+  }
+  assert.equal(called.length, 0)
+  rmSync(dir, { recursive: true, force: true })
+})
+
 test('git sync serializes: queued syncs never interleave their sequences', async () => {
   const dir = hub()
   let active = 0
