@@ -309,6 +309,24 @@ test('git hub sync keeps manifest.json and temp files out of commits', { skip: g
   assert.equal(commits, '1')
 })
 
+test('git sync pushes to a real local bare repository with spaces and a Unicode branch (#721)', { skip: !gitAvailable }, async t => {
+  const dir = tmpDir()
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const env = gitEnv(dir)
+  const hubDir = path.join(dir, 'hub')
+  const remote = path.join(dir, 'team memory.git')
+  const branch = 'team/协作'
+  mkdirSync(hubDir)
+  execFileSync('git', ['init', '--quiet', '--bare', remote], { env })
+  const syncer = createGitSyncer({ hubDir, remote, branch, spawn: realGitSpawn(env) })
+  for (const revision of ['first revision', 'second revision']) {
+    writeFileSync(path.join(hubDir, 'notes.md'), revision)
+    const result = await syncer.sync()
+    assert.equal(result.ok, true, result.error)
+    assert.equal(execFileSync('git', ['-C', remote, 'show', branch + ':notes.md'], { env, encoding: 'utf8' }), revision)
+  }
+})
+
 test('git hub sync un-indexes derived files right after add -A (command contract)', async (t) => {
   const dir = tmpDir()
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -365,7 +383,7 @@ test('git hub sync aborts a conflicted rebase instead of wedging later syncs', a
   const abortAt = log.indexOf('rebase --abort')
   const pullAt = log.findIndex((c) => c.startsWith('pull --rebase'))
   assert.ok(abortAt > pullAt, 'the abort runs after the failing pull')
-  assert.ok(abortAt < log.findIndex((c) => c === 'push -u origin main') || !log.includes('push -u origin main'))
+  assert.ok(!log.some(c => c.startsWith('push ')), 'a failed pull must never push')
   assert.equal(existsSync(path.join(dir, '.git', 'rebase-merge')), false, 'no rebase state left behind')
 
   // The next sync is not blocked by the previous conflict.
