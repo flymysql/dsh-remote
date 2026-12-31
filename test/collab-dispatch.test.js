@@ -12,6 +12,8 @@ import {
   createCollabDispatcher,
   detectAgentDrivers,
   formatProactiveCollabGuidance,
+  prepareDriverSpawn,
+  resolveWinBatchShim,
 } from '../lib/engine/collab/dispatch.js'
 import { createStudio } from '../lib/studio.js'
 
@@ -481,4 +483,40 @@ test('assessCollabOpportunity & formatProactiveCollabGuidance surface proactive 
   // MCP surface points to team_dispatch
   const mcpPrompt = formatProactiveCollabGuidance(writableOpp, { surface: 'mcp' })
   assert.match(mcpPrompt, /team_dispatch/)
+})
+
+test('prepareDriverSpawn avoids cmd.exe shell injection for Windows .cmd shims (#712)', (t) => {
+  const dir = makeTempDir(t)
+  const scriptPath = path.join(dir, 'cli.cjs')
+  const npmScript = path.join(dir, 'node_modules', 'codex', 'bin.js')
+  mkdirSync(path.dirname(npmScript), { recursive: true })
+  writeFileSync(scriptPath, 'process.exit(0)\n')
+  writeFileSync(npmScript, 'process.exit(0)\n')
+
+  const directCmd = path.join(dir, 'direct.cmd')
+  writeFileSync(directCmd, `@echo off\r\n"${process.execPath}" "${scriptPath}" %*\r\n`)
+  const directLaunch = prepareDriverSpawn(directCmd, ['exec', 'say "hi" & calc %TEMP%'], { platform: 'win32' })
+  assert.equal(directLaunch.shell, false)
+  assert.equal(directLaunch.bin, process.execPath)
+  assert.deepEqual(directLaunch.argv, [scriptPath, 'exec', 'say "hi" & calc %TEMP%'])
+
+  const npmCmd = path.join(dir, 'codex.cmd')
+  writeFileSync(npmCmd, '@ECHO off\r\n"%_prog%"  "%dp0%\\node_modules\\codex\\bin.js" %*\r\n')
+  const resolved = resolveWinBatchShim(npmCmd)
+  assert.ok(resolved)
+  assert.equal(resolved.prefixArgs[0], npmScript)
+  const npmLaunch = prepareDriverSpawn(npmCmd, ['exec', 'prompt "with" & | %PATH%'], { platform: 'win32' })
+  assert.equal(npmLaunch.shell, false)
+  assert.deepEqual(npmLaunch.argv, [npmScript, 'exec', 'prompt "with" & | %PATH%'])
+
+  const unknownCmd = path.join(dir, 'custom.cmd')
+  writeFileSync(unknownCmd, '@echo off\r\necho custom %*\r\n')
+  assert.throws(
+    () => prepareDriverSpawn(unknownCmd, ['exec', 'hello " & whoami'], { platform: 'win32' }),
+    { code: 'COLLAB_UNSAFE_BATCH_ARGS' },
+  )
+  assert.throws(
+    () => prepareDriverSpawn(unknownCmd, ['exec', '%COMSPEC%'], { platform: 'win32' }),
+    { code: 'COLLAB_UNSAFE_BATCH_ARGS' },
+  )
 })
