@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createStudio } from '../lib/studio.js'
 import { SshPool } from '../lib/pool.js'
+import { checkRealFixture } from './harness/ctest-evidence.js'
 import { startDiskWorkspace } from './harness/disk-workspace.js'
 import { elements, mountClient } from './harness/render.js'
 import { fileChange } from '../lib/file-changes.js'
@@ -174,7 +175,11 @@ const toolsReady = process.platform !== 'win32' && ['cmake', 'ctest'].every(bin 
   return v && (+v[1] > 3 || +v[1] === 3 && +v[2] >= 21)
 })
 test('turn review through Studio and SSH checks the actual snapshot and revalidates an untracked edit', { skip: !toolsReady, timeout: 30000 }, async t => {
-  const home = makeHome(t), root = mkdtempSync(join(home, "project's "))
+  await checkRealFixture(t, { home: makeHome(t) }, ({ home }) => checkProjectOverSSH(t, home))
+})
+
+async function checkProjectOverSSH(t, home) {
+  const root = mkdtempSync(join(home, "project's "))
   writeFileSync(join(root, 'CMakeLists.txt'), 'cmake_minimum_required(VERSION 3.21)\nproject(routing NONE)\nenable_testing()\nadd_test(NAME router.empty COMMAND "${CMAKE_COMMAND}" -E true)\n')
   const server = await startDiskWorkspace(root, { home })
   const pool = new SshPool({ host: '127.0.0.1', port: server.port, username: 'root', password: 'test-only',
@@ -230,4 +235,4 @@ test('turn review through Studio and SSH checks the actual snapshot and revalida
   assert.match(rejected.data.error, /inputs changed/i)
   assert.equal(rejected.data.replan, true)
   assert.equal((await send('ctestStart', { scope, token: preview.token, confirmed: true })).status, 409)
-})
+}
