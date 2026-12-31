@@ -1,6 +1,7 @@
 // Real DSH settings UI, isolated profile, loopback SSH; never uses user configuration.
 import * as fs from 'node:fs'
 import { e2ePort } from './lib/free-port.mjs'
+import { finishHostOnboarding } from './lib/host-onboarding.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import {spawn} from 'node:child_process'
@@ -39,16 +40,11 @@ try{
    const seed=()=>{if(!document.head)return false;const style=document.createElement('style');style.id='dsh-remote-chrome';style.textContent='.dsh-rw-btn:hover{opacity:.8}';document.head.appendChild(style);return true}
    if(!seed()){const observer=new MutationObserver(()=>{if(seed())observer.disconnect()});observer.observe(document,{childList:true,subtree:true})}
  })
- // Hosts render these optional prompts at different times. Keep the handlers
- // active until settings opens, including while the menu is waiting for clicks.
- const onboarding = ['继续','稍后配置'].map(name => page.getByRole('button',{name,exact:true}))
- onboarding.push(page.getByRole('dialog',{name:'开始使用',exact:true}).getByRole('button',{name:'关闭',exact:true}))
- for(const control of onboarding)await page.addLocatorHandler(control, async () => { await control.click() })
  await page.goto(url)
+ await finishHostOnboarding(page)
  await page.getByText('更多',{exact:true}).last().click()
  await page.getByText('设置',{exact:true}).click()
  await page.getByText('远程工作区',{exact:true}).first().click()
- for(const control of onboarding)await page.removeLocatorHandler(control)
  const settings=page.locator('[data-rw-settings]')
  const errors=[];page.on('pageerror',error=>errors.push(error.message))
  const writes=[];page.on('request',request=>{if(request.method()==='POST'&&request.url().includes('/dsh-remote/'))writes.push(new URL(request.url()).pathname)})

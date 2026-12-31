@@ -1,6 +1,7 @@
 // Actual workspace-directory picker, with an isolated profile and loopback SSH.
 import * as fs from 'node:fs'
 import { e2ePort } from './lib/free-port.mjs'
+import { finishHostOnboarding } from './lib/host-onboarding.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -52,9 +53,7 @@ try {
   page.setDefaultTimeout(process.platform === 'win32' ? 45000 : 12000)
   const errors = []; page.on('pageerror', error => errors.push(error.message))
   await page.goto(url)
-  for (const name of ['继续', '稍后配置']) await page.getByRole('button', { name, exact: true }).click({ timeout: process.platform === 'win32' ? 30000 : 1000 }).catch(() => {})
-  const intro = page.getByRole('dialog', { name: '开始使用', exact: true })
-  if (await intro.waitFor({ timeout: 5000 }).then(() => true, () => false)) await intro.getByRole('button', { name: '关闭', exact: true }).click()
+  await finishHostOnboarding(page)
   await page.getByRole('button', { name: '添加工作区', exact: true }).click()
   const picker = page.locator('[data-rw-dir-picker]')
   await picker.waitFor()
