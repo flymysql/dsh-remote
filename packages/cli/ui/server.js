@@ -15,6 +15,21 @@ const { createTaskHandoffStore, defaultUnidockHome } = await import(new URL('cor
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
 
+function rejectUntrustedUiRequest(req, port) {
+  if (req.headersDistinct.host?.length !== 1) return 'Untrusted Host header'
+  const authority = req.headers.host.toLowerCase()
+  const host = port === 80 ? authority.replace(/:80$/, '') : authority
+  const suffix = port === 80 ? '' : ':' + port
+  if (!['127.0.0.1', 'localhost', '[::1]'].some(name => host === name + suffix)) return 'Untrusted Host header'
+  const site = req.headers['sec-fetch-site']?.toLowerCase()
+  if (site !== undefined && site !== 'same-origin' && site !== 'none') return 'Cross-site request blocked'
+  // A browser serializes an Origin without credentials, path or query.
+  // Loopback aliases are separate origins and should not be mixed.
+  const origin = req.headers.origin
+  if (origin !== undefined && origin.toLowerCase() !== 'http://' + host) return 'Untrusted Origin header'
+  return ''
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data)
   res.writeHead(status, {
@@ -363,6 +378,11 @@ export async function startUiServer({
 
   const server = http.createServer(async (req, res) => {
     try {
+      const rejection = rejectUntrustedUiRequest(req, req.socket.localPort)
+      if (rejection) {
+        sendJson(res, 403, { ok: false, error: rejection })
+        return
+      }
       const url = new URL(req.url || '/', 'http://127.0.0.1')
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         res.writeHead(200, {
