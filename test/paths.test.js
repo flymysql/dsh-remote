@@ -102,6 +102,11 @@ test('relPathUnder', () => {
   assert.equal(relPathUnder('/a', '/b'), null)
   assert.equal(relPathUnder('D:\\a', 'D:\\a\\b'), 'b')
   assert.equal(relPathUnder('C:\\Users\\dev\\mirror', '/C:/Users/dev/mirror/docs/a.md'), 'docs/a.md')
+  // Issue #713: SFTP /X:/... paths with mixed backslashes and .. must collapse before boundary checks.
+  assert.equal(normalizeRemotePath('/D:/Work/..\\..\\Windows\\win.ini'), 'D:\\Windows\\win.ini')
+  assert.equal(toSftpPath('/D:/Work/..\\..\\Windows\\win.ini'), '/D:/Windows/win.ini')
+  assert.equal(relPathUnder('D:\\Work', '/D:/Work/..\\..\\Windows\\win.ini'), null)
+  assert.equal(relPathUnder('D:\\Work', '/D:/Work/sub\\..\\ok.txt'), 'ok.txt')
 })
 
 test('joinRemoteRel + resolveRemoteWorkspacePath maps mirrorDir paths and relative paths onto ws', () => {
