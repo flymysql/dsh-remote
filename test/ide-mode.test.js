@@ -214,13 +214,16 @@ test('a restored welcome tab owns its styles and routes only to the still-mounte
   const calls = []
   let mounted = 'remote-a'
   const controller = { mounted: { getSnapshot: () => mounted }, openTabIn: (...args) => calls.push(args) }
-  const React = { createElement: (tag, props, ...children) => ({ tag, props, children }) }
-  const active = { alias: 'linux', remotePath: '/long/project/under/development/current' }
+  const React = {
+    createElement: (tag, props, ...children) => ({ tag, props, children }),
+    useState: () => [0, () => {}], useEffect: () => {},
+  }
+  let active = { alias: 'linux', remotePath: '/long/project/under/development/current' }
   const code = section('    const WELCOME_CSS =', '    const REMOTE_IDE_CSS =') +
     section('    function WorkspaceIllustration()', '    function ensureRemoteIdeWelcome(')
-  const render = new Function('React', 'remoteIdeController', 'SIDEBAR_RIGHT', 'workspaceSummary', 'workspaceText',
+  const render = new Function('useMirrorForCwd', 'sessionCwdFor', 'React', 'remoteIdeController', 'SIDEBAR_RIGHT', 'workspaceSummary', 'workspaceText',
     'uiGlyph', 'openStudio', 'document', 'NATIVE_EXPLORER', 'T', 'FONT_SANS', 'FONT_MONO',
-    code + '\nreturn RemoteIdeWelcome')(React, controller, controller, () => active, key => key,
+    code + '\nreturn RemoteIdeWelcome')(() => {}, () => '', React, controller, controller, () => active, key => key,
     name => name, (...args) => calls.push(args), { querySelector: () => null }, 'files', {}, 'sans-serif', 'monospace')
   const [style, content] = render({ sessionId: mounted }).children
   assert.equal(style.tag, 'style')
@@ -239,4 +242,8 @@ test('a restored welcome tab owns its styles and routes only to the still-mounte
   assert.deepEqual(calls, [['remote-a', 'files'], ['remote-a', { tab: 'activity' }]])
   active.local = true
   assert.equal(render({ sessionId: mounted }).children[1].children[3].children.filter(Boolean).length, 1)
+  active = null
+  const cold = render({ sessionId: mounted }).children[1].children
+  assert.equal(cold[1].children[0], 'ide.welcome')
+  assert.deepEqual(cold[3].children.filter(Boolean).map(b => b.props['data-rw-welcome-action']), ['files'])
 })

@@ -117,6 +117,8 @@ try {
     assert.ok(layout.titleSize >= 16 && layout.titleSize <= 24 && layout.fits, JSON.stringify(layout))
   }
   await checkWelcome()
+  await welcome.getByRole('button', { name: '浏览项目文件', exact: true }).click()
+  await page.locator('[data-rw-ide-tree] [data-rw-tree-row]:focus').waitFor()
   // The tab belongs to the native sidebar. Leaving IDE removes the overlay
   // stylesheet while preserving the tab and its own layout.
   await page.locator('[data-rw-ide-exit]').click()
