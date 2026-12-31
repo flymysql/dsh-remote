@@ -2,6 +2,22 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.8.2 — 2026-12-31
+
+### 任务恢复与结果核实
+
+- 修复流水线在启动回执丢失后将已启动步骤标为跳过的问题。取消后续调度时按原任务编号核实。进程退出未确认时保留记录和日志入口，避免自动重复执行。旧版已具备启动条件的排队步骤会先核实。预览计划时拒绝无效的超时时间。
+- 工作记录分别展示测试日志中的通过、失败和跳过项。最近一次构建失败时不再沿用上次通过数。连接中断后提示实时状态不可用，支持重新核实。
+- 无项目声明或 Git 来源时，项目记忆按 SSH 工作区隔离，写入后可离线检索。旧版仅按路径保存的条目需手动核实归属。满池提示显示文件数和可见条数。
+- 补充回环 SSH、取消、恢复、记忆和界面回归。CTest 样例失败时在清理前保留脱敏诊断。DSH 兼容范围与 Unidock 0.4.0 保持不变。
+
+### Workflow recovery and accurate status
+
+- Reconcile the original job after a lost launch reply. Cancelling a schedule checks the worker before reporting its exit. Unconfirmed jobs keep their records and log access. Reject invalid timeouts before submission.
+- Separate observed test output from project checks. Show skipped tests and unavailable live status. A later failed build no longer inherits an earlier passing count.
+- Keep project memories without a declaration or Git origin scoped to the SSH workspace and available offline. Review older path-based entries before moving them. Capacity errors show stored and visible counts.
+- Added loopback SSH, recovery, memory and UI regressions, plus redacted CTest fixture diagnostics before cleanup. DSH compatibility and Unidock 0.4.0 are unchanged.
+
 ## 2.8.1 — 2026-12-31
 
 ### 远程工作区界面

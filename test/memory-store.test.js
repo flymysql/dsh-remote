@@ -12,7 +12,7 @@ import {
   sanitizeSegment, memoryMachineId, normalizeGitRemoteUrl, declaredProjectSlug,
   resolveProjectIdentity, scanSecrets, scoreEntry,
   buildMemoryRecallMessage, buildMemoryDigestSuggestionMessage,
-  MEMORY_MESSAGE_KIND, MEMORY_ENTRY_MAX_BYTES,
+  MEMORY_MESSAGE_KIND, MEMORY_ENTRY_MAX_BYTES, MEMORY_SCOPE_LIMIT,
 } from '../lib/memory-store.js'
 
 const hub = () => mkdtempSync(path.join(tmpdir(), 'dsh-memory-store-'))
@@ -81,12 +81,14 @@ test('normalizeGitRemoteUrl maps every spelling to one project key', () => {
   assert.equal(normalizeGitRemoteUrl(''), '')
 })
 
-test('resolveProjectIdentity order: declared > git > hash fallback', () => {
-  assert.deepEqual(resolveProjectIdentity({ declared: 'myproj', gitUrl: 'https://x/y.git', workspaceBase: '/w' }), { id: 'myproj', source: 'declared' })
-  // '!!!' sanitizes to '' — not a usable declaration, so the git remote wins.
-  assert.deepEqual(resolveProjectIdentity({ declared: '!!!', gitUrl: 'https://x/y.git', workspaceBase: '/w' }), { id: 'x-y', source: 'git' })
-  const fb = resolveProjectIdentity({ workspaceBase: '/root/work/proj', hash: (s) => 'h' + s.length })
-  assert.deepEqual(fb, { id: 'ws-h15', source: 'fallback' })
+test('resolveProjectIdentity order: declared > git > workspace identity, never path alone', () => {
+  const workspaceId = 'ws_' + 'a'.repeat(24)
+  const gitUrl = 'https://x/y.git'
+  assert.deepEqual(resolveProjectIdentity({ declared: 'myproj', gitUrl, workspaceId }), { id: 'myproj', source: 'declared' })
+  assert.deepEqual(resolveProjectIdentity({ declared: '!!!', gitUrl, workspaceId }), { id: 'x-y', source: 'git' })
+  assert.deepEqual(resolveProjectIdentity({ workspaceId }), { id: 'ws-' + 'a'.repeat(24), source: 'fallback' })
+  assert.deepEqual(resolveProjectIdentity({ workspaceBase: '/root/work/proj' }), { id: '', source: 'none' })
+  assert.deepEqual(resolveProjectIdentity({ workspaceId: 'ws_bad' }), { id: '', source: 'none' })
   assert.deepEqual(resolveProjectIdentity({}), { id: '', source: 'none' })
   assert.equal(declaredProjectSlug('My_Proj-01'), 'my_proj-01')
   assert.equal(declaredProjectSlug('no spaces'), 'no-spaces')
@@ -124,6 +126,31 @@ test('write validates scope, identity and size', () => {
   assert.throws(() => store.write({ content: 'x', scope: 'project' }), /project scope needs a project identity/)
   assert.throws(() => store.write({ content: 'x', scope: 'machine' }), /machine scope needs a machine identity/)
   assert.throws(() => store.write({ content: 'x'.repeat(MEMORY_ENTRY_MAX_BYTES + 1), scope: 'global' }), /exceeds/)
+})
+
+test('a full pool reports file and visible counts and never recommends another superseding write', (t) => {
+  const dir = hub()
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const store = createMemoryStore({ hubDir: dir })
+  const pool = path.join(dir, 'global')
+  mkdirSync(pool)
+  let previous = ''
+  // Seed an immutable chain directly, avoiding 2,000 quadratic scans.
+  for (let i = 0; i < MEMORY_SCOPE_LIMIT - 1; i++) {
+    const id = '20261130-100003-' + i.toString(16).padStart(6, '0')
+    writeFileSync(path.join(pool, id + '.md'),
+      `---\nid: ${id}\nscope: global\nsupersedes: "${previous}"\n---\n\nentry ${i}\n`)
+    previous = id
+  }
+  const last = store.write({ scope: 'global', content: 'newest', supersedes: previous })
+  assert.throws(() => store.write({ scope: 'global', content: 'replacement', supersedes: last.id }), (err) => {
+    assert.match(err.message, new RegExp('files: ' + MEMORY_SCOPE_LIMIT + ', visible entries: 1'))
+    assert.match(err.message, /back up the hub/)
+    assert.doesNotMatch(err.message, /rw_memory_list|supersedes first/)
+    return true
+  })
+  assert.equal(readdirSync(pool).length, MEMORY_SCOPE_LIMIT)
+  assert.equal(existsSync(path.join(pool, last.id + '.md')), true)
 })
 
 test('search scores tags above body and hides superseded entries', () => {

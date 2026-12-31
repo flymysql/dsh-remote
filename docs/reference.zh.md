@@ -114,7 +114,7 @@ Git 页签可见时，每 15 秒以及窗口重新获得焦点时检查一次。
 - **远程会话的终端开箱即在远端**（`0.8.75+`）—— 侧栏终端的 shell 菜单里有插件贡献的 **remote ssh**：按 cwd 智能路由（远程镜像 → `ssh` 进远端工作目录；本地会话 → 自动回落本地 shell），在没人占位时它还是**默认 shell**。已保存的密码由本机凭据桥自动应答（`0.8.81+`，含操作系统钥匙串里的），不会再每次开终端都问一遍 `password:`。
 - **远程文件预览带行号与语法高亮**（`0.8.86+`）—— 代码文件用宿主自家的 Shiki 引擎着色；AI 回答里的 `文件:行号`（或 `#L行号`）链接点开直接落到那一行并闪烁提示。
 - **远程项目技能无需先同步**（issue #120）—— 远程工作区的 `.dsh/skills` 与 `.agents/skills` 会直接进入 DSH 技能目录，支持目录型 `SKILL.md` 和顶层 `.md`，完整正文按需经 SFTP 加载；同名时远端内容优先于本地镜像副本。技能里引用相邻资源时用 `rw_list_dir` / `rw_read_file` 读取。写入、推送、autoPush 会立即失效目录缓存；后台或外部进程的修改由每 5 分钟一次的**只失效、不联网**刷新兜底，不会制造定时 SFTP 流量。普通本地会话仍只使用宿主原有技能目录。
-- **跨会话 / 跨工作区 / 跨机器的共享记忆** —— 本地 hub（默认 `$DSH_HOME/remote-memory`，追加式 Markdown 条目）让任意会话沉淀的经验在下次会话开箱可召回：远程会话启动时自动注入该项目/机器的最近记忆，`rw_memory_write` / `rw_memory_search` / `rw_memory_list` 随时可读写；项目身份机器无关（工作区里 `.dsh-memory/project.json` 声明 > git remote 归一化 > 路径哈希兑底），所以在机器 A 上写的项目记忆，换到机器 B 打开同一项目时直接可见。写入前有凭据红线扫描（记忆会被同步共享，密钥一律拒写）；机器级条目默认不参与同步。可选同步：`memory.gitRemote` 把 hub 变成 git 仓库（多台本地主机共享，条目不可变故合并恒为并集）；`rw_memory_peer` 经 SFTP 与远端自治 agent 的 `~/.dsh/memory` 互推（union 合并）；`rw_memory_export` 把项目记忆导出成工作区里的 `.dsh/MEMORY.md` 便携副本。
+- **跨会话 / 跨工作区 / 跨机器的共享记忆** —— 本地 hub（默认 `$DSH_HOME/remote-memory`，追加式 Markdown 条目）让任意会话沉淀的经验在下次会话开箱可召回：远程会话启动时自动注入该项目/机器的最近记忆，`rw_memory_write` / `rw_memory_search` / `rw_memory_list` 随时可读写。若已声明 `.dsh-memory/project.json` 或识别到相同的 Git 来源，项目记忆可跨机器共享。否则记忆仅在当前 SSH 工作区内可见，可离线检索。旧的路径池需手动核实归属。写入前有凭据红线扫描（记忆会被同步共享，密钥一律拒写）；机器级条目默认不参与同步。可选同步：`memory.gitRemote` 把 hub 变成 git 仓库（多台本地主机共享，条目不可变故合并恒为并集）；`rw_memory_peer` 经 SFTP 与远端自治 agent 的 `~/.dsh/memory` 互推（union 合并）；`rw_memory_export` 把项目记忆导出成工作区里的 `.dsh/MEMORY.md` 便携副本。
 - **把远端机器的 DSH 界面挂到本机**（`0.8.36+`）—— 不用在远端开任何端口：插件主动 SSH 连过去，在远端**只监听 `127.0.0.1`** 地起一个 `dsh web`，再把端口经隧道搬回本机的一个 loopback 端口。地址带一次性登录令牌，只在本机这次跳转里用一次。
 - **审计日志可以在本机直接打开** —— 面板里预览最近条目，另有「打开日志文件」「在文件夹中显示」直接调用本机程序打开那个日志（日志在运行 DSH 的机器上，浏览器打不开它）。
 - **远端跨平台** —— 文件访问走 SFTP 协议层（不依赖 POSIX shell），Linux/macOS/Windows 远端都能列/读/写/搜索/同步。
@@ -139,11 +139,11 @@ Git 页签可见时，每 15 秒以及窗口重新获得焦点时检查一次。
 
 DSH 0.4.0-rc.2 从 dsh-remote 2.6.1 起获得支持。如需回退到 2.6.1，可继续使用 rc.2，但该版本不含 SVN 面板和 #701 切换修复。
 
-**DSH 0.4.0-rc.1、0.4.0-alpha.3 和 0.4.0-alpha.2** 需要 dsh-remote 2.2.1 或明确支持对应宿主的后续版本（[#664](https://github.com/flymysql/dsh-remote/issues/664)）。如果插件市场选中了 2.2.0，请在「添加插件」中输入 `dsh-remote@2.8.1`。Web 用户可在本机运行 `dsh plugin --profile web add --save-exact dsh-remote@2.8.1`。安装后重启 DSH 并刷新页面。对 0.4.0-alpha.1 的支持始于 2.2.0。
+**DSH 0.4.0-rc.1、0.4.0-alpha.3 和 0.4.0-alpha.2** 需要 dsh-remote 2.2.1 或明确支持对应宿主的后续版本（[#664](https://github.com/flymysql/dsh-remote/issues/664)）。如果插件市场选中了 2.2.0，请在「添加插件」中输入 `dsh-remote@2.8.2`。Web 用户可在本机运行 `dsh plugin --profile web add --save-exact dsh-remote@2.8.2`。安装后重启 DSH 并刷新页面。对 0.4.0-alpha.1 的支持始于 2.2.0。
 
 2.2.1 适配了 DSH 新的工作区根目录列表。即使工作区包含多个目录，内置文件浏览器也能从对应的远端读取文件。显式指定主机 ID 的请求仍由 DSH 处理。编辑工作区时可以选择远程目录，会话的「环境」栏会显示绑定的 SSH 主机和目录。
 
-**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.8.1`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.8.1`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
+**DSH 0.3.0-rc.4 拒绝安装 2.0.0（[#461](https://github.com/flymysql/dsh-remote/issues/461)）**。桌面端打开「插件 → 添加插件」，输入 `dsh-remote@2.8.2`。Web 端运行 `dsh plugin --profile web add --save-exact dsh-remote@2.8.2`。安装后重启 DSH。2.0.1 已支持 rc.4，无需关闭版本检查。
 
 **DSH 0.3.0-rc.3 提示 1.6.11 不兼容（[#453](https://github.com/flymysql/dsh-remote/issues/453)）**。pnpm 默认有 [24 小时的发布等待期](https://pnpm.io/settings/dependency-resolution#minimumreleaseage)。在此期间，只填包名或加 `@latest` 都可能选到旧版。用 `dsh-remote@2` 将范围限定在 2.x，或在「添加插件」的「包名或地址」中指定 `dsh-remote@2.0.0`。`dsh-remote@1.6.12` 也支持 rc.3，但默认开启的插件自动更新可能将其升级到 2.x。若环境严格执行等待期，请等所选版本满足要求后重试，无需关闭兼容性检查。
 

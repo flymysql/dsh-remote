@@ -79,9 +79,9 @@ supersedes: 20260801-xx   # 可选：取代旧条目（软链，不做物理删�
 
 1. **显式声明**：workspace 根下 `.dsh-memory/project.json`（`{"project": "myproj"}`）——用户可编辑、随 mirror 同步、跨机器自动一致；一次声明全局生效。
 2. **git remote 归一化**：无声明时读 workspace 的 git remote URL，归一化（去协议/用户名/`.git`）取 `host/owner/repo`；同一仓库多台机器克隆天然同 ID。
-3. **兜底**：`shortHash(basename(workspace-path))`（复用 `paths.js` 的 shortHash），并在召回结果里提示"建议放一个 project.json 固定身份"。
+3. **临时范围**。无法确认项目来源时，新条目使用当前 SSH 工作区标识，区分主机、别名、账号、端口和工作区路径。会话召回、搜索和列表可离线读取同一范围。旧版仅按路径命名的池不会自动导入。
 
-本地 mirror 的 `.dsh-remote-meta.json` 已存机器身份 + 远端路径，project ID 解析结果**缓存进 meta**，避免每次 git 探测。
+本地镜像可缓存稳定项目标识。新增项目声明或识别出 Git 来源后，原临时池独立保留，请核实条目归属再手动转移。更正条目会追加文件。每个池最多 2,000 个条目文件，满池后请先备份，检查各同步副本，再将不再需要的文件移出记忆库。
 
 ### 3.3 机器身份
 

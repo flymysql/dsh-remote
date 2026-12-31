@@ -2,7 +2,7 @@
 //  1) op: "containers" must not crash with TypeError when STATE is None
 //  2) checkpoint inside a Studio worktree must snapshot files instead of skipping all
 //  3) cherryContinue / revertContinue must not launch an interactive Git editor
-//  4) StudioFlows stopping must settle and allow deletion if target session is gone/changed
+//  4) StudioFlows stopping must settle if a target session vanishes; retain unresolved jobs until checked
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -98,7 +98,7 @@ test('cherryContinue and revertContinue succeed non-interactively even with a fa
   assert.equal(cont.ok, true, `cherryContinue must not fail on GIT_EDITOR=false: ${cont.error}`)
 })
 
-test('StudioFlows settles from stopping to cancelled and allows deletion when step session vanishes', async (t) => {
+test('StudioFlows cancels the schedule when a step session vanishes and retains the job until rechecked', async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), 'dsh-flows-525-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   let sessionAlive = true
@@ -108,7 +108,7 @@ test('StudioFlows settles from stopping to cancelled and allows deletion when st
       scope: 'scope-a',
       async run(req) {
         if (req.op === 'launch') return { status: 'running' }
-        if (req.op === 'log') return { status: 'running' }
+        if (req.op === 'log') return { id: req.id, kind: 'task', status: 'succeeded', exitCode: 0 }
         return { status: 'stopping' }
       },
     }
@@ -133,6 +133,16 @@ test('StudioFlows settles from stopping to cancelled and allows deletion when st
   assert.equal(settled.state, 'cancelled')
   assert.equal(settled.steps[0].status, 'unknown')
   assert.match(settled.steps[0].error, /Remote stop unconfirmed/)
+  assert.equal(settled.stopUnconfirmed, true)
+  assert.throws(() => flows.change('owner-1', flow.id, true), /unconfirmed/)
+  const originalId = settled.steps[0].id
+  sessionAlive = true
+  flows.change('owner-1', flow.id, false)
+  await flows.tick()
+  assert.equal(settled.steps[0].id, originalId)
+  assert.equal(settled.steps[0].status, 'succeeded')
+  assert.equal(settled.stopUnconfirmed, undefined)
+  assert.equal(settled.warning, undefined)
   assert.doesNotThrow(() => flows.change('owner-1', flow.id, true))
   assert.equal(flows.list('owner-1').length, 0)
 })
