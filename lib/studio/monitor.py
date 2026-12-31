@@ -18,8 +18,10 @@ from pathlib import Path
 
 folder = Path(sys.argv[1])
 options = json.loads(sys.stdin.buffer.read())
-head_limit = int(options.get("headLimit") or (2 * 1024 * 1024))
-tail_limit = int(options.get("tailLimit") or (6 * 1024 * 1024))
+raw_head = options.get("headLimit")
+raw_tail = options.get("tailLimit")
+head_limit = max(0, int(2 * 1024 * 1024 if raw_head is None else raw_head))
+tail_limit = max(0, int(6 * 1024 * 1024 if raw_tail is None else raw_tail))
 limit = head_limit + tail_limit
 started = time.time()
 total = 0
