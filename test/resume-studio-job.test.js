@@ -52,6 +52,7 @@ function fixture(t, options = {}) {
         if (options.missing) return reply({ ok: false, error: 'No such task' })
         return reply({ ...(options.job || job), chunk: data.metadataOnly ? '' : btoa('saved log'), offset: 9 })
       }
+      if (data.op === options.offline) return reply({ ok: false, error: 'unavailable' })
       if (data.op === 'flows') return reply({ flows: options.flows })
       if (['stopFlow', 'serviceStop', 'cancel'].includes(data.op)) return reply({ id: data.id })
       if (data.op === 'jobs') return reply({ jobs: options.jobs || [job] })
@@ -309,7 +310,7 @@ async function previewRuns(t, options) {
   ui.buttons(activity).find(b => b.el.props['data-rw-view'] === 'runtime').el.props.onClick()
   const active = ui.components(await render()).find(c => c.type.name === 'ActiveRuns')
   ui.resetState()
-  const runs = () => ui.settleComponent(active.type, active.props)
+  const runs = (props = {}) => ui.settleComponent(active.type, { ...active.props, ...props })
   const tree = await runs()
   return { ui, calls, tree, runs }
 }
@@ -358,4 +359,53 @@ test('preview offers a stop only for owned, authorized services and never restar
   await ui.button(await runs(), /确认停止/).el.props.onClick()
   assert.deepEqual(calls.filter(c => c.op === 'serviceStop').map(c => c.id), [job.id])
   assert.equal(calls.some(c => /Restart|Start|launch/.test(c.op)), false)
+})
+
+test('an empty preview discovers new runs on focus, quiet polls and turn changes without launching', async t => {
+  const options = { jobs: [], flows: [] }
+  const { ui, tree, runs, calls } = await previewRuns(t, options)
+  assert.equal(tree, null)
+  const count = () => calls.filter(c => c.op === 'jobs').length
+  const initial = count()
+  ui.timers.flush(8000)
+  await ui.tick()
+  assert.equal(count(), initial)
+  options.jobs = [{ ...job, status: 'running' }]
+  ui.timers.flush(30000)
+  await ui.tick()
+  assert.ok(ui.button(await runs(), /^停止$/))
+  assert.equal(count(), initial + 1)
+  options.jobs = []
+  ui.dispatchWindowEvent('focus')
+  await ui.tick()
+  assert.equal(await runs(), null)
+  assert.equal(count(), initial + 2)
+  options.jobs = [{ ...job, status: 'running' }]
+  assert.ok(ui.button(await runs({ latestTurn: 2 }), /^停止$/))
+  assert.equal(count(), initial + 3)
+  await runs({ visible: false, latestTurn: 2 })
+  ui.dispatchWindowEvent('focus')
+  ui.timers.flush(30000)
+  await ui.tick()
+  assert.equal(count(), initial + 3)
+  assert.ok(!calls.some(c => ['launch', 'startFlow', 'cancel', 'stopFlow'].includes(c.op)))
+})
+
+test('a failed preview query retains the other list and lets the user retry safely', async t => {
+  const options = { jobs: [{ ...job, status: 'running' }], flows: [], offline: 'flows' }
+  const { ui, tree, runs, calls } = await previewRuns(t, options)
+  assert.ok(ui.button(tree, /^停止$/))
+  assert.match(ui.textOf(tree), /流水线.*读取失败/)
+  options.offline = null
+  ui.button(tree, /^重试$/).el.props.onClick()
+  const ready = await runs()
+  assert.doesNotMatch(ui.textOf(ready), /读取失败/)
+  ui.button(ready, /^停止$/).el.props.onClick()
+  await runs()
+  const before = calls.length
+  ui.dispatchWindowEvent('focus')
+  ui.timers.flush(30000)
+  await ui.tick()
+  assert.equal(calls.length, before)
+  assert.ok(ui.button(await runs(), /^确认停止$/))
 })

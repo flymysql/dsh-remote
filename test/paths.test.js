@@ -102,6 +102,8 @@ test('relPathUnder', () => {
   assert.equal(relPathUnder('/a', '/b'), null)
   assert.equal(relPathUnder('D:\\a', 'D:\\a\\b'), 'b')
   assert.equal(relPathUnder('C:\\Users\\dev\\mirror', '/C:/Users/dev/mirror/docs/a.md'), 'docs/a.md')
+  // #713: an in-workspace parent segment still resolves to its actual file.
+  assert.equal(relPathUnder('D:\\Work', '/D:/Work/sub\\..\\ok.txt'), 'ok.txt')
 })
 
 test('joinRemoteRel + resolveRemoteWorkspacePath maps mirrorDir paths and relative paths onto ws', () => {

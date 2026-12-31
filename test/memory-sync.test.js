@@ -46,7 +46,7 @@ test('git sync bootstraps a repo, wires the remote, then pull --rebase + push', 
   const commitAt = log.findIndex((c) => c.includes(' commit -m '))
   assert.ok(addAt >= 0 && commitAt > addAt, 'add -A strictly before commit')
   const pull = log.findIndex((c) => c.startsWith('pull --rebase'))
-  const push = log.findIndex((c) => c === 'push -u origin main')
+  const push = log.findIndex((c) => c === 'push -u -- origin main')
   assert.ok(pull >= 0 && push > pull, 'pull --rebase strictly before push')
   assert.ok(log.some((c) => c.includes('user.name=dsh-remote')), 'commit identity via -c, never the user gitconfig')
   rmSync(dir, { recursive: true, force: true })
@@ -89,7 +89,7 @@ test('git sync updates a changed remote url and reports a hard push failure', as
     },
   })
   assert.equal((await syncer.sync()).ok, true)
-  assert.deepEqual(setUrl, ['remote set-url origin https://new.invalid/mem.git'])
+  assert.deepEqual(setUrl, ['remote set-url -- origin https://new.invalid/mem.git'])
 
   syncer = createGitSyncer({
     hubDir: dir,
@@ -103,6 +103,56 @@ test('git sync updates a changed remote url and reports a hard push failure', as
   assert.equal(failed.ok, false)
   assert.match(failed.error, /permission denied/)
   rmSync(dir, { recursive: true, force: true })
+})
+
+test('git sync rejects option-like and dangerous-protocol remote/branch values (#721)', async () => {
+  const dir = hub()
+  const called = []
+  const spawn = (args) => { called.push(args); return Promise.resolve({ code: 0, stdout: '', stderr: '' }) }
+  for (const remote of ['--upload-pack=id', 'ext::sh -c id', 'fd::3/repo', 'helper::repo',
+    'unapproved://service', 'bad\n', ' leading', 'ssh://invalid host/memory', 'external_helper::repo', {}]) {
+    const res = await createGitSyncer({ hubDir: dir, remote, spawn }).sync()
+    assert.equal(res.ok, false)
+    assert.match(res.error, /unsafe git remote/)
+  }
+  for (const branch of ['--upload-pack=id', '../escape', 'bad.lock', 'tmp.lock/nested',
+    'name/.hidden', 'name/rev.', 'name//branch', 'local:remote', 'HEAD', 'name@{0}', 'a b', {}]) {
+    const res = await createGitSyncer({ hubDir: dir, remote: 'https://example.invalid/mem.git', branch, spawn }).sync()
+    assert.equal(res.ok, false)
+    assert.match(res.error, /unsafe git branch/)
+  }
+  assert.equal(called.length, 0)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('git sync preserves legitimate paths and branches as separate operands (#721)', async t => {
+  const dir = hub()
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const branch = '_team/协作'
+  for (const remote of ['ssh://git@example.invalid/team/hub', 'git@example.invalid:team/hub', 'git@[::1]:team/hub',
+    'https://example.invalid/hub', 'C:\\Team Work\\hub', '../Team Work/hub', '/tmp/记忆 同步.git']) {
+    const calls = []
+    const spawn = async args => {
+      calls.push(args)
+      return { code: args[1] === 'get-url' ? 1 : 0, stdout: '', stderr: '' }
+    }
+    const result = await createGitSyncer({ hubDir: dir, remote, branch, spawn }).sync()
+    assert.equal(result.ok, true, remote)
+    assert.deepEqual(calls.find(a => a[1] === 'add'), ['remote', 'add', '--', 'origin', remote])
+    assert.deepEqual(calls.find(a => a[0] === 'pull').slice(-3), ['--', 'origin', branch])
+    assert.deepEqual(calls.at(-1), ['push', '-u', '--', 'origin', branch])
+  }
+})
+
+test('git sync refuses to pull or push to the old remote after a failed update (#721)', async t => {
+  const dir = hub()
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const log = []
+  const spawn = fakeSpawn(log, { 'remote set-url': { code: 1, stdout: '', stderr: 'denied' } })
+  const result = await createGitSyncer({ hubDir: dir, remote: 'new', spawn }).sync()
+  assert.equal(result.ok, false)
+  assert.match(result.error, /set-url failed/)
+  assert.equal(log.some(cmd => /^(pull|push) /.test(cmd)), false)
 })
 
 test('git sync serializes: queued syncs never interleave their sequences', async () => {

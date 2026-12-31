@@ -240,3 +240,31 @@ async function checkProjectOverSSH(t, home) {
   assert.equal(rejected.data.replan, true)
   assert.equal((await send('ctestStart', { scope, token: preview.token, confirmed: true })).status, 409)
 }
+
+test('only a typed rejection before dispatch frees the preview, including an unavailable task index', async t => {
+  const id = 'a'.repeat(32)
+  for (const [status, replan, retry] of [[503, true, true], [409, true, true], [503, false, false], [500, true, false]]) {
+    const { action, render, text, calls, store } = reviewClient(t, async q => {
+      if (q.op === 'ctestStart') return { status, data: { ok: false, replan, error: 'service unavailable' } }
+      const data = q.op === 'info' ? { scope: 's', host: 'box', workspace: '/code', sessionId: 'alpha' }
+        : q.op === 'ctestPlan' ? { command: 'cmake', digest: 'b'.repeat(64), files: 1, bytes: 12, jobId: id, token: 'once' }
+        : { job: null }
+      return { status: 200, data: { ...data, ok: true } }
+    })
+    await action(await render(), 'plan')()
+    await action(await render(), 'start')()
+    const tree = await render()
+    assert.equal(!!action(tree, 'plan'), retry)
+    assert.equal(!!action(tree, 'log'), !retry)
+    assert.equal([...store.values()].some(value => value.includes(id)), !retry)
+    if (retry) {
+      assert.match(text(tree), status === 503 ? /task index/i : /preview expired/i)
+      await action(tree, 'plan')()
+      assert.ok(action(await render(), 'start'))
+    } else {
+      await action(tree, 'refresh')()
+      assert.equal(calls.at(-1).id, id)
+    }
+    assert.equal(calls.filter(c => c.op === 'ctestStart').length, 1)
+  }
+})

@@ -57,7 +57,10 @@ def _read_job_log(task, offset, follow, limit=49152):
         head, tail = task / "output", task / "tail"
         head_len = head.stat().st_size if head.exists() else 0
         tail_len = tail.stat().st_size if tail.exists() else 0
-        gap = max(0, int(meta.get("omittedBytes") or 0)) if tail_len else 0
+        # A disabled tail has no file, but its omitted bytes still advance the
+        # original log cursor. Legacy head-only logs lack split-buffer metadata.
+        split = tail_len or meta.get("tailBytes") == 0
+        gap = max(0, int(meta.get("omittedBytes") or 0)) if split else 0
         tail_start = head_len + gap
         end = tail_start + tail_len
 
@@ -70,7 +73,9 @@ def _read_job_log(task, offset, follow, limit=49152):
         prefix = b""
         # Leave room for the gap notice and UTF-8 alignment.
         notice_space = 128
-        if follow and end - offset > limit:
+        # Without a retained tail, jumping over the gap would hide the only
+        # readable bytes. Return the head and its trailing omission notice.
+        if follow and end - offset > limit and (tail_len or not gap):
             # A live viewer or a handoff needs the latest page immediately.
             cursor = max(tail_start if gap else 0, end - limit + notice_space)
         elif gap and offset < tail_start:
@@ -99,7 +104,9 @@ def _read_job_log(task, offset, follow, limit=49152):
                     break
                 data = data[1:]
                 skipped += 1
-            reason = "between head and tail" if gap and cursor == tail_start else "before latest page"
+            reason = "before latest page"
+            if gap and cursor == tail_start:
+                reason = "between head and tail" if tail_len else "at end of log"
             prefix += f"\n\n--- [unidock log truncated: {skipped} bytes omitted {reason}] ---\n\n".encode()
         return reply(next_offset, prefix + data, skipped)
 

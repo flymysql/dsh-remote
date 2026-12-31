@@ -2,6 +2,24 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.9.1 — 2026-12-31
+
+### 远端访问和任务状态
+
+- 修复 Windows SFTP 盘符路径的工作区边界判断。Windows 跨 Agent 调度直接启动已识别的程序，拒绝未知批处理包装脚本。
+- 协作任务日志在返回前统一脱敏。Web 连接日志仅限远端用户访问。校验记忆同步的 Git 配置，并保护并发写入的 SSH 主机密钥记录。
+- 明确 SSH 预检参数顺序。日志的头部和尾部保留上限可分别设为零，读取位置和截断统计仍按原始输出计算。
+- 任务索引不可写时，明确提示检查未启动，可以重新预览。回执不明时只核实原任务。预览页自动获取后来开始的任务，部分读取失败时保留已有结果并支持重试。
+- 配套 [Unidock 0.4.1](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md) 收紧本地看板的访问范围。请单独升级自装的全局 CLI。详见[升级说明](https://github.com/flymysql/dsh-remote/blob/main/docs/migration-1.0.md)。
+
+### Remote access and task status
+
+- Normalize Windows SFTP drive paths before checking workspace writes. Launch recognized Windows agent programs directly and reject unsupported batch wrappers.
+- Redact collaboration log tails, restrict Web attach logs to their owner, check Git sync settings and coordinate concurrent SSH host key updates.
+- Clarify SSH preflight argument order. Respect zero log limits and preserve byte offsets across truncated output.
+- Retry a preview when the task index prevented submission. Check the original job if the acknowledgement was lost. The preview discovers new jobs and lets you retry partial reads.
+- Update separately installed CLIs to [Unidock 0.4.1](https://github.com/flymysql/dsh-remote/blob/main/docs/unidock.md) for the local board access checks.
+
 ## 2.9.0 — 2026-12-31
 
 ### 继续上次的工作

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import http from 'node:http'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -109,10 +110,46 @@ test('unidock ui serves loopback minimalist board with CSP, live sessions, bindi
   })
   assert.equal(forbidden.status, 403)
 
+  const host = '127.0.0.1:' + ui.port
+  const rawReq = (reqPath, headers, body) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: ui.port, path: reqPath,
+      method: body ? 'POST' : 'GET', headers }, (res) => {
+      res.resume()
+      res.on('end', () => resolve(res.statusCode))
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+  const cancel = JSON.stringify({ sessionId: session.sessionId, runId: started.run.runId })
+  for (const headers of [
+    { Host: 'example.invalid:' + ui.port }, { Host: 'localhost' },
+    { Host: host, Origin: 'http://localhost:' + ui.port },
+    { Host: host, Origin: 'http://example.invalid' }, { Host: host, Origin: 'null' },
+    { Host: host, 'Sec-Fetch-Site': 'cross-site' }, { Host: host, 'Sec-Fetch-Site': 'same-site' },
+  ]) {
+    assert.equal(await rawReq('/', headers), 403)
+    assert.equal(await rawReq('/api/state', headers), 403)
+    assert.equal(await rawReq('/api/cancel', { ...headers, 'X-Unidock-UI': '1', 'Content-Type': 'application/json' }, cancel), 403)
+  }
+  assert.equal(dispatcher.getRun(session.sessionId, started.run.runId).status, 'running')
+  for (const name of ['localhost', '[::1]', '127.0.0.1']) {
+    const alias = name + ':' + ui.port
+    assert.equal(await rawReq('/api/state', { Host: alias, Origin: 'http://' + alias, 'Sec-Fetch-Site': 'same-origin' }), 200)
+  }
+
+  // Reading a shortened tail must still account for its original context.
+  writeFileSync(started.run.logFile, 'ghp_' + 'abcdefgh12345678'.repeat(2) + ' '.repeat(2380))
+  const redacted = await (await fetch(ui.url + 'api/state')).json()
+  assert.equal(redacted.sessions[0].runs[0].logTailRedacted, true)
+  assert.doesNotMatch(JSON.stringify(redacted), /abcdefgh12345678/)
+  writeFileSync(started.run.logFile, 'normal output')
+  const normal = await (await fetch(ui.url + 'api/state')).json()
+  assert.equal(normal.sessions[0].runs[0].logTail, 'normal output')
+
   // Authorized cancel terminates the live worker cleanly
   const cancelled = await fetch(ui.url + 'api/cancel', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Unidock-UI': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-Unidock-UI': '1', Origin: 'http://' + host },
     body: JSON.stringify({ sessionId: session.sessionId, runId: started.run.runId }),
   })
   assert.equal(cancelled.status, 200)

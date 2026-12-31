@@ -57,7 +57,9 @@ async function verifyDispatch(pkg, home, run) {
   const owner = createCollabDispatcher({
     rootDir, collabStore, unidockHome: home, env: { UNIDOCK_AGENT_CODEX_BIN: process.execPath },
     spawnImpl(file, args, options) {
-      const child = spawn(process.execPath, ['-e', 'process.exit(0)'], options)
+      // Force the tail boundary to cut through a synthetic marker.
+      const output = "process.stdout.write('ghp_' + '0123456789abcdef'.repeat(2) + ' '.repeat(3990))"
+      const child = spawn(process.execPath, ['-e', output], options)
       child.once('exit', () => {
         // Read synchronously to hold close until the second process has observed the run.
         try { interim = read(options.env.UNIDOCK_DISPATCH_RUN) } catch (err) { interim = err }
@@ -69,7 +71,10 @@ async function verifyDispatch(pkg, home, run) {
   if (interim instanceof Error) throw interim
   assert.equal(interim.status, 'running', 'CLI reader must wait for the supervisor to save the final result')
   assert.equal(interim.supervisorPid, process.pid)
-  assert.equal(read(finished.runId).status, 'completed')
+  const completed = read(finished.runId)
+  assert.equal(completed.status, 'completed')
+  assert.equal(completed.logTailRedacted, true)
+  assert.doesNotMatch(completed.logTail, /0123456789abcdef/)
 }
 
 async function verify(out) {
@@ -91,8 +96,15 @@ async function verify(out) {
     assert.deepEqual([...expected], [])
     execFileSync('tar', ['-xzf', archive, '-C', sandbox], { cwd: out })
     const pkg = path.join(sandbox, 'package')
+    // Dispatch and SSH recipes depend on shared engine and monitor files.
+    // Compare the unpacked bytes, including Python code that Node cannot load.
+    for (const file of modules) {
+      assert.ok(readFileSync(path.join(pkg, file)).equals(readFileSync(path.join(root, 'lib', file))),
+        'Packaged module differs from source: ' + file)
+    }
     const manifest = JSON.parse(readFileSync(path.join(pkg, 'package.json')))
     assert.equal(manifest.name, 'unidock')
+    assert.equal(manifest.version, JSON.parse(readFileSync(path.join(cli, 'package.json'))).version)
     assert.deepEqual(manifest.dependencies, { yaml: '^2.9.1' })
     assert.equal(manifest.peerDependencies, undefined)
     const run = (...args) => execFileSync(process.execPath, [path.join(pkg, 'bin/unidock.js'), ...args],

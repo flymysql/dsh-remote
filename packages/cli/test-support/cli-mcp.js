@@ -263,7 +263,7 @@ const args = process.argv.slice(2)
 const prompt = args.at(-1)
 if (args[0] !== 'exec' || !prompt.includes(process.env.UNIDOCK_COLLAB_SESSION)) process.exit(1)
 if (prompt.includes('emit fixture')) {
-  console.log('${secret}')
+  process.stdout.write('${secret}' + 'x'.repeat(3990))
 } else {
   console.log(prompt)
   const model = args.includes('--model') ? args[args.indexOf('--model') + 1] : 'default'
@@ -308,7 +308,10 @@ if (prompt.includes('wait for release')) {
     assert.equal(sync.run.cwd, realpathSync(ctx.cwd))
     assert.equal(sync.session.members.find(m => m.agentId === sync.run.agentId).worktree, 'side')
     assert.match(sync.run.summary, /redacted/i)
-    assert.match((await status(sync.run.runId)).logTail, /redacted|withheld/i)
+    const redacted = await status(sync.run.runId)
+    assert.match(redacted.logTail, /redacted|withheld/i)
+    assert.equal(redacted.logTailRedacted, true)
+    assert.deepEqual((await team('runs', sessionId, '--run', sync.run.runId)).run, redacted)
     assert.match(sync.session.messages.at(-1).text, /redacted/i)
 
     const bg = await call('team_dispatch', { ...args, agentId: 'guest', autoJoin: false, background: true, prompt: 'wait for release' })
