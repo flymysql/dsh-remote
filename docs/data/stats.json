@@ -1,14 +1,10 @@
 {
-  "generatedAt": "2026-12-31T14:34:21.873Z",
+  "generatedAt": "2026-12-31T23:33:44.841Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-12-31T14:34:21.525Z",
+    "generatedAt": "2026-12-31T23:33:44.474Z",
     "tz": "Asia/Shanghai",
     "daily": [
-      {
-        "day": "2026-12-02",
-        "dau": 4095
-      },
       {
         "day": "2026-12-03",
         "dau": 4139
@@ -123,12 +119,16 @@
       },
       {
         "day": "2026-12-31",
-        "dau": 3774
+        "dau": 3845
+      },
+      {
+        "day": "2027-01-01",
+        "dau": 2392
       }
     ],
-    "wau": 8005,
-    "mau": 17037,
-    "installs": 22194,
+    "wau": 7592,
+    "mau": 16802,
+    "installs": 22252,
     "byVersion": [
       {
         "version": "1.6.7",
@@ -139,24 +139,24 @@
         "n": 6306
       },
       {
-        "version": "1.6.5",
-        "n": 4900
-      },
-      {
         "version": "1.6.10",
-        "n": 4843
+        "n": 4844
       },
       {
         "version": "2.1.2",
-        "n": 4838
+        "n": 4841
       },
       {
         "version": "2.0.0",
-        "n": 4786
+        "n": 4788
       },
       {
         "version": "2.1.1",
-        "n": 4470
+        "n": 4473
+      },
+      {
+        "version": "1.6.5",
+        "n": 4219
       },
       {
         "version": "2.0.1",
@@ -168,11 +168,11 @@
       },
       {
         "version": "2.2.0",
-        "n": 3172
+        "n": 3175
       },
       {
         "version": "2.6.0",
-        "n": 2793
+        "n": 2800
       },
       {
         "version": "1.6.6",
@@ -182,15 +182,15 @@
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 11387
-      },
-      {
-        "platform": "linux",
-        "n": 2811
+        "n": 11236
       },
       {
         "platform": "darwin",
-        "n": 2801
+        "n": 2783
+      },
+      {
+        "platform": "linux",
+        "n": 2746
       },
       {
         "platform": "android",
@@ -198,7 +198,7 @@
       },
       {
         "platform": "ios",
-        "n": 13
+        "n": 12
       },
       {
         "platform": "openharmony",
@@ -209,7 +209,7 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-12-31T14:34:21.552Z",
+    "checkedAt": "2026-12-31T23:33:44.494Z",
     "latest": "2.9.1",
     "lastWeek": 331161,
     "lastMonth": 805986,
@@ -342,6 +342,6 @@
     "stars": 511,
     "forks": 94,
     "openIssues": 4,
-    "pushedAt": "2026-12-31T09:36:13Z"
+    "pushedAt": "2026-12-31T14:34:23Z"
   }
 }
