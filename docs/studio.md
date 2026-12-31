@@ -1,15 +1,15 @@
 # dsh-remote 远程工作台
 
-## 升级到 2.8.1
+## 升级到 2.8.2
 
-新版把会话名和目标主机放在最近任务的前面。项目需要复验时，面板会将上次的通过数与当前状态分开显示。
+新版会在流水线丢失启动回执时核对原任务。取消后续调度与进程退出分别显示。回退前请确认所有在途任务已经结束。
 
 DSH 0.4.0-rc.2 从 dsh-remote 2.6.1 起获得支持。如需回退到 2.6.1，可继续使用 rc.2，但该版本不含 SVN 面板和 #701 切换修复。
 
-1.x 和旧版 2.x 可直接升级到 2.8.1。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
+1.x 和旧版 2.x 可直接升级到 2.8.2。沿用已有 SSH 配置和工作区。先保存编辑，在本地安装插件，重启 DSH Web 并刷新页面。
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.8.1
+dsh plugin --profile web add --save-exact dsh-remote@2.8.2
 ```
 
 文件浏览、编辑和终端仍可独立使用。先打开「AI 工作记录」查看会话，实时资源和「手动工具」需要远端 POSIX 环境及 Python 3.9+。如需回退，先停止定时计划，再按本文末尾的步骤操作。
@@ -51,11 +51,11 @@ dsh plugin --profile web add --save-exact dsh-remote@2.8.1
 
 重新关联只修改父会话的索引。它不会移动目录、迁移任务、重放提示词，也不会把旧会话的任务授权给新会话。独立 CLI 的 SSH 后台任务按计划 ID 恢复，见 [Unidock](unidock.md#background-tasks-and-recovery)。
 
-## 2.8.1 的 AI 工作记录
+## 2.8.2 的 AI 工作记录
 
 轮次正常结束后，同一主机和目录下有其他命令随后成功时，先前的非零退出记录标为「历史失败」。只有原命令重试成功才显示「重试成功」。
 
-打开「AI 工作记录」后，可在以下三个页签之间切换。页面可见时，当前页签约每 4 秒刷新一次运行状态。
+打开「AI 工作记录」后，可在以下三个页签之间切换。页面可见时，当前页签约每 4 秒刷新一次运行状态。暂时失联时提示实时状态不可用，并有限次重试。权限或目标变化时请重新打开面板核实。
 
 - **进展** 汇总当前轮次的计划、编辑和验证结果。从「更多细节」进入代码影响、构建测试、性能曲线、机器资源、交付文件或调用架构。
 - **预览** 在点击「打开」后通过 SSH 创建仅绑定 `127.0.0.1` 的临时转发，由系统分配空闲端口。浏览器应与 DSH 宿主在同一台机器上。切换页签后可继续查看。「关闭预览」只断开隧道，远端服务会继续运行。已绑定容器的服务需使用 host 网络，或发布可经宿主机 IPv4 回环访问的 TCP 端口。容器被替换时需重新绑定。
@@ -81,7 +81,7 @@ dsh plugin --profile web add --save-exact dsh-remote@2.8.1
 | 预览 | 查看当前工作区的服务和运行状态。点击「打开」可建立临时 SSH 隧道。 |
 | 协作 | 展示共享看板中的成员、任务和消息，以及本轮委派工具记录和本次宿主运行期间由当前会话创建的工作树会话。回看历史轮次时实时部分仍对应当前会话。 |
 | 代码影响 | 从成功编辑的差异上下文提取模块、附近定义、依赖及调用名。可能的调用方按其他改动文件里的同名调用匹配。只覆盖可见片段，重载、跨文件解析和动态调用可能不准确。 |
-| 构建测试 | 按次展示命令结果、诊断和重试。支持 Node/TAP、pytest、CTest 等摘要。通过率为通过数除以通过数与失败数之和，跳过数单列。未识别用例数时不推测通过率。 |
+| 构建测试 | 按次展示命令结果、诊断和重试。支持 Node/TAP、pytest、CTest 等摘要。日志计数仅供参考。跳过、输出不完整或通过数未知时不显示通过率。普通 CTest 汇总行无法区分通过与跳过，请在项目验收中核实结构化报告。 |
 | 性能曲线 | 从本轮最近 120 次调用的命令输出识别 QPS、P99、吞吐量、延迟和 Go Benchmark 等。每条曲线按主机、目录、名称及单位区分，最多 24 组，每组 240 点。首末变化率只反映样本差异，工作负载和参数是否可比由读者判断。 |
 | 机器资源 | 展示当前绑定主机的 CPU、内存、工作区磁盘和非回环网络。Linux 使用 /proc，有可用 nvidia-smi 时报告 NVIDIA GPU 及显存，macOS 使用系统计数器。仅页面可见时通过 SSH 和 Python 3.9+ 每 5 秒采样，保留最近 60 次。切走暂停，关闭面板后丢弃。CPU 和网络速率需要两个有效样本。内存为系统口径的估算值，网络为各接口合计，可能包含虚拟接口。 |
 | 交付文件 | 从成功编辑、命令输出、编译器目标、重定向和回答链接提取候选路径。明确点击后才读取或下载绝对路径，不自动运行 HTML 或可执行文件。 |
@@ -105,7 +105,7 @@ AI 回答中单独成行的 `Client -> API -> Store` 可展示调用关系，`Cl
 如需从 GitHub Release 的压缩包安装，将示例路径换成实际的绝对路径，重启 Web 后刷新页面。
 
 ```sh
-dsh plugin --profile web add /path/to/dsh-remote-2.8.1.tgz
+dsh plugin --profile web add /path/to/dsh-remote-2.8.2.tgz
 dsh web
 ```
 
@@ -124,6 +124,7 @@ dsh web
 3. 可在「任务」中列出运行中的 Docker 容器，指定容器和容器内目录执行命令。需要会话完全访问权限和远端 Docker 权限。确认时核对完整容器 ID、挂载、工作目录和命令。未匹配工作区挂载时，请先核对代码来源。普通任务和流水线步骤均按确认的 ID 启动。若容器被同名替换、挂载或端口映射改变，请重新核对计划。取消或超时会请求容器内进程组退出。停止请求受理后请查看退出状态。未确认退出时，保留任务记录，暂停相关流水线的下一轮调度。请登录远端核查进程后再安排新任务。
 4. 在「流水线」逐行配置步骤，或展开高级配置编辑 JSON。可从其他会话的流水线页复制目标 sessionId。依赖只允许指向前面已定义的步骤，可用逗号分隔。省略 sessionId 使用当前会话。确认后按已审查的目标执行。每步单独检查绑定，前置步骤失败时跳过依赖它的步骤。各主机需要自行准备相同代码或明确的产物传输步骤。
 5. 每个计划最多 16 步。间隔 0 表示只执行一次。重复任务间隔最短 5 分钟，从上次完成后计时。定时调度依赖 DSH 宿主运行和对应会话可用。关闭浏览器不影响调度。重启宿主后重新读取记录，通过相同任务 ID 跟踪远端执行。停止计划会取消定时并尝试终止还在运行的步骤。计划正文会写入宿主磁盘，请勿在命令中放入密钥。
+6. 启动回执丢失时，流水线会按原编号核实，不会再提交一次。停止计划后如显示“进程退出待核实”，请检查原日志，确认主机、目录和权限，恢复连接后点“重新核实并请求停止”。若进程已结束，步骤会保留真实退出结果。未确认前不能删除记录或复用计划。旧版已具备启动条件的排队步骤也需要先核实。
 
 ```json
 [
@@ -187,6 +188,8 @@ dsh plugin --profile web add --save-exact dsh-remote@1.6.12
 
 ## English
 
+Workflow steps retain their original job IDs across lost replies. Cancelling a schedule can leave a worker running. If its exit is unconfirmed, check the original log and target, then use **Recheck and request stop** after reconnecting. Keep the record until the exit is confirmed. Activity reports show observations from command logs. A current project check requires a complete report bound to the checked inputs.
+
 ### Project review
 
 Switching the file tree to another checkout leaves the Agent in its original directory. Check the two paths, return to the Agent root or review the managed worktree's session. After the latest remote edit or command, select **Review current project**. Expand recorded edits or open the execution directory's working tree changes. Select **Preview project check** to see the exact command before confirming one run within five minutes.
@@ -201,7 +204,7 @@ Use **Resume task** in the remote project picker to reopen the original session 
 
 DSH 0.4.0-rc.2 support started in dsh-remote 2.6.1. You can keep rc.2 when rolling back to 2.6.1, which lacks the SVN panel and the switch fix for #701.
 
-To upgrade to 2.8.1, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.8.1` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
+To upgrade to 2.8.2, save your edits, run `dsh plugin --profile web add --save-exact dsh-remote@2.8.2` locally, restart DSH Web and refresh the page. Existing SSH settings and workspaces carry over.
 
 Open **AI activity** and choose **Progress**, **Preview** or **Team**. Other reports are under **More**. Quick preview uses an available IPv4 loopback port on the DSH host. Closing it releases the tunnel and keeps the service running. Bound Docker services require host networking or a published TCP port reachable over IPv4 loopback. See [Unidock setup and opt-out](./unidock.md) for local agent permissions and private CLI installation.
 

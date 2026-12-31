@@ -43,6 +43,8 @@ function fixture(t, options = {}) {
         if (options.missing) return reply({ ok: false, error: 'No such task' })
         return reply({ ...(options.job || job), chunk: data.metadataOnly ? '' : btoa('saved log'), offset: 9 })
       }
+      if (data.op === 'flows') return reply({ flows: options.flows })
+      if (data.op === 'stopFlow') return reply({ id: data.id })
       if (data.op === 'jobs') return reply({ jobs: [job] })
       if (data.op === 'launch') return reply({ ...job, id: 'f'.repeat(32), command: data.command })
       throw Error('Unexpected operation: ' + data.op)
@@ -200,4 +202,39 @@ test('rechecking a changed target clears the old log and stops following the old
   assert.match(ui.textOf(tree), /执行位置已变化/)
   assert.doesNotMatch(ui.textOf(tree), /saved log|核对测试结果|所有任务|启动持久任务/)
   assert.deepEqual(calls.slice(baseline).map(c => c.op), ['info'])
+})
+
+
+test('workflow cancellation separates schedule and process state and keeps the unresolved job accessible', async t => {
+  const step = { id: 'original-id', name: 'build', status: 'submitting', target: 'dev:/src/app', command: 'make' }
+  const flow = { id: 'original-flow', state: 'running', started: Date.now(), steps: [step] }
+  const { ui, calls, resume, render } = fixture(t, { flows: [flow] })
+  ui.button(await resume(), /^流水线$/).el.props.onClick()
+  await ui.tick()
+  let tree = await render()
+  assert.match(ui.textOf(tree), /提交待核实/)
+  assert.equal(ui.button(tree, /^日志$/).el.props.disabled, false)
+  flow.state = 'cancelled'
+  step.status = 'unknown'
+  ui.button(tree, /^刷新$/).el.props.onClick()
+  await ui.tick()
+  tree = await render()
+  assert.match(ui.textOf(tree), /已取消后续调度/)
+  assert.match(ui.textOf(tree), /进程退出待核实/)
+  assert.equal(ui.button(tree, /^日志$/).el.props.disabled, false)
+  assert.equal(ui.button(tree, /^删除$/).el.props.disabled, true)
+  assert.equal(ui.button(tree, /^复用$/).el.props.disabled, true)
+  ui.button(tree, /重新核实并请求停止/).el.props.onClick()
+  assert.equal(calls.some(c => c.op === 'stopFlow'), false)
+  ui.button(await render(), /^确认执行$/).el.props.onClick()
+  await ui.tick()
+  assert.deepEqual(calls.filter(c => c.op === 'stopFlow').map(c => c.id), [flow.id])
+  step.status = 'succeeded'
+  ui.button(await render(), /^刷新$/).el.props.onClick()
+  await ui.tick()
+  tree = await render()
+  assert.match(ui.textOf(tree), /succeeded/)
+  assert.doesNotMatch(ui.textOf(tree), /进程退出待核实/)
+  assert.equal(ui.button(tree, /^删除$/).el.props.disabled, false)
+  assert.equal(calls.some(c => ['startFlow','launch'].includes(c.op)), false)
 })

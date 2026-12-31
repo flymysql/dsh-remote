@@ -10,7 +10,10 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createHost } from './harness/plugin-host.js'
+import { createHost, machine } from './harness/plugin-host.js'
+import { startFakeSsh } from './harness/fake-ssh.js'
+import { createMemoryStore } from '../lib/memory-store.js'
+import { shortHash } from '../lib/paths.js'
 
 const mirrorMeta = (dir, extra = {}) => {
   mkdirSync(dir, { recursive: true })
@@ -115,18 +118,109 @@ test('supersedes hides the replaced entry from search and list', async () => {
   } finally { await host.dispose() }
 })
 
-test('project scope without a declaration falls back to the workspace hash and says so', async () => {
+function recallText(host, mirror, id) {
+  const messages = []
+  const { agent } = execFor(mirror, id)
+  agent.inbox = { prepend: (_, msg) => messages.push(msg.content[0].text) }
+  for (const fn of host.listeners.get('agent/created') || []) fn({ agent })
+  return messages.join('\n')
+}
+
+test('offline project memories follow the SSH workspace across sessions, never an ambiguous legacy pool', async t => {
   const host = await createHost({ config: { commandTimeoutMs: 800, connectTimeoutMs: 800 } })
-  try {
-    const mirror = path.join(process.env.DSH_HOME, 'remote-workspaces', 'h-u-1', 'proj')
-    mirrorMeta(mirror) // no .dsh-memory/project.json, host:port 1 refuses fast
-    const w = await host.tool('rw_memory_write').execute(
-      { content: 'fact', scope: 'project' },
-      execFor(mirror),
-    )
-    assert.match(w.text, /scope=project, project=ws-/)
-    assert.match(w.text, /fell back to a path hash/, 'the tool tells the model how to pin the identity')
-  } finally { await host.dispose() }
+  t.after(() => host.dispose())
+  const store = createMemoryStore({ hubDir: path.join(process.env.DSH_HOME, 'remote-memory') })
+  const legacy = 'ws-' + shortHash('/home/root/proj')
+  store.write({ scope: 'project', project: legacy, content: 'ambiguous path-only entry' })
+  const mirror = path.join(host.root, 'machine', 'proj')
+  mirrorMeta(mirror) // loopback port 1, no declaration and no reachable Git server
+  const call = (name, args = {}, dir = mirror) => host.tool(name).execute({ scope: 'project', ...args }, execFor(dir, 'fresh'))
+  const saved = await host.tool('rw_memory_write').execute({ content: 'Offline build uses ninja' }, execFor(mirror))
+  const key = saved.text.match(/scope=project, project=(ws-[0-9a-f]{24})/)[1]
+  assert.match(saved.text, /Temporary project identity for this SSH workspace/)
+  assert.match(saved.text, /Older path-only entries are not imported/)
+  assert.equal(JSON.parse(readFileSync(path.join(mirror, '.dsh-remote-meta.json'))).projectId, undefined)
+  assert.match((await call('rw_memory_search', { query: 'ninja' })).text, /Offline build uses ninja/)
+  const list = (await call('rw_memory_list')).text
+  assert.match(list, /Offline build uses ninja/)
+  assert.doesNotMatch(list, /ambiguous/)
+  assert.match(recallText(host, mirror, 'reopened'), /Offline build uses ninja/)
+
+  for (const [field, value] of Object.entries({ host: '127.0.0.2', username: 'other', port: 2, alias: 'different', remotePath: '/elsewhere' })) {
+    const other = path.join(host.root, 'other-' + field, 'proj')
+    mirrorMeta(other, { [field]: value })
+    assert.match((await call('rw_memory_list', {}, other)).text, /total=0/)
+    assert.doesNotMatch((await call('rw_memory_search', { query: 'ninja' }, other)).text, /Offline build/)
+    assert.equal(recallText(host, other, 'other-' + field), '')
+  }
+  mkdirSync(path.join(mirror, '.dsh-memory'))
+  writeFileSync(path.join(mirror, '.dsh-memory', 'project.json'), JSON.stringify({ project: 'declared' }))
+  const changed = (await call('rw_memory_list')).text
+  assert.match(changed, /total=0/)
+  assert.match(changed, /Earlier workspace memories remain separate/)
+  assert.ok(changed.includes(key))
+  assert.match((await call('rw_memory_write', { content: 'Shared build convention' })).text, /project=declared/)
+  const current = recallText(host, mirror, 'declared')
+  assert.match(current, /Shared build convention/)
+  assert.doesNotMatch(current, /Offline build|ambiguous/)
+  assert.equal(store.list({ scope: 'project', project: key }).total, 1)
+  assert.equal(store.list({ scope: 'project', project: legacy }).total, 1)
+})
+
+test('no-Git SSH workspace recalls offline, then adopts a Git origin without moving earlier entries', async t => {
+  let gitUrl = '', probes = 0
+  const ssh = await startFakeSsh({
+    onExec(cmd) {
+      if (!cmd.includes('remote get-url origin')) return
+      probes++
+      return gitUrl ? { stdout: gitUrl + '\n' } : { code: 128, stderr: 'not a git repository' }
+    },
+  })
+  t.after(() => ssh.close())
+  const m = machine({ host: '127.0.0.1', port: ssh.port, username: 'root', password: 'pw', hostKeyMode: 'off' })
+  const host = await createHost({ machines: [m], currentId: m.id })
+  t.after(() => host.dispose())
+  const mirror = path.join(host.root, 'ssh', 'proj')
+  mirrorMeta(mirror, { port: ssh.port })
+  const call = (name, args = {}) => host.tool(name).execute({ scope: 'project', ...args }, execFor(mirror))
+  assert.match((await call('rw_memory_write', { content: 'SVN working copy' })).text, /project=ws-/)
+  assert.equal(probes, 1)
+  gitUrl = 'git@example.org:team/new.git'
+  assert.match(recallText(host, mirror, 'before-git'), /SVN working copy/)
+  assert.match((await call('rw_memory_search', { query: 'SVN' })).text, /SVN working copy/)
+  assert.equal(probes, 1, 'recall and search do not probe Git')
+  const after = (await call('rw_memory_write', { content: 'Git instructions' })).text
+  assert.match(after, /project=example.org-team-new/)
+  assert.match(after, /remain separate/)
+  assert.equal(probes, 2)
+  const current = (await call('rw_memory_list')).text
+  assert.match(current, /Git instructions/)
+  assert.doesNotMatch(current, /SVN working copy/)
+  assert.equal(probes, 2)
+  mkdirSync(path.join(mirror, '.dsh-memory'))
+  writeFileSync(path.join(mirror, '.dsh-memory', 'project.json'), '{"project":"override"}')
+  assert.match((await call('rw_memory_write', { content: 'Explicit declaration' })).text, /project=override/)
+  assert.doesNotMatch((await call('rw_memory_list')).text, /Git instructions|SVN working copy/)
+  assert.equal(probes, 2)
+})
+
+test('a workspace rebound during Git discovery cannot inherit the old origin or receive its entry', async t => {
+  const ssh = await startFakeSsh({
+    onExec(cmd) {
+      if (!cmd.includes('remote get-url origin')) return
+      mirrorMeta(mirror, { host: '127.0.0.2', port: ssh.port })
+      return { stdout: 'git@example.org:team/old.git\n' }
+    },
+  })
+  t.after(() => ssh.close())
+  const m = machine({ host: '127.0.0.1', port: ssh.port, username: 'root', password: 'pw', hostKeyMode: 'off' })
+  const host = await createHost({ machines: [m], currentId: m.id })
+  t.after(() => host.dispose())
+  const mirror = path.join(host.root, 'ssh', 'proj')
+  mirrorMeta(mirror, { port: ssh.port })
+  await assert.rejects(host.tool('rw_memory_write').execute({ content: 'from old host' }, execFor(mirror)), /changed during lookup/)
+  assert.equal(JSON.parse(readFileSync(path.join(mirror, '.dsh-remote-meta.json'))).projectId, undefined)
+  assert.equal(existsSync(path.join(process.env.DSH_HOME, 'remote-memory', 'projects')), false)
 })
 
 test('agent/created injects a recall message into a remote-bound session (offline identity only)', async () => {

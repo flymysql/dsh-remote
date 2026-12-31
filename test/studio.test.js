@@ -143,6 +143,64 @@ test('studio: reverting one hunk leaves the other net changes in place', posix, 
   assert.equal(readFileSync(file, 'utf8'), 'after\n' + middle + 'before\n')
 })
 
+test('studio: SSH stop after a lost launch reply finds the running process across reconnect and restart', posix, async t => {
+  const { root, home, run, binding, connect } = await fixture(t)
+  const calls = []
+  const resolve = async () => ({ binding, scope: 'alpha', async run(req) {
+    calls.push(req)
+    const reply = await run(req.op, req)
+    if (req.op === 'launch') {
+      // Lose the reply after the real supervisor has accepted the job.
+      binding.pool.close()
+      binding.pool = connect()
+      throw new Error('Lost launch reply')
+    }
+    return reply
+  } })
+  const boot = () => {
+    const manager = new StudioFlows(home, resolve)
+    clearInterval(manager.timer) // Only the test advances this clock.
+    t.after(() => manager.close())
+    return manager
+  }
+  const first = boot()
+  const plan = await planFlow({ minutes: 5, steps: [
+    { name: 'build', command: 'echo started > ready; while [ ! -f release ]; do sleep 0.1; done; echo leaked > result', timeout: 30 },
+    { name: 'after', command: 'touch bad', dependsOn: ['build'] },
+  ] }, 'alpha', resolve)
+  const { id, steps: [step] } = first.start(plan)
+  try {
+    await first.tick()
+    assert.equal(step.status, 'submitting')
+    first.close()
+    for (let i = 0; i < 100 && !existsSync(join(root, 'ready')); i++) await sleep(50)
+    assert.ok(existsSync(join(root, 'ready')), 'supervised command has reached the barrier')
+    const second = boot()
+    const [flow] = second.list('alpha')
+    assert.equal(flow.steps[0].id, step.id)
+    second.change('alpha', id, false)
+    for (let i = 0; i < 30 && flow.state === 'stopping'; i++) {
+      await second.tick()
+      if (flow.state === 'stopping') await sleep(150)
+    }
+    assert.equal(flow.state, 'cancelled')
+    assert.equal(flow.stopUnconfirmed, undefined)
+    assert.deepEqual(flow.steps.map(s => s.status), ['cancelled', 'skipped'])
+    assert.equal(flow.next, null)
+    assert.deepEqual(calls.slice(0, 3).map(c => c.op), ['launch', 'log', 'cancel'])
+    assert.ok(calls.every(c => (c.jobId || c.id) === step.id))
+    assert.equal(calls.filter(c => c.op === 'launch').length, 1)
+    assert.equal(calls.filter(c => c.op === 'cancel').length, 1)
+    assert.equal((await run('log', { id: step.id, metadataOnly: true })).status, 'cancelled')
+    writeFileSync(join(root, 'release'), '')
+    assert.ok(!existsSync(join(root, 'result')))
+    assert.ok(!existsSync(join(root, 'bad')))
+  } finally {
+    // Release a leftover worker even when an assertion fails.
+    writeFileSync(join(root, 'release'), '')
+  }
+})
+
 test('studio: a two-host workflow survives host restart and stops on failed dependency', posix, async t => {
   const a = await fixture(t)
   const b = await fixture(t)

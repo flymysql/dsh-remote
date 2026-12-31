@@ -1,5 +1,13 @@
 # 工作区升级指南 / Upgrade guide
 
+## 2.8.2
+
+旧版流水线中已经具备启动条件、但仍在排队的步骤，升级后可能显示“提交待核实”。插件按原任务编号检查，不自动重发。若找不到记录，请在原主机确认进程是否仍在运行。回退前先停止调度并核实所有在途步骤。
+
+没有项目声明或 Git 来源时，新记忆保存在当前 SSH 工作区的临时范围内。旧版仅按路径生成的项目目录保留在记忆库中，需核实归属后手动转移。
+
+After an upgrade, an eligible queued step from an older workflow may need confirmation. Check the original job and host before running another build or downgrading. New memories without a project declaration or Git origin stay scoped to the SSH workspace. Review older path-based entries before moving them.
+
 ## 2.8.1
 
 工作区、最近任务、验收面板和 SSH 设置更新了布局。从 2.8.0 升级无需重新配置连接，原任务编号和日志仍可用。
@@ -16,12 +24,12 @@ DSH 0.4.0-rc.2 从 dsh-remote 2.6.1 起获得支持。如需回退到 2.6.1，�
 
 DSH 0.4.0-rc.2 support started in dsh-remote 2.6.1. You can keep rc.2 when rolling back to 2.6.1, which lacks the SVN panel and the switch fix for #701.
 
-DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 请安装 `dsh-remote@2.8.1`。1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。保存编辑后，在原 profile 的「添加插件」中输入完整包名和版本。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。
+DSH 0.4.0-alpha.2、0.4.0-alpha.3 和 0.4.0-rc.1 请安装 `dsh-remote@2.8.2`。1.x 和此前的 2.x 可直接升级，无需先装 2.1.2。保存编辑后，在原 profile 的「添加插件」中输入完整包名和版本。Web 用户也可以在本机运行下方命令。安装后重启 DSH 并刷新页面。
 
-On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, install `dsh-remote@2.8.1`. Upgrade directly from 1.x or any earlier 2.x release. You can skip 2.1.2. Save edits, then enter the exact package name and version in **Add plugin** in the same profile. On Web, you can also run the following command locally. Restart DSH and refresh the page.
+On DSH 0.4.0-alpha.2, 0.4.0-alpha.3 or 0.4.0-rc.1, install `dsh-remote@2.8.2`. Upgrade directly from 1.x or any earlier 2.x release. You can skip 2.1.2. Save edits, then enter the exact package name and version in **Add plugin** in the same profile. On Web, you can also run the following command locally. Restart DSH and refresh the page.
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.8.1
+dsh plugin --profile web add --save-exact dsh-remote@2.8.2
 ```
 
 已有 Docker 定时计划需要重新核对容器和目录。升级前启动的普通任务仍然只能停止 Docker 客户端，请在容器内核查。从 2.4.0 起记录了工作树关联。关联失效后，在「并行开发」核对并重新关联已打开的会话，不会重发任务。
@@ -55,7 +63,7 @@ Review existing Docker schedules and their target directories again. For tasks s
 使用 DSH 的插件管理器或已有的插件更新入口。Web profile 示例：
 
 ```sh
-dsh plugin --profile web add --save-exact dsh-remote@2.8.1
+dsh plugin --profile web add --save-exact dsh-remote@2.8.2
 ```
 
 本机全局 `npm install` 不会自动替你配置另一个 DSH profile。升级后如果仍显示旧界面，先保存工作再刷新客户端；需要时重启当前 DSH profile。不要为了修复界面删除远程项目或镜像目录。

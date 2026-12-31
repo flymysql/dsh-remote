@@ -171,3 +171,188 @@ test('repeat IDs survive host loss between remote submission and the first reply
   assert.notEqual(flow.steps[0].id, prior)
   assert.equal(persisted, flow.steps[0].id)
 })
+
+test('lost launch replies are only reconciled by original ID, including after a repeat', async t => {
+  const calls = []
+  const { manager, flow, step } = flowFixture(t, req => {
+    calls.push(req)
+    if (req.op === 'launch') {
+      const saved = JSON.parse(readFileSync(join(manager.root, flow.id + '.json')))
+      assert.equal(saved.steps[0].id, req.jobId)
+      assert.equal(saved.steps[0].status, 'submitting')
+      throw new Error('lost reply')
+    }
+    return { status: 'succeeded', exitCode: 0 }
+  })
+  for (let cycle = 0; cycle < 2; cycle++) {
+    if (cycle) flow.next = 1
+    await manager.tick()
+    assert.equal(step.status, 'submitting')
+    assert.match(flow.error, /lost reply/)
+    assert.ok(!flow.next)
+    await manager.tick()
+    assert.equal(flow.state, 'succeeded')
+    assert.equal(flow.error, undefined)
+    assert.ok(flow.next > Date.now())
+    assert.equal(calls.at(-2).jobId, step.id)
+    assert.deepEqual(calls.at(-1), { op: 'log', id: step.id, metadataOnly: true })
+  }
+  assert.deepEqual(calls.map(req => req.op), ['launch', 'log', 'launch', 'log'])
+  assert.notEqual(calls[0].jobId, calls[2].jobId)
+})
+
+test('unknown launch on stop keeps the receipt until an explicit recheck of that same job', async t => {
+  const ops = []
+  let online = false
+  const { manager, flow, step } = flowFixture(t, req => {
+    ops.push(req)
+    if (!online) throw new Error('disconnected')
+    if (req.op === 'cancel') return { status: 'stopping' }
+    return ops.some(op => op.op === 'cancel') ? { status: 'cancelled', exitConfirmed: true } : { status: 'running' }
+  })
+  const original = step.id
+  await manager.tick()
+  manager.change('owner', flow.id, false)
+  await manager.tick()
+  assert.equal(step.status, 'unknown')
+  assert.equal(step.exitConfirmed, false)
+  assert.equal(flow.stopUnconfirmed, true)
+  assert.match(flow.warning, /unconfirmed/)
+  assert.equal(flow.next, null)
+  assert.throws(() => manager.change('owner', flow.id, true), /unconfirmed/)
+  online = true
+  await manager.tick()
+  assert.deepEqual(ops.map(op => op.op), ['launch', 'log'])
+  manager.change('owner', flow.id, false)
+  await manager.tick()
+  assert.equal(flow.state, 'stopping')
+  await manager.tick()
+  assert.equal(step.status, 'cancelled')
+  assert.equal(step.exitConfirmed, true)
+  assert.equal(flow.stopUnconfirmed, undefined)
+  assert.equal(flow.warning, undefined)
+  assert.equal(flow.next, null)
+  assert.deepEqual(ops.map(op => op.op), ['launch', 'log', 'log', 'cancel', 'log'])
+  assert.ok(ops.every(op => (op.jobId || op.id) === original))
+  manager.change('owner', flow.id, true)
+})
+
+test('queued at restart: skip only proven unsent steps and check eligible legacy steps by ID', async t => {
+  for (const legacy of [false, true]) {
+    const home = mkdtempSync(join(tmpdir(), 'flow-migration-'))
+    const calls = []
+    const resolve = async () => ({ scope: 's', run(req) {
+      calls.push(req)
+      return { status: 'failed', exitCode: 42 }
+    } })
+    const first = new StudioFlows(home, resolve)
+    const one = { sessionId: 's', name: 'one', scope: 's', command: 'check', dependsOn: [] }
+    const flow = first.start({ owner: 'owner', minutes: 5, steps: [one, { ...one, name: 'two', dependsOn: ['one'] }] })
+    if (legacy) {
+      for (const step of flow.steps) delete step.queuedFor
+      first.save(flow)
+    }
+    first.close()
+    const next = new StudioFlows(home, resolve)
+    t.after(() => { next.close(); rmSync(home, { recursive: true, force: true }) })
+    next.change('owner', flow.id, false)
+    await next.tick()
+    const [record] = next.list('owner')
+    assert.deepEqual(record.steps.map(step => step.status), [legacy ? 'failed' : 'skipped', 'skipped'])
+    assert.deepEqual(calls, legacy ? [{ op: 'log', id: one.id, metadataOnly: true }] : [])
+    if (legacy) assert.equal(record.steps[0].exitCode, 42)
+  }
+})
+
+test('lost launch and replaced Docker target cannot stop the replacement or repeat', async t => {
+  const operations = []
+  const { manager, flow, step } = flowFixture(t, req => {
+    operations.push(req.op)
+    if (req.op === 'launch') throw new Error('lost reply')
+    return { status: 'running' }
+  })
+  await manager.tick()
+  const resolve = manager.resolve
+  manager.resolve = async id => {
+    const current = await resolve(id)
+    return { ...current, run(req) {
+      if (req.op === 'runtimeInspect') return { containers: [{ id: 'b'.repeat(64), running: true, name: 'dev', mounts: [] }] }
+      return current.run(req)
+    } }
+  }
+  manager.change('owner', flow.id, false)
+  await manager.tick()
+  assert.deepEqual(operations, ['launch', 'log'])
+  assert.equal(flow.stopUnconfirmed, true)
+  assert.equal(flow.next, null)
+  assert.equal(step.status, 'unknown')
+})
+
+test('a replacement manager owns recovery even if the old launch returns late', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'flow-late-response-'))
+  const { promise: started, resolve: notify } = Promise.withResolvers()
+  const { promise: response, resolve: reply } = Promise.withResolvers()
+  const ops = []
+  const resolve = async () => ({ scope: 's', run(req) {
+    ops.push(req.op)
+    if (req.op === 'launch') { notify(); return response }
+    return { status: 'succeeded', exitCode: 0 }
+  } })
+  const first = new StudioFlows(home, resolve)
+  const { id } = first.start({ owner: 'a', minutes: 0, steps: [
+    { sessionId: 'a', scope: 's', name: 'a', command: 'check', dependsOn: [] },
+  ] })
+  const pending = first.tick()
+  await started
+  first.close()
+  const next = new StudioFlows(home, resolve)
+  t.after(() => { next.close(); rmSync(home, { recursive: true, force: true }) })
+  next.change('a', id, false)
+  await next.tick()
+  reply({ status: 'running' })
+  await pending
+  assert.deepEqual(ops, ['launch', 'log'])
+  const stored = JSON.parse(readFileSync(join(next.root, id + '.json')))
+  assert.equal(stored.state, 'cancelled')
+  assert.equal(stored.steps[0].status, 'succeeded')
+})
+
+test('a workflow never sends launch unless its pending receipt is durable', async t => {
+  const ops = []
+  const { manager, flow, step } = flowFixture(t, req => {
+    ops.push(req.op)
+    return { status: 'succeeded', exitCode: 0 }
+  })
+  const save = manager.save.bind(manager)
+  manager.save = record => {
+    if (step.status === 'submitting') throw new Error('disk full')
+    save(record)
+  }
+  await manager.tick()
+  assert.equal(step.status, 'queued')
+  assert.match(flow.error, /disk full/)
+  assert.deepEqual(ops, [])
+  manager.save = save
+  await manager.tick()
+  assert.equal(flow.state, 'succeeded')
+  assert.deepEqual(ops, ['launch'])
+})
+
+test('wrong receipts and unrecognized statuses cannot finalize a lost submission', async t => {
+  for (const wrong of [{ id: 'other-flow', status: 'succeeded' }, { status: 'incomplete' }]) {
+    const ops = []
+    const { manager, flow, step } = flowFixture(t, req => {
+      ops.push(req.op)
+      if (req.op === 'launch') throw new Error('lost reply')
+      return wrong
+    })
+    await manager.tick()
+    manager.change('owner', flow.id, false)
+    await manager.tick()
+    assert.deepEqual(ops, ['launch', 'log'])
+    assert.equal(flow.stopUnconfirmed, true)
+    assert.equal(step.status, 'unknown')
+    assert.equal(flow.next, null)
+    assert.match(step.error, /unconfirmed/)
+  }
+})

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync,
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync,
   symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -145,37 +145,107 @@ test('CTest requires fresh, complete case data and cleans up cancelled or change
   assert.equal(cancelled.tests, null)
 })
 
+// The worker removes the build copy on exit. Keep a small, redacted account
+// of the disposable fixture in the test log before the after-hook removes HOME.
+function ctestEvidence({ state, home }) {
+  const safe = value => String(value).split(home).join('<fixture>')
+    .replace(/(?:\b(?:authorization|[\w-]*(?:password|token|secret|api[_-]?key))\s*[:=]\s*)[^\r\n]*/gi, '[redacted]')
+    .replaceAll('do-not-forward', '[redacted]').slice(-4096)
+  const read = (dir, name) => {
+    try {
+      const path = join(dir, name)
+      const stat = lstatSync(path)
+      return stat.isFile() && stat.size <= 65536 ? readFileSync(path, 'utf8') : ''
+    } catch { return '' }
+  }
+  const jobs = []
+  for (const scope of existsSync(state) ? readdirSync(state) : []) {
+    const root = join(state, scope, 'jobs')
+    if (!existsSync(root)) continue
+    for (const id of readdirSync(root).sort()) {
+      const dir = join(root, id)
+      if (!lstatSync(dir).isDirectory()) continue
+      const progress = read(dir, 'progress')
+      const receipt = {}
+      try {
+        const json = JSON.parse(progress)
+        for (const k of ['status', 'exitCode', 'heartbeat', 'started', 'tests', 'bytes', 'truncated', 'error']) {
+          if (json[k] !== undefined) receipt[k] = k === 'error' ? safe(json[k]) : json[k]
+        }
+      } catch { receipt.unreadable = true }
+      jobs.push({ id, ...receipt, failure: safe(read(dir, 'failure')), output: safe(read(dir, 'output')) })
+    }
+  }
+  const versions = Object.fromEntries(['cmake', 'ctest', 'python3'].map(bin => [bin,
+    spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 2000 }).stdout?.split('\n')[0]]))
+  return { platform: process.platform, arch: process.arch, versions, jobs }
+}
+
+async function checkRealFixture(t, fixture, check) {
+  try {
+    await check(fixture)
+  } catch (error) {
+    try {
+      t.diagnostic('CTest fixture failure ' + JSON.stringify(ctestEvidence(fixture)))
+    } catch (diagnosticError) {
+      t.diagnostic('Could not collect CTest evidence (' + (diagnosticError.code || 'invalid fixture') + ')')
+    }
+    throw error
+  }
+}
+
+test('a failing fixture reports redacted worker evidence before cleanup and keeps the original error', posix, async t => {
+  const fixture = project(t)
+  fixture.tool('ctest', 'echo fixture-marker; echo "API_KEY=do-not-forward"; exit 9')
+  fixture.start('broken')
+  const result = await fixture.finish('broken')
+  assert.equal(result.job.status, 'failed')
+  const messages = []
+  const failure = new Error('expected failure')
+  await assert.rejects(checkRealFixture({ diagnostic: text => messages.push(text) }, fixture,
+    () => { throw failure }), error => error === failure)
+  assert.equal(messages.length, 1)
+  assert.doesNotMatch(messages[0], /do-not-forward|API_KEY/)
+  assert.ok(!messages[0].includes(fixture.home))
+  const data = JSON.parse(messages[0].slice('CTest fixture failure '.length))
+  assert.equal(data.jobs[0].id, 'broken')
+  assert.equal(data.jobs[0].exitCode, 9)
+  assert.match(data.jobs[0].output, /fixture-marker/)
+  assert.match(data.versions.python3, /Python/)
+})
+
 test('real CMake/CTest distinguishes pass, fail, skip, disabled, zero tests and invalid configurations',
   { ...posix, skip: posix.skip || !hasTools }, async t => {
-    const { cwd, write, start, finish } = project(t, true)
-    const base = readFileSync(join(cwd, 'CMakeLists.txt'), 'utf8')
-    const pass = 'add_test(NAME yes COMMAND "${CMAKE_COMMAND}" -E true)\n'
-    start('empty')
-    const empty = await finish('empty')
-    assert.notEqual(empty.job.status, 'succeeded')
-    assert.ok(!empty.tests?.total)
-    write('CMakeLists.txt', base + pass)
-    start('pass')
-    const first = await finish('pass')
-    assert.equal(first.current, true)
-    assert.equal(first.job.status, 'succeeded')
-    assert.deepEqual(first.tests, { total: 1, passed: 1, failed: 0, skipped: 0 })
-    write('CMakeLists.txt', base + pass + [
-      'add_test(NAME no COMMAND "${CMAKE_COMMAND}" -E false)',
-      'add_test(NAME skipped COMMAND "${CMAKE_COMMAND}" -E false)',
-      'set_tests_properties(skipped PROPERTIES SKIP_RETURN_CODE 1)',
-      'add_test(NAME disabled COMMAND "${CMAKE_COMMAND}" -E true)',
-      'set_tests_properties(disabled PROPERTIES DISABLED TRUE)',
-    ].join('\n'))
-    start('mixed')
-    const mixed = await finish('mixed')
-    assert.equal(mixed.job.status, 'failed')
-    assert.deepEqual(mixed.tests, { total: 4, passed: 1, failed: 1, skipped: 2 })
-    write('CMakeLists.txt', base + 'invalid_command()')
-    start('invalid')
-    const invalid = await finish('invalid')
-    assert.equal(invalid.job.status, 'failed')
-    assert.equal(invalid.tests, null)
+    await checkRealFixture(t, project(t, true), async ({ cwd, write, start, finish }) => {
+      const base = readFileSync(join(cwd, 'CMakeLists.txt'), 'utf8')
+      const pass = 'add_test(NAME yes COMMAND "${CMAKE_COMMAND}" -E true)\n'
+      start('empty')
+      const empty = await finish('empty')
+      assert.notEqual(empty.job.status, 'succeeded')
+      assert.ok(!empty.tests?.total)
+      write('CMakeLists.txt', base + pass)
+      start('pass')
+      const first = await finish('pass')
+      assert.equal(first.current, true)
+      assert.equal(first.job.status, 'succeeded')
+      assert.deepEqual(first.tests, { total: 1, passed: 1, failed: 0, skipped: 0 })
+      write('CMakeLists.txt', base + pass + [
+        'add_test(NAME no COMMAND "${CMAKE_COMMAND}" -E false)',
+        'add_test(NAME skipped COMMAND "${CMAKE_COMMAND}" -E false)',
+        'set_tests_properties(skipped PROPERTIES SKIP_RETURN_CODE 1)',
+        'add_test(NAME disabled COMMAND "${CMAKE_COMMAND}" -E true)',
+        'set_tests_properties(disabled PROPERTIES DISABLED TRUE)',
+      ].join('\n'))
+      start('mixed')
+      const mixed = await finish('mixed')
+      assert.equal(mixed.job.status, 'failed')
+      assert.deepEqual(mixed.tests, { total: 4, passed: 1, failed: 1, skipped: 2 })
+      write('CMakeLists.txt', base + 'invalid_command()')
+      start('invalid')
+      const invalid = await finish('invalid')
+      assert.equal(invalid.job.status, 'failed')
+      assert.equal(invalid.tests, null)
+    })
   })
 
 // Deterministic worker-only hooks keep timing-sensitive races off the clock.
