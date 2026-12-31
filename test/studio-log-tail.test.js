@@ -167,15 +167,53 @@ test('workflow log follow mode jumps to the last page and reports skipped bytes'
   assert.doesNotMatch(text(await send('flowLog', { id, offset: 0 })), /FINAL_FAILURE/)
 })
 
-test('explicit headLimit: 0 and tailLimit: 0 are honored instead of replaced with defaults (#727)', posix, async t => {
+for (const [headLimit, tailLimit] of [[0, 6], [6, 0], [0, 0]]) {
+  test(`#727: log limits ${headLimit}/${tailLimit} retain only requested bytes and preserve offsets`, posix, async t => {
+    const { worker, wait } = await fixture(t)
+    const input = '0123456789ABCDEF'
+    const { id } = await worker('launch', { command: 'printf ' + input, headLimit, tailLimit })
+    const job = await wait(id, j => j.status === 'succeeded')
+    const omitted = input.length - headLimit - tailLimit
+    assert.equal(job.headBytes, headLimit)
+    assert.equal(job.tailBytes, tailLimit)
+    assert.equal(job.omittedBytes, omitted)
+    assert.equal(job.truncated, true)
+    for (const tail of [false, true]) {
+      const page = await worker('log', { id, tail })
+      assert.equal(page.offset, input.length)
+      assert.equal(page.skippedBytes, omitted)
+      assert.match(text(page), new RegExp(omitted + ' bytes omitted'))
+      const payload = text(page).replace(/\n\n--- \[unidock log truncated: .*?\] ---\n\n/, '')
+      assert.equal(payload, input.slice(0, headLimit) + input.slice(input.length - tailLimit))
+      assert.equal(text(await worker('log', { id, tail, offset: page.offset })), '')
+    }
+  })
+}
+
+test('#727: a large omitted suffix does not hide the only retained bytes in follow mode', posix, async t => {
   const { worker, wait } = await fixture(t)
   const { id } = await worker('launch', {
-    command: 'python3 -c "import sys; sys.stdout.write(\'0123456789ABCDEF\')"',
-    headLimit: 0,
-    tailLimit: 6,
+    command: `python3 -c "import sys; sys.stdout.write('START' + 'x' * 100000)"`,
+    headLimit: 5, tailLimit: 0,
+  })
+  await wait(id, j => j.status === 'succeeded')
+  const page = await worker('log', { id, tail: true })
+  assert.match(text(page), /^START.*100000 bytes omitted at end of log/s)
+  assert.equal(page.offset, 100005)
+  assert.equal(page.skippedBytes, 100000)
+})
+
+test('#727: omitting both limits still retains the default 2 MiB head and 6 MiB tail', posix, async t => {
+  const { worker, wait } = await fixture(t)
+  const mib = 1024 * 1024
+  const { id } = await worker('launch', {
+    command: `python3 -c "import sys; sys.stdout.write('x' * ${9 * mib} + 'END')"`,
   })
   const job = await wait(id, j => j.status === 'succeeded')
-  assert.equal(job.headBytes, 0)
-  assert.equal(job.tailBytes, 6)
-  assert.equal(job.omittedBytes, 10)
+  assert.equal(job.headBytes, 2 * mib)
+  assert.equal(job.tailBytes, 6 * mib)
+  assert.equal(job.omittedBytes, mib + 3)
+  const page = await worker('log', { id, tail: true })
+  assert.equal(page.offset, 9 * mib + 3)
+  assert.match(text(page), /x+END$/)
 })
