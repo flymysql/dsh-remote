@@ -203,6 +203,20 @@ test('guard writes round-trip and never leave temp-file litter behind', () => {
     assert.ok(readdirSync(dir).every((name) => !name.includes('.dsh-tmp-')),
       'atomic writes must not leave .dsh-tmp-* litter in the store directory')
     assert.equal(guard.lastError, null)
+
+    // Issue #726: back-to-back writes within the same millisecond must not collide on temp path.
+    const fixedNow = Date.now()
+    const realNow = Date.now
+    Date.now = () => fixedNow
+    try {
+      const preExisting = `${file}.dsh-tmp-${process.pid}-${fixedNow.toString(36)}`
+      writeFileSync(preExisting, 'unrelated')
+      const guard2 = createHostKeyGuard({ host: 'same-ms-host', port: 22 }, file)
+      assert.equal(guard2.verifier(makeKeyBlob('ssh-ed25519', 4)), true)
+      assert.equal(readFileSync(preExisting, 'utf8'), 'unrelated', 'random suffix avoids clobbering deterministic tmp name')
+    } finally {
+      Date.now = realNow
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
