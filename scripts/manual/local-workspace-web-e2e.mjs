@@ -119,9 +119,10 @@ try {
   await tree.getByRole('button', { name: '打开本地终端', exact: true }).click()
   const terminal = page.locator('.xterm').last(); await terminal.waitFor(); await terminal.click()
   await page.keyboard.type("printf 'LOCAL_PTY_OK\\n' > local-terminal-marker.txt; cat local-terminal-marker.txt", { delay: 2 }); await page.keyboard.press('Enter')
-  for (let i = 0; i < 100 && !fs.existsSync(project + '/local-terminal-marker.txt'); i++) await page.waitForTimeout(100)
-  assert.equal(fs.readFileSync(project + '/local-terminal-marker.txt', 'utf8'), 'LOCAL_PTY_OK\n')
+  // Redirection creates the file before printf writes. Seeing the output of
+  // the following cat in the PTY establishes that the write has finished.
   await terminal.locator('.xterm-rows').getByText('LOCAL_PTY_OK', { exact: true }).waitFor()
+  assert.equal(fs.readFileSync(project + '/local-terminal-marker.txt', 'utf8'), 'LOCAL_PTY_OK\n')
   await page.screenshot({ path: path.join(artifacts, 'local-terminal.png') })
   await select('local-secondary'); await page.locator('[data-rw-ide-shell="local-secondary"]').waitFor()
   await tree.locator('[data-rw-tree-row]').filter({ hasText: 'second-only.txt' }).waitFor()
