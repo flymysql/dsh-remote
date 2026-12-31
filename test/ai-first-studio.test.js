@@ -410,7 +410,7 @@ test('one batch SSH probe checks container tools, platform and registry digest b
   const [[bin, argv, opts]] = calls
   assert.equal(bin, 'ssh')
   assert.deepEqual(argv.slice(0, 4), ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6'])
-  assert.deepEqual(argv.slice(-5, -1), ['dev', '--', 'sh', '-lc'])
+  assert.deepEqual(argv.slice(-5, -1), ['--', 'dev', 'sh', '-lc'])
   assert.equal(opts.shell, false)
   assert.equal(opts.timeout, 8000)
   const script = argv.at(-1)
