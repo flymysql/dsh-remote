@@ -12,6 +12,7 @@ test('buildLaunchCommand and buildStopCommand escape shell metacharacters and re
   })
   assert.match(cmd, /DSH_HOME="\/tmp\/\\\$\(whoami\)\\"\\`id\\`"/)
   assert.match(cmd, /LOG="\$HOME\/\.log-\\\$\(id\)\\"\\`uname\\`"/)
+  assert.match(cmd, /\(umask 077 && : > "\$LOG"\) && chmod 600 "\$LOG"/)
 
   const stop = buildStopCommand(0, '.log-$(id)"')
   assert.match(stop, /rm -f "\$HOME\/\.log-\\\$\(id\)\\""/)
