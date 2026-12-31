@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-30T19:28:51.719Z",
+  "generatedAt": "2026-12-31T06:23:48.402Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-12-30T19:28:51.368Z",
+    "generatedAt": "2026-12-31T06:23:48.041Z",
     "tz": "Asia/Shanghai",
     "daily": [
       {
@@ -123,20 +123,20 @@
       },
       {
         "day": "2026-12-31",
-        "dau": 2483
+        "dau": 3237
       }
     ],
-    "wau": 7593,
-    "mau": 16754,
-    "installs": 21924,
+    "wau": 7784,
+    "mau": 16888,
+    "installs": 22051,
     "byVersion": [
       {
         "version": "1.6.7",
-        "n": 7620
+        "n": 7623
       },
       {
         "version": "1.6.8",
-        "n": 6305
+        "n": 6306
       },
       {
         "version": "1.6.5",
@@ -144,19 +144,19 @@
       },
       {
         "version": "1.6.10",
-        "n": 4841
+        "n": 4843
       },
       {
         "version": "2.1.2",
-        "n": 4826
+        "n": 4832
       },
       {
         "version": "2.0.0",
-        "n": 4784
+        "n": 4785
       },
       {
         "version": "2.1.1",
-        "n": 4458
+        "n": 4463
       },
       {
         "version": "2.0.1",
@@ -164,11 +164,11 @@
       },
       {
         "version": "1.6.11",
-        "n": 3681
+        "n": 3682
       },
       {
         "version": "2.2.0",
-        "n": 3143
+        "n": 3160
       },
       {
         "version": "1.6.6",
@@ -176,21 +176,21 @@
       },
       {
         "version": "2.6.0",
-        "n": 2763
+        "n": 2780
       }
     ],
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 11192
+        "n": 11282
       },
       {
         "platform": "darwin",
-        "n": 2772
+        "n": 2786
       },
       {
         "platform": "linux",
-        "n": 2753
+        "n": 2782
       },
       {
         "platform": "android",
@@ -202,15 +202,15 @@
       },
       {
         "platform": "openharmony",
-        "n": 6
+        "n": 7
       }
     ]
   },
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-12-30T19:28:51.400Z",
-    "latest": "2.8.1",
+    "checkedAt": "2026-12-31T06:23:48.066Z",
+    "latest": "2.9.0",
     "lastWeek": 277087,
     "lastMonth": 775620,
     "daily": [
@@ -340,8 +340,8 @@
   },
   "repo": {
     "stars": 510,
-    "forks": 94,
-    "openIssues": 1,
-    "pushedAt": "2026-12-30T16:22:34Z"
+    "forks": 95,
+    "openIssues": 20,
+    "pushedAt": "2026-12-31T04:06:59Z"
   }
 }
