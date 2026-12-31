@@ -166,3 +166,16 @@ test('workflow log follow mode jumps to the last page and reports skipped bytes'
   assert.match(text(result), /FINAL_FAILURE\n$/)
   assert.doesNotMatch(text(await send('flowLog', { id, offset: 0 })), /FINAL_FAILURE/)
 })
+
+test('explicit headLimit: 0 and tailLimit: 0 are honored instead of replaced with defaults (#727)', posix, async t => {
+  const { worker, wait } = await fixture(t)
+  const { id } = await worker('launch', {
+    command: 'python3 -c "import sys; sys.stdout.write(\'0123456789ABCDEF\')"',
+    headLimit: 0,
+    tailLimit: 6,
+  })
+  const job = await wait(id, j => j.status === 'succeeded')
+  assert.equal(job.headBytes, 0)
+  assert.equal(job.tailBytes, 6)
+  assert.equal(job.omittedBytes, 10)
+})
