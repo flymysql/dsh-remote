@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-31T23:33:44.841Z",
+  "generatedAt": "2027-01-01T06:48:57.655Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2026-12-31T23:33:44.474Z",
+    "generatedAt": "2027-01-01T06:48:57.159Z",
     "tz": "Asia/Shanghai",
     "daily": [
       {
@@ -123,12 +123,12 @@
       },
       {
         "day": "2027-01-01",
-        "dau": 2392
+        "dau": 2763
       }
     ],
-    "wau": 7592,
-    "mau": 16802,
-    "installs": 22252,
+    "wau": 7695,
+    "mau": 16863,
+    "installs": 22312,
     "byVersion": [
       {
         "version": "1.6.7",
@@ -144,7 +144,7 @@
       },
       {
         "version": "2.1.2",
-        "n": 4841
+        "n": 4844
       },
       {
         "version": "2.0.0",
@@ -152,7 +152,7 @@
       },
       {
         "version": "2.1.1",
-        "n": 4473
+        "n": 4475
       },
       {
         "version": "1.6.5",
@@ -160,7 +160,7 @@
       },
       {
         "version": "2.0.1",
-        "n": 4018
+        "n": 4020
       },
       {
         "version": "1.6.11",
@@ -168,11 +168,11 @@
       },
       {
         "version": "2.2.0",
-        "n": 3175
+        "n": 3177
       },
       {
         "version": "2.6.0",
-        "n": 2800
+        "n": 2806
       },
       {
         "version": "1.6.6",
@@ -182,15 +182,15 @@
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 11236
+        "n": 11278
       },
       {
         "platform": "darwin",
-        "n": 2783
+        "n": 2789
       },
       {
         "platform": "linux",
-        "n": 2746
+        "n": 2759
       },
       {
         "platform": "android",
@@ -209,7 +209,7 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2026-12-31T23:33:44.494Z",
+    "checkedAt": "2027-01-01T06:48:57.210Z",
     "latest": "2.9.1",
     "lastWeek": 331161,
     "lastMonth": 805986,
@@ -342,6 +342,6 @@
     "stars": 511,
     "forks": 94,
     "openIssues": 4,
-    "pushedAt": "2026-12-31T14:34:23Z"
+    "pushedAt": "2026-12-31T23:33:45Z"
   }
 }
