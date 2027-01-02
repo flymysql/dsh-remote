@@ -43,6 +43,7 @@ test('rw_remote_agent tool is registered and answers action="drivers"', async ()
   try {
     const tool = host.tools.get('rw_remote_agent')
     assert.ok(tool, 'rw_remote_agent must be registered')
+    assert.equal(Object.hasOwn(tool.parameters || {}, 'apiKey'), false, 'apiKey must never be a model-visible tool parameter')
     const out = await tool.execute({ action: 'drivers' }, {})
     assert.match(out.text, /dsh-headless/)
     assert.match(out.text, /pi/)
