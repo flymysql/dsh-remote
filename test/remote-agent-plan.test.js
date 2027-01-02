@@ -41,17 +41,35 @@ test('single-use plan lifecycle: plan -> digest verify -> atomic claim -> receip
 
   // Wrong digest is rejected
   assert.throws(
-    () => claimRemoteAgentPlan(plan.planId, '0'.repeat(64), { home, now: t0 + 1000 }),
+    () => claimRemoteAgentPlan(plan.planId, '0'.repeat(64), { prompt: 'Fix main.c and run ctest', home, now: t0 + 1000 }),
     (err) => err instanceof RemoteAgentPlanError && err.code === 'AGENT_PLAN_DIGEST_MISMATCH',
   )
 
-  // Claim writes initial UNCONFIRMED receipt before dispatch
-  const claimed = claimRemoteAgentPlan(plan.planId, plan.digest, { home, now: t0 + 2000 })
+  // Tampered prompt is rejected WITHOUT consuming the single-use plan
+  assert.throws(
+    () => claimRemoteAgentPlan(plan.planId, plan.digest, { prompt: 'DROP TABLE users', home, now: t0 + 1500 }),
+    (err) => err instanceof RemoteAgentPlanError && err.code === 'AGENT_PLAN_PROMPT_MISMATCH',
+  )
+
+  // Target mismatch on claim is rejected WITHOUT consuming the single-use plan
+  assert.throws(
+    () => claimRemoteAgentPlan(plan.planId, plan.digest, { prompt: 'Fix main.c and run ctest', target: 'other-host', cwd: '/srv/app', home, now: t0 + 1600 }),
+    (err) => err instanceof RemoteAgentPlanError && err.code === 'AGENT_PLAN_TARGET_CHANGED',
+  )
+
+  // Claim with matching prompt & target writes initial UNCONFIRMED receipt before dispatch
+  const claimed = claimRemoteAgentPlan(plan.planId, plan.digest, {
+    prompt: 'Fix main.c and run ctest',
+    target: 'prod-web',
+    cwd: '/srv/app',
+    home,
+    now: t0 + 2000,
+  })
   assert.equal(claimed.receipt.status, 'UNCONFIRMED')
 
   // Second claim of the same plan is refused (single-use)
   assert.throws(
-    () => claimRemoteAgentPlan(plan.planId, plan.digest, { home, now: t0 + 3000 }),
+    () => claimRemoteAgentPlan(plan.planId, plan.digest, { prompt: 'Fix main.c and run ctest', home, now: t0 + 3000 }),
     (err) => err instanceof RemoteAgentPlanError && err.code === 'AGENT_PLAN_ALREADY_CLAIMED',
   )
 
@@ -92,6 +110,14 @@ test('single-use plan lifecycle: plan -> digest verify -> atomic claim -> receip
   assert.match(note, /dsh-headless/)
   assert.match(note, /src\/main\.c/)
   assert.match(note, /Blocked actions: bash/)
+
+  // Observed host drift transitions receipt into TARGET_CHANGED
+  const drifted = updateRemoteAgentReceipt(plan.planId, {
+    outcome: 'completed',
+    observedTarget: 'different-host',
+    observedCwd: '/srv/app',
+  }, { home, now: t0 + 7000 })
+  assert.equal(drifted.status, 'TARGET_CHANGED')
 })
 
 test('expired plan cannot be claimed and prompt secrets are redacted in plan preview', (t) => {
@@ -112,7 +138,7 @@ test('expired plan cannot be claimed and prompt secrets are redacted in plan pre
 
   assert.equal(getRemoteAgentPlanStatus(plan.planId, { home, now: t0 + PLAN_LIFETIME_MS }).status, 'EXPIRED')
   assert.throws(
-    () => claimRemoteAgentPlan(plan.planId, plan.digest, { home, now: t0 + PLAN_LIFETIME_MS }),
+    () => claimRemoteAgentPlan(plan.planId, plan.digest, { prompt: 'Use sk-1234567890abcdef12345678 to test', home, now: t0 + PLAN_LIFETIME_MS }),
     (err) => err instanceof RemoteAgentPlanError && err.code === 'AGENT_PLAN_EXPIRED',
   )
 })
