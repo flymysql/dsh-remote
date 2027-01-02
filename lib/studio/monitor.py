@@ -149,6 +149,34 @@ def supervise():
         restarts = 0
         last_activity = started
         timeout_reason = None
+        journal_enabled = "agentEnv" in options
+        journal_max_bytes = int(options.get("journalMaxBytes") or (2 * 1024 * 1024))
+        journal_path = folder / "events.jsonl"
+        journal_rotated = folder / "events.1.jsonl"
+        journal_seq = 0
+        journal_buf = b""
+
+        def append_journal_line(raw_bytes):
+            nonlocal journal_seq
+            text_line = raw_bytes.decode("utf-8", errors="replace").strip()
+            if not text_line:
+                return
+            journal_seq += 1
+            rec = (json.dumps(dict(seq=journal_seq, ts=time.time(), raw=text_line)) + "\n").encode("utf-8")
+            try:
+                if journal_max_bytes > 0 and journal_path.exists() and journal_path.stat().st_size >= journal_max_bytes:
+                    try:
+                        os.replace(journal_path, journal_rotated)
+                    except OSError:
+                        pass
+                fd = os.open(journal_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                try:
+                    os.write(fd, rec)
+                finally:
+                    os.close(fd)
+            except OSError:
+                pass
+
         with (folder / "output").open("wb", buffering=0) as output:
             stopping = None
             code = 0
@@ -215,6 +243,11 @@ def supervise():
                             if event.fileobj is proc.stderr:
                                 control = (control + chunk)[-500:]
                                 continue
+                            if journal_enabled:
+                                journal_buf += chunk
+                                while b"\n" in journal_buf:
+                                    jline, journal_buf = journal_buf.split(b"\n", 1)
+                                    append_journal_line(jline)
                             offset = 0
                             if head_written < head_limit:
                                 take = min(head_limit - head_written, len(chunk))
@@ -232,6 +265,9 @@ def supervise():
                                 tail_dirty = True
                             total += len(chunk)
                 code = proc.wait(timeout=1)
+                if journal_enabled and journal_buf:
+                    append_journal_line(journal_buf)
+                    journal_buf = b""
                 # Exit code 100 signals a planned checkpoint restart (orchestrate pattern).
                 if not docker_exec and not stopping and code == 100 and restarts < max_restarts:
                     restarts += 1

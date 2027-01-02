@@ -258,6 +258,8 @@ def jobs(req, *, recipe=None, ctest=None, agent=None):
                 monitor_opts["agentSessionDirFlag"] = agent["agentSessionDirFlag"]
             if isinstance(agent.get("idleTimeout"), int) and agent["idleTimeout"] > 0:
                 monitor_opts["idleTimeout"] = agent["idleTimeout"]
+            if isinstance(agent.get("journalMaxBytes"), int) and agent["journalMaxBytes"] > 0:
+                monitor_opts["journalMaxBytes"] = agent["journalMaxBytes"]
             if agent.get("cwd"):
                 monitor_opts["cwd"] = agent["cwd"]
         if isinstance(req.get("headLimit"), int) and req["headLimit"] >= 0:
@@ -285,6 +287,32 @@ def jobs(req, *, recipe=None, ctest=None, agent=None):
         if req.get("metadataOnly") is True:
             return dict(info, offset=offset, chunk="")
         return _read_job_log(task, offset, req.get("tail") is True)
+    if op == "journal":
+        offset = max(0, int(req.get("offset", 0)))
+        limit = max(1, min(1000, int(req.get("limit", 200))))
+        info = summary(task)
+        _sweep_stale_ephemeral(task, info)
+        all_lines = []
+        for jname in ("events.1.jsonl", "events.jsonl"):
+            jpath = task / jname
+            if jpath.is_file():
+                try:
+                    for raw_line in jpath.read_text("utf-8", errors="replace").splitlines():
+                        if raw_line.strip():
+                            all_lines.append(raw_line)
+                except OSError:
+                    pass
+        page = all_lines[offset:offset + limit]
+        return dict(
+            id=info["id"],
+            agentDriver=info.get("agentDriver") or "",
+            status=info.get("status") or "",
+            offset=offset,
+            totalLines=len(all_lines),
+            nextOffset=offset + len(page),
+            hasMore=(offset + len(page)) < len(all_lines),
+            lines=page,
+        )
     meta = summary(task)
     if op in ("cancel", "forget"):
         require_control_target(meta, req)
