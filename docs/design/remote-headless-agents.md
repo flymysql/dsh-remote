@@ -13,7 +13,10 @@
 
 1. **关机不中断**：将多轮自主任务委派给远端机器上运行的无头 Coding Agent，由远端 `monitor.py` 脱离 SSH 会话托管；本地电脑关机/断网后任务继续运行，开机连上后可通过离线回执与远端 `list` 找回、按 `since` 增量同步，并在「Waiting-on-you」待办队列集中处理需人拍板的阻塞项。
 2. **Task / Session 分离 + 软终态**：把「任务意图（Task）」与「执行尝试（Session）」拆成两层，引入 8 态任务状态机（`queued` / `in_progress` / `waiting_for_user` / `completed` / `failed` / `idle` / `timed_out` / `cancelled`）与 `waiting_for_user` 软终态（未批准动作或待人拍板点不粗暴算失败，而是零成本暂停待人工决策）。
-3. **可插拔多无头 Agent 抽象**：参考 `lib/engine/collab/dispatch.js` 的可插拔 driver 模式，Phase 1 内置 **`dsh-headless`**（`dsh --profile headless --json --approval-policy never`）和 **`pi`**（earendil-works，https://docs.earendil.com/pi/latest/json ）。
+3. **模型 Provider 继承、用户指定与高低搭配策略**：
+   - **默认继承本地 DSH 配置（`auto`）**：默认自动提取本机 DSH 当前会话的模型、Provider 与网关地址（含自定义模型网关 `baseURL`、`$DSH_HOME/.env` 与环境变量），通过一次性 `0600` 注入下发给远端无头 Agent；若本机无可导出的 API Key（或用户显式指定 `providerMode: "remote-own"`），自动回退到远端自有配置。
+   - **用户显式指定远端模型（`task`）**：允许本机与远端使用不同模型/网关（例如本机用 DeepSeek，远端显式指定其他模型或自定义网关）。
+   - **高低搭配策略（`tierPolicy`）**：在 Provider 与计划摘要中预留 `tierPolicy: { strategy: 'single' | 'high-low', selectedTier: 'high' | 'low', high, low }`，支持后续与 DSH 官方高低搭配策略（高档模型规划/验收、低档模型常规子任务）无缝对接。
 4. **验收三元组 + 单次授权计划 + 记忆沉淀**：复用 `ssh-recipe.js` 的单次授权计划状态机，在 launch consent 固化 `acceptance[]` / `verify` / `measurements[]` 三元组（不采信主 Agent 自述）；验收完成后一键提炼为 `rw_memory_*` 共享记忆。
 
 **非目标（刻意）**
