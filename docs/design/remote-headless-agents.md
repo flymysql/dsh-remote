@@ -118,9 +118,11 @@
 - **✅ 1.6 特权 CI 门**：已成文写入红线 #7 与 `buildRepairHandoffPrompt` 提示词红线——agent 触发的带 secrets 工作流一律批准才跑，自愈循环严禁绕过。
 
 ### M2 — 会话恢复与云端自托管
-- **2.1 恢复语义清单**：明确列出各 driver 恢复什么 / 不恢复什么 / 哪些 flags 必须重传。
+- **✅ 2.1 恢复语义清单**：在 `remote-agent-driver.js` 为每个内置 driver 声明结构化 `resumeSemantics` 并经 `listRemoteAgentDrivers()` 暴露：
+  - `dsh-headless`（锚点 `--session-id`）：**保留**对话历史/工具上下文/工作区文件；**不保留**审批策略/权限档/`--add-dir`/临时凭据；resume **必须重传** `--approval-policy never`、`--permission-mode`、`--add-dir`。
+  - `pi`（锚点 `--session-dir`）：**保留**任务会话目录转录与工作区文件；**不保留**临时 `models.json`/凭据环境变量/进程态；resume **必须重传** `--session-dir <prior>`、`--provider`、`--model`。
 - **2.2 outbound worker 模型**：NAT 后主机出站拉取认领队列（原子 claim、持久 worker 身份、`suspended ≠ 终止`、恢复同 cwd + 持久卷）（对标 Devin Outposts、copilotd）。
-- **2.3 持久开发环境**：跨任务保留依赖/登录态 + 声明式 setup steps 预检 + 环境指纹入首事件（对标 Droid Computers）。
+- **✅ 2.3 持久开发环境**：新增 `remote-agent-env.js` 与 `action="env_prepare"`，支持声明式 `setupSteps` 幂等预检/准备（`checkOnly` 或执行后复验）、全链路 `secret-scan` 脱敏，以及确定性环境指纹（OS/arch/node/python3/git/branch/HEAD + `fingerprintSha256`）写入 `{ type: 'env-fingerprint' }` 首事件/回执 artifact（对标 Droid Computers）。
 - **2.4 append-only 事件 journal**：远端落盘带轮转上限的 JSONL 事件日志，补齐 head/tail 各 256KB 的中段丢失（对标 Codex rollout、OpenHands）。
 
 ### M3 — 互操作与协议（可与 M2 并行）
