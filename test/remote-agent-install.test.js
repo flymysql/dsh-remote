@@ -42,6 +42,7 @@ test('buildDriverProbeScript and buildDriverInstallCommand generate safe POSIX c
   assert.match(piProbe, /command -v pi/)
 
   assert.equal(buildDriverInstallCommand('dsh-headless', { hasNpm: true }), 'npm install -g @deepseek-ai/dsh')
+  assert.equal(buildDriverInstallCommand('dsh-headless', { hasNpm: true, version: '0.4.0-rc.2' }), 'npm install -g @deepseek-ai/dsh@0.4.0-rc.2')
   assert.equal(buildDriverInstallCommand('pi', { hasPnpm: true }), 'pnpm add -g @earendil-works/pi-coding-agent')
   assert.equal(
     buildDriverInstallCommand('dsh-headless', { hasNode: true, hasCurl: true }),
