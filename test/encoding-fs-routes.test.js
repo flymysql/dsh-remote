@@ -13,6 +13,12 @@ import { remoteRevision } from '../lib/remote-write.js'
 const gbk = (s) => iconv.encode(s, 'gbk')
 const utf8bom = (s) => Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(s, 'utf8')])
 const utf16le = (s) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, 'utf16le')])
+const utf16be = (s) => {
+  const body = Buffer.from(s, 'utf16le')
+  const be = Buffer.alloc(body.length)
+  for (let i = 0; i < body.length; i += 2) { be[i] = body[i + 1]; be[i + 1] = body[i] }
+  return Buffer.concat([Buffer.from([0xfe, 0xff]), be])
+}
 
 function fixture(filesInit = {}, config = {}) {
   const files = new Map(Object.entries(filesInit).map(([p, v]) => [p, Buffer.isBuffer(v) ? v : Buffer.from(v)]))
@@ -190,6 +196,21 @@ test('explicit read encoding override reports lossy decode; unsupported encoding
   const bad = await f.read('/project/gbk.txt', 'encoding=no-such-encoding')
   assert.equal(bad.status, 400)
   assert.equal(bad.body.code, 'UNSUPPORTED_ENCODING')
+
+  const auto = await f.read('/project/gbk.txt', 'encoding=auto')
+  assert.equal(auto.status, 200)
+  assert.equal(auto.body.encoding, 'gbk')
+  assert.equal(auto.body.content, '中文\n')
+  const autoPost = await f.call('/dsh-remote/read', { path: '/project/gbk.txt', encoding: 'auto' }, 'POST')
+  assert.equal(autoPost.status, 200)
+  assert.equal(autoPost.body.encoding, 'gbk')
+  assert.equal(autoPost.body.content, '中文\n')
+  const autoWrite = await f.write('/project/gbk.txt', '自动保存\r\n', {
+    encoding: 'auto', expectedRevision: auto.body.revision,
+  })
+  assert.equal(autoWrite.status, 200)
+  assert.equal(autoWrite.body.encoding, 'gbk')
+  assert.deepEqual(f.files.get('/project/gbk.txt'), gbk('自动保存\r\n'))
 })
 
 test('new files default to UTF-8 without BOM; append creates and preserves encoding through /fs', async () => {
@@ -244,6 +265,117 @@ test('local workspaces use the same encoding detection and preservation pipeline
   const lossy = await call('/dsh-remote/write', { path: file, content: '本地😀\r\n' })
   assert.equal(lossy.status, 422)
   assert.deepEqual(await readFile(file), gbk('本地修改\r\n'))
+})
+
+test('empty files, valid U+FFFD, mixed EOL and extensionless/code files keep their content', async () => {
+  const f = fixture({
+    '/project/empty.txt': Buffer.alloc(0),
+    '/project/replacement.txt': Buffer.from('a\ufffdb\n', 'utf8'),
+    '/project/u16-replacement.txt': utf16le('a\ufffdb\n'),
+    '/project/mixed.txt': Buffer.from('one\r\ntwo\nthree\r\n', 'utf8'),
+    '/project/header.h': gbk('#define 名称 "值"\r\n'),
+  })
+  const empty = await f.read('/project/empty.txt')
+  assert.equal(empty.status, 200)
+  assert.equal(empty.body.encoding, 'utf-8')
+  assert.equal(empty.body.bom, false)
+  assert.equal(empty.body.content, '')
+  assert.equal(empty.body.decodeLossy, undefined)
+  const emptySaved = await f.write('/project/empty.txt', '', {})
+  assert.equal(emptySaved.status, 200)
+  assert.deepEqual(f.files.get('/project/empty.txt'), Buffer.alloc(0))
+
+  for (const p of ['/project/replacement.txt', '/project/u16-replacement.txt']) {
+    const read = await f.read(p)
+    assert.equal(read.status, 200)
+    assert.equal(read.body.binary, false)
+    assert.equal(read.body.decodeLossy, undefined)
+    assert.equal(read.body.content, 'a\ufffdb\n')
+  }
+  const replacementSaved = await f.write('/project/replacement.txt', 'a\ufffdc\n', {
+    expectedRevision: (await f.read('/project/replacement.txt')).body.revision,
+  })
+  assert.equal(replacementSaved.status, 200)
+  assert.deepEqual(f.files.get('/project/replacement.txt'), Buffer.from('a\ufffdc\n', 'utf8'))
+
+  const mixed = await f.read('/project/mixed.txt')
+  assert.equal(mixed.body.eol, 'mixed')
+  assert.equal(mixed.body.content, 'one\ntwo\nthree\n')
+  const mixedText = 'one\r\ntwo\nthree\r\n'
+  const mixedSaved = await f.write('/project/mixed.txt', mixedText, { expectedRevision: mixed.body.revision })
+  assert.equal(mixedSaved.status, 200)
+  assert.equal(mixedSaved.body.eol, 'mixed')
+  assert.deepEqual(f.files.get('/project/mixed.txt'), Buffer.from(mixedText, 'utf8'))
+
+  const header = await f.read('/project/header.h')
+  assert.equal(header.body.encoding, 'gbk')
+  assert.equal(header.body.content, '#define 名称 "值"\n')
+  const headerSaved = await f.write('/project/header.h', '#define 名称 "新值"\r\n', { expectedRevision: header.body.revision })
+  assert.equal(headerSaved.status, 200)
+  assert.deepEqual(f.files.get('/project/header.h'), gbk('#define 名称 "新值"\r\n'))
+})
+
+test('GB18030 four-byte and UTF-16 LE/BE encodings round-trip byte-identically', async () => {
+  const gb18030 = iconv.encode('𠀀 扩展汉字', 'gb18030')
+  const f = fixture({
+    '/project/gb18030.txt': gb18030,
+    '/project/u16be.txt': utf16be('第一行\r\n第二行\r\n'),
+  })
+  const g = await f.read('/project/gb18030.txt')
+  assert.equal(g.body.encoding, 'gb18030')
+  assert.equal(g.body.content, '𠀀 扩展汉字')
+  const gSaved = await f.write('/project/gb18030.txt', '𠀀 扩展汉字', { expectedRevision: g.body.revision })
+  assert.equal(gSaved.status, 200)
+  assert.equal(gSaved.body.encoding, 'gb18030')
+  assert.deepEqual(f.files.get('/project/gb18030.txt'), gb18030)
+
+  const be = await f.read('/project/u16be.txt')
+  assert.equal(be.body.encoding, 'utf-16be')
+  assert.equal(be.body.bom, true)
+  assert.equal(be.body.content, '第一行\n第二行\n')
+  const beSaved = await f.write('/project/u16be.txt', '第一行\r\n改后\r\n', { expectedRevision: be.body.revision })
+  assert.equal(beSaved.status, 200)
+  assert.equal(beSaved.body.encoding, 'utf-16be')
+  assert.equal(beSaved.body.bom, true)
+  assert.deepEqual(f.files.get('/project/u16be.txt'), utf16be('第一行\r\n改后\r\n'))
+
+  assert.deepEqual(iconv.decode(f.files.get('/project/gb18030.txt'), 'gb18030'), '𠀀 扩展汉字')
+})
+
+test('malformed UTF-8 BOM is flagged lossy and refuses automatic overwrite', async () => {
+  const broken = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), gbk('中文\r\n')])
+  const f = fixture({ '/project/broken.txt': broken })
+  const read = await f.read('/project/broken.txt')
+  assert.equal(read.status, 200)
+  assert.equal(read.body.binary, false)
+  assert.equal(read.body.bom, true)
+  assert.equal(read.body.encoding, 'utf-8')
+  assert.equal(read.body.decodeLossy, true)
+  const refused = await f.write('/project/broken.txt', 'new\n')
+  assert.equal(refused.status, 422)
+  assert.equal(refused.body.code, 'ENCODING_UNDETECTED')
+  assert.deepEqual(f.files.get('/project/broken.txt'), broken)
+})
+
+test('read-only files are marked and non-UTF-8 configured encoding keeps legacy override semantics', async () => {
+  const f = fixture({ '/project/ro.txt': gbk('只读\r\n'), '/project/utf8.txt': Buffer.from('中文\r\n', 'utf8') })
+  f.modes.set('/project/ro.txt', 0o444)
+  const ro = await f.read('/project/ro.txt')
+  assert.equal(ro.body.readOnly, true)
+  assert.equal(ro.body.encoding, 'gbk')
+  const rw = await f.read('/project/utf8.txt')
+  assert.equal(rw.body.readOnly, undefined)
+
+  const legacy = fixture({ '/project/utf8.txt': Buffer.from('中文\r\n', 'utf8'), '/project/gbk.txt': gbk('中文\r\n') }, { encoding: 'gbk' })
+  const forced = await legacy.read('/project/utf8.txt')
+  assert.equal(forced.body.encoding, 'gbk')
+  assert.notEqual(forced.body.content, '中文\n')
+  const override = await legacy.read('/project/utf8.txt', 'encoding=utf-8')
+  assert.equal(override.body.encoding, 'utf-8')
+  assert.equal(override.body.content, '中文\n')
+  const detected = await legacy.read('/project/gbk.txt')
+  assert.equal(detected.body.encoding, 'gbk')
+  assert.equal(detected.body.content, '中文\n')
 })
 
 test('binary and image previews stay binary/image and are not decoded as legacy text', async () => {

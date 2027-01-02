@@ -704,6 +704,87 @@ test('encoding control uses the host Menu primitive when available', async (t) =
   assert.ok(elByAttr(h.ui, tree, 'data-rw-encoding-picker', 'save'))
 })
 
+test('read-only files keep Reopen available and block normal/conversion saves with a reason', async (t) => {
+  const h = setup(t, {
+    read: () => reply(textRead('只读中文\n', { encoding: 'gbk', readOnly: true })),
+  })
+  let tree = await h.render()
+  assert.equal(h.ui.textOf(trigger(h.ui, tree)).trim(), 'GBK')
+  const picker = await openPicker(h, 'reopen')
+  tree = await clickNode(h, pickerOption(h.ui, picker, 'auto'), h.props, 4)
+  assert.equal(h.reads.length, 2)
+  assert.equal(h.ui.textOf(trigger(h.ui, tree)).trim(), 'GBK')
+  tree = await changeEditor(h, '修改只读\n')
+  const saveButton = h.ui.button(tree, /^保存到远程$/).el
+  assert.equal(saveButton.props.disabled, true)
+  assert.match(saveButton.props.title, /只读文件/)
+  tree = await openMenu(h)
+  assert.equal(menuAction(h.ui, tree, 'save').props.disabled, true)
+  assert.match(h.ui.textOf(tree), /只读文件不能保存修改或转换编码/)
+  assert.equal(menuAction(h.ui, tree, 'reopen').props.disabled, false)
+  tree = await clickNode(h, trigger(h.ui, tree))
+  const editor = h.ui.components(tree).find((entry) => entry.type.name === 'HighlightedEditor')
+  editor.props.onKeyDown({ ctrlKey: true, key: 's', isComposing: false, preventDefault() {}, stopPropagation() {} })
+  for (let i = 0; i < 3; i++) tree = await h.render()
+  assert.equal(h.writes.length, 0)
+  assert.match(h.ui.textOf(tree), /只读文件不能保存修改或转换编码/)
+})
+
+test('the same path in two workspace sessions keeps encoding state isolated', async (t) => {
+  let aEncoding = 'gbk'
+  const h = setup(t, {
+    read: (body) => body.sessionId === 'workspace-a'
+      ? reply(textRead('甲工作区\n', { encoding: aEncoding }))
+      : reply(textRead('乙工作区\n', { encoding: 'utf-8' })),
+    write: (body) => {
+      if (body.sessionId === 'workspace-a') aEncoding = 'utf-8'
+      return writeReply(body)
+    },
+  })
+  const propsFor = (sessionId) => ({
+    sessionId,
+    useTabInfo: () => ({
+      tab: {
+        visible: true,
+        navigation: { address: 'dsh-resource://dsh-remote/' + sessionId + '/' + encodeURIComponent('/project/a.txt') },
+      },
+    }),
+  })
+  const a = propsFor('workspace-a')
+  const b = propsFor('workspace-b')
+  let tree = await h.render(a)
+  assert.equal(editorProps(h.ui, tree).value, '甲工作区\n')
+  assert.equal(h.ui.textOf(trigger(h.ui, tree)).trim(), 'GBK')
+  tree = await saveWith(h, 'utf-8', a)
+  assert.equal(h.writes[0].sessionId, 'workspace-a')
+  assert.equal(h.writes[0].encoding, 'utf-8')
+  assert.equal(h.ui.textOf(trigger(h.ui, tree)).trim(), 'UTF-8')
+  tree = await h.render(b)
+  assert.equal(editorProps(h.ui, tree).value, '乙工作区\n')
+  assert.equal(h.ui.textOf(trigger(h.ui, tree)).trim(), 'UTF-8')
+  tree = await h.render(a)
+  assert.equal(editorProps(h.ui, tree).value, '甲工作区\n')
+  assert.equal(h.ui.textOf(trigger(h.ui, tree)).trim(), 'UTF-8')
+})
+
+test('closing a file clears its remembered encoding choice so the next open detects bytes again', async (t) => {
+  const h = setup(t, {
+    read: () => reply(textRead('中文\n', { encoding: 'gbk' })),
+    write: (body) => writeReply(body),
+  })
+  let tree = await h.render()
+  tree = await saveWith(h, 'utf-8')
+  assert.equal(h.writes.length, 1)
+  assert.equal(h.writes[0].encoding, 'utf-8')
+  assert.equal(h.ui.textOf(trigger(h.ui, tree)).trim(), 'UTF-8')
+
+  h.ui.resetState()
+  tree = await h.render()
+  assert.equal(h.reads.length, 2)
+  assert.equal(h.reads[1].encoding, undefined)
+  assert.equal(h.ui.textOf(trigger(h.ui, tree)).trim(), 'GBK')
+})
+
 test('encoding menu and picker use host theme tokens', async (t) => {
   const h = setup(t)
   let tree = await h.render()

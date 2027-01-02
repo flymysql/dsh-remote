@@ -9,6 +9,12 @@ import { startFakeSsh } from './harness/fake-ssh.js'
 const gbk = (s) => iconv.encode(s, 'gbk')
 const utf8bom = (s) => Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(s, 'utf8')])
 const utf16le = (s) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, 'utf16le')])
+const utf16be = (s) => {
+  const body = Buffer.from(s, 'utf16le')
+  const be = Buffer.alloc(body.length)
+  for (let i = 0; i < body.length; i += 2) { be[i] = body[i + 1]; be[i + 1] = body[i] }
+  return Buffer.concat([Buffer.from([0xfe, 0xff]), be])
+}
 
 const GBK_FILE = '/home/user/gbk.sql'
 const U16_FILE = '/home/user/u16.txt'
@@ -103,6 +109,38 @@ test('explicit encoding override reports lossy decode and unsupported names', as
     const explicitGbk = await host.run('rw_read_file', { path: GBK_FILE, encoding: 'cp936' })
     assert.match(String(explicitGbk.text), /中文注释/)
   })
+})
+
+test('rw tools preserve GB18030 four-byte and UTF-16 BE files and explicit conversions', async () => {
+  const G18 = '/home/user/gb18030.txt'
+  const BE = '/home/user/u16be.txt'
+  const tree = {
+    [G18]: iconv.encode('𠀀 扩展汉字\r\n', 'gb18030'),
+    [BE]: utf16be('第一行\r\n第二行\r\n'),
+  }
+  await withTools(async ({ host, srv }) => {
+    const g = await host.run('rw_read_file', { path: G18 })
+    const gText = String(g.text || g.content || '')
+    assert.match(gText, /𠀀 扩展汉字/)
+    assert.match(gText, /GB18030 encoding, CRLF line endings/)
+
+    await host.run('rw_edit', { path: G18, old: '扩展汉字', new: '四字节😀' })
+    assert.deepEqual(srv.fs.read(G18), iconv.encode('𠀀 四字节😀\r\n', 'gb18030'))
+    await host.run('rw_write_file', { path: G18, content: '𠀀 覆盖\r\n' })
+    assert.deepEqual(srv.fs.read(G18), iconv.encode('𠀀 覆盖\r\n', 'gb18030'))
+
+    const be = await host.run('rw_read_file', { path: BE })
+    const beText = String(be.text || be.content || '')
+    assert.match(beText, /第一行/)
+    assert.match(beText, /UTF-16 BE encoding, CRLF line endings/)
+    await host.run('rw_edit', { path: BE, old: '第二行', new: '改后' })
+    assert.deepEqual(srv.fs.read(BE), utf16be('第一行\r\n改后\r\n'))
+
+    await host.run('rw_write_file', { path: '/home/user/new-gb18030.txt', content: '𠀀 新建\n', encoding: 'gb18030' })
+    assert.deepEqual(srv.fs.read('/home/user/new-gb18030.txt'), iconv.encode('𠀀 新建\n', 'gb18030'))
+    await host.run('rw_write_file', { path: '/home/user/new-u16be.txt', content: '新建\n', encoding: 'utf-16be' })
+    assert.deepEqual(srv.fs.read('/home/user/new-u16be.txt'), utf16be('新建\n'))
+  }, { tree })
 })
 
 test('configured encoding still overrides auto-detection for new files (backward compatibility)', async () => {

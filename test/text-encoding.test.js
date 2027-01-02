@@ -34,6 +34,9 @@ test('detectEncoding covers required encodings', () => {
 })
 
 test('detection handles long ASCII prefix, truncation and binary input', () => {
+  const minimal = Buffer.from('2f2fd6d0cec40d0a', 'hex')
+  assert.equal(readTextBuffer(minimal).text, '//中文\r\n')
+  assert.equal(detectEncoding(minimal).encoding, 'gbk')
   const long = Buffer.concat([Buffer.from('a'.repeat(70000)), gbk('中文')])
   assert.equal(detectEncoding(long).encoding, 'gbk')
   const full = gbk('中文测试')
@@ -77,6 +80,41 @@ test('readTextBuffer hides BOM, reports metadata, and flags lossy explicit decod
   assert.equal(explicit.text, '中文')
 
   assert.throws(() => readTextBuffer(Buffer.from('x'), { explicitEncoding: 'no-such-encoding' }), (e) => e.code === 'UNSUPPORTED_ENCODING')
+})
+
+test('valid U+FFFD stays text while malformed UTF-8 BOM and fallback are flagged lossy', () => {
+  const replacement = 'a\ufffdb\n'
+  const utf8Replacement = Buffer.from(replacement, 'utf8')
+  const det = detectEncoding(utf8Replacement)
+  assert.equal(det.binary, false)
+  assert.equal(det.encoding, 'utf-8')
+  assert.equal(det.reliable, true)
+  const decoded = readTextBuffer(utf8Replacement)
+  assert.equal(decoded.text, replacement)
+  assert.equal(decoded.decodeLossy, false)
+
+  const u16 = utf16(replacement)
+  assert.equal(isBinaryBuffer(u16), false)
+  assert.equal(detectEncoding(u16).encoding, 'utf-16le')
+  const u16Decoded = readTextBuffer(u16)
+  assert.equal(u16Decoded.text, replacement)
+  assert.equal(u16Decoded.decodeLossy, false)
+
+  const brokenBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), gbk('中文')])
+  const brokenDet = detectEncoding(brokenBom)
+  assert.equal(brokenDet.binary, false)
+  assert.equal(brokenDet.reliable, false)
+  const brokenRead = readTextBuffer(brokenBom)
+  assert.equal(brokenRead.encoding, 'utf-8')
+  assert.equal(brokenRead.bom, true)
+  assert.equal(brokenRead.decodeLossy, true)
+  assert.throws(() => resolveWriteEncoding({ existingBytes: brokenBom }), (e) => e.code === 'ENCODING_UNDETECTED')
+
+  const unknown = Buffer.from([0xff, 0x80, 0xff, 0x01])
+  const fallback = readTextBuffer(unknown)
+  assert.equal(fallback.encoding, 'utf-8')
+  assert.equal(fallback.reliable, false)
+  assert.equal(fallback.decodeLossy, true)
 })
 
 test('encodeTextLossless rejects lossy conversions and never substitutes ?', () => {

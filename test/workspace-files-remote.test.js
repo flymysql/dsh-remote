@@ -266,6 +266,36 @@ test('read auto-detects GBK and UTF-16 text files', async () => {
   }
 })
 
+test('read detects GBK after a long ASCII prefix and handles GB18030/UTF-16 BE', async () => {
+  const service = new CoreService()
+  service.config = { maxBytes: 128 * 1024, maxFileBytes: 256 * 1024, maxLines: 10, maxEntries: 22 }
+  const u16beBody = Buffer.from('第一行\r\n第二行\r\n', 'utf16le')
+  const u16be = Buffer.alloc(u16beBody.length)
+  for (let i = 0; i < u16beBody.length; i += 2) { u16be[i] = u16beBody[i + 1]; u16be[i + 1] = u16beBody[i] }
+  const sftp = fakeSftp({
+    files: {
+      '/srv/proj/long-prefix.txt': { content: Buffer.concat([Buffer.from('a\n'.repeat(35000)), iconv.encode('中文\n', 'gbk')]) },
+      '/srv/proj/gb18030.txt': { content: iconv.encode('𠀀 扩展汉字\n', 'gb18030') },
+      '/srv/proj/u16be.txt': { content: Buffer.concat([Buffer.from([0xfe, 0xff]), u16be]) },
+    },
+  })
+  const { handle } = harness({ service, sftp })
+  try {
+    const head = await service.read(mirrorScope, 'long-prefix.txt', {})
+    assert.equal(head.lines, 10)
+    assert.match(head.text, /^a\na\n/)
+    const tail = await service.read(mirrorScope, 'long-prefix.txt', { offset: 35001, limit: 2 })
+    assert.match(tail.text, /中文/)
+    const gb = await service.read(mirrorScope, 'gb18030.txt', {})
+    assert.match(gb.text, /𠀀 扩展汉字/)
+    const be = await service.read(mirrorScope, 'u16be.txt', {})
+    assert.match(be.text, /第一行/)
+    assert.match(be.text, /第二行/)
+  } finally {
+    handle.dispose()
+  }
+})
+
 test('stat reports remote identity without content', async () => {
   const service = new CoreService()
   const sftp = fakeSftp({ files: { '/srv/proj/src/main.c': { content: 'int main(){}\n', mtime: 123 } } })
