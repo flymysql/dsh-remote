@@ -109,8 +109,8 @@
 - **✅ 0.3 用户文档补齐**：在中英文参考文档补齐 `rw_remote_agent` 全部 action 与单次授权 consent 闭环流程图。
 - **✅ 0.4 实用补位（PR #742 已合入）**：单选/多选远端无头子 Agent 安装器（默认 `dsh-headless`，支持版本锁定与设置页可视化安装）。
 
-### M1 — 可见性与验收闭环（第一优先，当前 5/6 已完成）
-- **⏳ 1.1 增量镜像**：远端改动持续镜像到本地 mirror，运行中即可早期反馈（对标 Amp `amp sync`；下一步先落 `status(sync: true)` 简版）。
+### M1 — 可见性与验收闭环（第一优先，✅ 6/6 已全部完成）
+- **✅ 1.1 增量镜像**：`status(sync: true)` / `GET ?sync=1` 复用现有冲突感知 `syncTree` 基础设施（`force: false`，绝不覆盖本地修改），查询进度时即可增量拉取远端 worktree 改动到本地 mirror（对标 Amp `amp sync`）。
 - **✅ 1.2 Evolving `TASK.md` checklist + checkpoint commit**：写端协议注入 + 读端 `remoteAgentStatusScript` 回读 `TASK.md` → `parseTaskChecklist` → 工具/路由/UI 展示 `X/Y` 进度（PR #743）。
 - **✅ 1.3 完成通知**：脱敏通知载荷 `buildCompletionNotification` + 去重 `onCompletionNotification` 投递 hook（PR #743）。
 - **✅ 1.4 `watch-and-fix`**：`action="watch_fix"` 有界修复循环，默认关闭（`repairLimit = 0`），显式开启后在 `verifyOk === false` / `measurementsOk === false` 时派发 `revise(handoff)`、记录 `{ type: 'repair-round' }` artifact 并受 `repairLimit` 上限约束（对标 Copilot Agent Merge）。

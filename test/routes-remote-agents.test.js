@@ -326,3 +326,52 @@ test('status parses remote TASK.md checklist and fires onCompletionNotification 
   assert.equal(pollRes.data.job.checklist.pending, 1)
   assert.equal(notifications.length, 1, 'repeated status poll in same state must not duplicate notification')
 })
+
+test('status with sync=true invokes incremental mirror sync and degrades gracefully on sync errors', async () => {
+  let syncCalls = 0
+  let shouldFail = false
+  const [route] = createRemoteAgentRoutes({
+    sendJson: (res, status, data) => { res.status = status; res.data = data },
+    readBody: async (req) => JSON.stringify(req.body || {}),
+    parseJsonObject: (raw) => JSON.parse(raw || '{}'),
+    syncBindingToMirror: async () => {
+      syncCalls += 1
+      if (shouldFail) throw new Error('sftp offline')
+      return { ok: true, files: 3, skippedUnchanged: 12, conflicts: 0 }
+    },
+    resolveSessionBinding: () => ({
+      machine: { alias: 'devbox', host: '10.0.0.5' },
+      ws: '/srv/app',
+      pool: {
+        exec: async () => ({
+          code: 0,
+          stdout: JSON.stringify({ id: 'f'.repeat(32), status: 'running', agentDriver: 'dsh-headless' }),
+          stderr: '',
+        }),
+      },
+    }),
+  })
+
+  // Without sync=true, syncBindingToMirror is not called
+  const noSync = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'status', jobId: 'f'.repeat(32) } }, noSync)
+  assert.equal(noSync.status, 200)
+  assert.equal(syncCalls, 0)
+  assert.equal(noSync.data.sync, undefined)
+
+  // POST status with sync=true runs incremental mirror sync
+  const withSync = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'status', jobId: 'f'.repeat(32), sync: true } }, withSync)
+  assert.equal(withSync.status, 200)
+  assert.equal(syncCalls, 1)
+  assert.deepEqual(withSync.data.sync, { ok: true, files: 3, skippedUnchanged: 12, conflicts: 0 })
+
+  // GET status with sync=1 degrades gracefully if sync throws (never breaks status)
+  shouldFail = true
+  const failSync = {}
+  await route.handler({ method: 'GET', url: `/dsh-remote/remote-agents?jobId=${'f'.repeat(32)}&sync=1` }, failSync)
+  assert.equal(failSync.status, 200)
+  assert.equal(failSync.data.ok, true)
+  assert.equal(failSync.data.sync.ok, false)
+  assert.match(failSync.data.sync.error, /sftp offline/)
+})
