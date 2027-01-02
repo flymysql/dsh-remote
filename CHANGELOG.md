@@ -2,6 +2,20 @@
 
 All notable changes to **dsh-remote**.
 
+## 2.9.2 — 2027-01-02
+
+### Habitat 3D 工作室配套安装与温和引导
+
+- 在 DSH Web 模式下新增配套插件自动安装器（`lib/habitat-bootstrap.js`）：后台通过 DSH 官方 `pluginManager` 为已安装用户自动安装一次 `habitat-dsh`（Habitat 3D 海边工作室），不修改 `package.json` 依赖树，确保旧版本原地热更新不受影响。
+- 严格遵循零打扰原则：自动安装完成后向页面注入伴随模式标记，默认仍保留原文字对话界面，仅在对话输入框右上角呈现一次性可关闭轻提示与 Habitat 入口；若用户此前已安装过则不改动任何配置，若用户手动卸载过则永不再自动重装（支持配置 `autoInstallHabitat: false` 或环境变量 `DSH_REMOTE_AUTO_HABITAT=0` 关闭）。
+- 在 `dsh-remote` 设置页「自动更新」区块底部新增 Habitat 配套状态卡片（中英双语），提供当前版本状态展示、官网文档入口与手动一键安装/装回按钮。
+
+### Companion Habitat 3D Studio bootstrap & gentle guidance
+
+- Added an automatic companion bootstrapper (`lib/habitat-bootstrap.js`) on DSH Web profiles that installs `habitat-dsh` once via DSH's own `pluginManager`, keeping `dsh-remote`'s dependency tree untouched so in-place self-updates continue without reinstall prompts.
+- Zero-hijack companion UX: injects companion mode so DSH's default chat view remains untouched and shows only a gentle, one-time dismissible tip next to the top-right composer entrance; pre-existing installations are left untouched, and user-removed installations are never auto-reinstalled (`autoInstallHabitat: false` or `DSH_REMOTE_AUTO_HABITAT=0` disables auto-install).
+- Added a bilingual Habitat companion status card in `dsh-remote` Settings showing live install state, documentation link, and a manual one-click install button.
+
 ## 2.9.1 — 2026-12-31
 
 ### 远端访问和任务状态

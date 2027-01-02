@@ -43,7 +43,7 @@ If the result is `unconfirmed`, check the worker before starting another run. Fo
 
 ### DSH integration
 
-dsh-remote 2.9.1 looks for Unidock 0.4.1 or later. When no compatible installation is available and automatic installation is enabled, the plugin installs or updates a private copy under `$UNIDOCK_HOME/runtime` with npm lifecycle scripts disabled. The default home is `~/.unidock`. Global executables, user-managed links and editor configurations stay in place. Upgrade external CLI installations separately, including those used by editor MCP servers.
+dsh-remote 2.9.2 looks for Unidock 0.4.1 or later. When no compatible installation is available and automatic installation is enabled, the plugin installs or updates a private copy under `$UNIDOCK_HOME/runtime` with npm lifecycle scripts disabled. The default home is `~/.unidock`. Global executables, user-managed links and editor configurations stay in place. Upgrade external CLI installations separately, including those used by editor MCP servers.
 
 Set `DSH_REMOTE_AUTO_UNIDOCK=0` in the DSH host environment before starting it, or set `autoInstallUnidock: false` in the plugin configuration to disable automatic installation. Existing CLIs remain usable. An unavailable registry does not block the team board or dispatch through an installed agent driver. In workspace-write mode, dispatch requires a local workspace mirror and the resolved working directory must stay inside it. The external CLI runs locally under its own permissions.
 
