@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2027-01-01T19:49:06.683Z",
+  "generatedAt": "2027-01-02T06:04:46.180Z",
   "heartbeat": {
     "ok": true,
-    "generatedAt": "2027-01-01T19:49:06.266Z",
+    "generatedAt": "2027-01-02T06:04:45.798Z",
     "tz": "Asia/Shanghai",
     "daily": [
       {
@@ -123,12 +123,12 @@
       },
       {
         "day": "2027-01-02",
-        "dau": 2336
+        "dau": 2723
       }
     ],
-    "wau": 7475,
-    "mau": 16794,
-    "installs": 22475,
+    "wau": 7559,
+    "mau": 16844,
+    "installs": 22522,
     "byVersion": [
       {
         "version": "1.6.7",
@@ -140,7 +140,7 @@
       },
       {
         "version": "2.1.2",
-        "n": 4853
+        "n": 4854
       },
       {
         "version": "1.6.10",
@@ -148,7 +148,7 @@
       },
       {
         "version": "2.0.0",
-        "n": 4791
+        "n": 4792
       },
       {
         "version": "2.1.1",
@@ -156,23 +156,23 @@
       },
       {
         "version": "2.0.1",
-        "n": 4023
+        "n": 4024
       },
       {
         "version": "1.6.11",
         "n": 3683
       },
       {
-        "version": "2.2.0",
-        "n": 3186
+        "version": "2.9.1",
+        "n": 3199
       },
       {
-        "version": "2.9.1",
-        "n": 3056
+        "version": "2.2.0",
+        "n": 3189
       },
       {
         "version": "2.6.0",
-        "n": 2815
+        "n": 2818
       },
       {
         "version": "1.6.6",
@@ -182,15 +182,15 @@
     "byPlatform": [
       {
         "platform": "win32",
-        "n": 11247
+        "n": 11274
       },
       {
         "platform": "darwin",
-        "n": 2766
+        "n": 2774
       },
       {
         "platform": "linux",
-        "n": 2744
+        "n": 2759
       },
       {
         "platform": "android",
@@ -209,7 +209,7 @@
   "heartbeatError": null,
   "npm": {
     "package": "dsh-remote",
-    "checkedAt": "2027-01-01T19:49:06.293Z",
+    "checkedAt": "2027-01-02T06:04:45.833Z",
     "latest": "2.9.1",
     "lastWeek": 338988,
     "lastMonth": 834922,
@@ -341,7 +341,7 @@
   "repo": {
     "stars": 511,
     "forks": 94,
-    "openIssues": 4,
-    "pushedAt": "2027-01-01T06:48:58Z"
+    "openIssues": 9,
+    "pushedAt": "2027-01-02T02:28:48Z"
   }
 }
