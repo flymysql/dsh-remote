@@ -247,7 +247,10 @@ def supervise():
                                 journal_buf += chunk
                                 while b"\n" in journal_buf:
                                     jline, journal_buf = journal_buf.split(b"\n", 1)
-                                    append_journal_line(jline)
+                                    append_journal_line(jline[:65536])
+                                if len(journal_buf) >= 65536:
+                                    append_journal_line(journal_buf[:65536])
+                                    journal_buf = journal_buf[65536:]
                             offset = 0
                             if head_written < head_limit:
                                 take = min(head_limit - head_written, len(chunk))
