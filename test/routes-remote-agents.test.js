@@ -112,3 +112,60 @@ test('launch and plan without allowInherit=true never invoke resolveLocalProvide
   assert.equal(optInRes.status, 200)
   assert.equal(localProviderCalls, 1, 'explicit allowInherit=true invokes resolveLocalProvider exactly once')
 })
+
+test('pi revise(resume) automatically carries forward prior task sessionDir via planId or jobId', async (t) => {
+  const planDir = mkdtempSync(path.join(os.tmpdir(), 'dsh-pi-resume-'))
+  t.after(() => rmSync(planDir, { recursive: true, force: true }))
+  const execCalls = []
+  const priorSessionDir = '/tmp/remote-agents/jobs/' + 'b'.repeat(32) + '/session'
+  const [route] = createRemoteAgentRoutes({
+    sendJson: (res, status, data) => { res.status = status; res.data = data },
+    readBody: async (req) => JSON.stringify(req.body || {}),
+    parseJsonObject: (raw) => JSON.parse(raw || '{}'),
+    planHome: () => planDir,
+    resolveLocalProvider: () => null,
+    resolveSessionBinding: () => ({
+      machine: { alias: 'devbox', host: '10.0.0.5' },
+      ws: '/srv/app',
+      pool: {
+        exec: async (script) => {
+          execCalls.push(script)
+          return {
+            code: 0,
+            stdout: JSON.stringify({
+              id: 'b'.repeat(32),
+              status: 'starting',
+              agentDriver: 'pi',
+              agentProvider: { source: 'remote-own' },
+              agentSessionDir: priorSessionDir,
+            }),
+            stderr: '',
+          }
+        },
+      },
+    }),
+  })
+
+  // 1. plan + execute_plan persists agentSessionDir on the receipt
+  const planRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'plan', driver: 'pi', prompt: 'fix tests' } }, planRes)
+  assert.equal(planRes.status, 200)
+  const { planId, digest } = planRes.data.plan
+
+  const execRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'execute_plan', planId, digest, prompt: 'fix tests' } }, execRes)
+  assert.equal(execRes.status, 200)
+  assert.equal(execRes.data.job.sessionDir, priorSessionDir)
+
+  // 2. revise(resume) with only planId automatically carries forward priorSessionDir
+  const reviseRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'revise', driver: 'pi', planId, prompt: 'address review comment' } }, reviseRes)
+  assert.equal(reviseRes.status, 200)
+  assert.ok(execCalls[1].includes(priorSessionDir), 'pi revise(resume) must pass prior sessionDir automatically')
+
+  // 3. revise(resume) with only jobId (no planId) wires resumeFromJobId into remote script
+  const jobIdReviseRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'revise', driver: 'pi', jobId: 'c'.repeat(32), prompt: 'continue' } }, jobIdReviseRes)
+  assert.equal(jobIdReviseRes.status, 200)
+  assert.ok(execCalls[2].includes('resumeFromJobId') && execCalls[2].includes('c'.repeat(32)), 'pi revise(resume) by jobId must wire resumeFromJobId')
+})
