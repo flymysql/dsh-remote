@@ -69,10 +69,12 @@
 
 `parseRemoteAgentJobResult` 输出结构化 `walkthrough`（`outcome` / `summary` / `filesTouched` / `toolCalls` / `blockedCount` / `blockedActions` / `exitCode` / `timeoutReason` / `usage`），并在重放路径经过 `secret-scan` 截断前脱敏。
 
-### 3.3 审批时机与 `revise` 修订闭环
+### 3.3 审批时机、单次授权计划（复用 `ssh-recipe.js` 状态机）与记忆沉淀
 
+- **单次授权计划（`lib/engine/core/remote-agent-plan.js`）**：复用 `ssh-recipe.js` 的「`plan`（SHA-256 内容指纹 + 10 分钟有效期 + 目标机器/目录锁定）→ 审查 → 单次原子放行（派发前先落 `UNCONFIRMED` 回执，防丢包重复派发）→ 回执状态机（`RUNNING` / `COMPLETED` / `COMPLETED_WITH_BLOCKED` / `TIMED_OUT` / `CANCELLED` / `FAILED` / `UNCONFIRMED` / `TARGET_CHANGED`）→ 离线枚举 `listRemoteAgentPlans`」。
 - **审批只在派发时发生**：launch consent 一次性覆盖任务内容、权限档、审批策略（恒为 `never`）、分层超时、工作区与 provider 模式；运行期子 Agent 的待批动作一律按策略拒绝并记为 `blocked`，绝不挂起。
 - **修订闭环**：开机 Review 差异后，可通过显式 `revise` action 携带 `sessionId`（自动重复显式 `--permission-mode`、`--approval-policy never` 与 `addDirs`）在同工作树发起下一轮修订。
+- **知识沉淀回写记忆枢纽**：验收完成后，可直接调用 `distill_memory` 将结构化 Walkthrough 提炼为一条追加式 Markdown 记忆，写入现有的 `rw_memory_*` 枢纽（自动过写前凭据扫描、支持 `project`/`machine`/`global` 三池与 Git 同步，零新增存储）。
 
 ## 4. 安全与无人值守边界
 
