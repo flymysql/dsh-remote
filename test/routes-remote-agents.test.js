@@ -221,3 +221,108 @@ test('POST /dsh-remote/remote-agents action="install" supports single-select, mu
   assert.equal(multiRes.data.results[0].status, 'already-installed')
   assert.equal(multiRes.data.results[1].status, 'installed')
 })
+
+test('POST /dsh-remote/remote-agents action="measure" executes plan measurements and appends drift artifact', async (t) => {
+  const planDir = mkdtempSync(path.join(os.tmpdir(), 'dsh-measure-route-'))
+  t.after(() => rmSync(planDir, { recursive: true, force: true }))
+  const [route] = createRemoteAgentRoutes({
+    sendJson: (res, status, data) => { res.status = status; res.data = data },
+    readBody: async (req) => JSON.stringify(req.body || {}),
+    parseJsonObject: (raw) => JSON.parse(raw || '{}'),
+    planHome: () => planDir,
+    resolveLocalProvider: () => null,
+    resolveSessionBinding: () => ({
+      machine: { alias: 'devbox', host: '10.0.0.5' },
+      ws: '/srv/app',
+      pool: {
+        exec: async () => ({
+          code: 0,
+          stdout: JSON.stringify({
+            results: [{ name: 'tests', command: 'echo 102', ok: true, exitCode: 0, timedOut: false, durationMs: 10, output: '102' }],
+          }),
+          stderr: '',
+        }),
+      },
+    }),
+  })
+
+  const planRes = {}
+  await route.handler({
+    method: 'POST',
+    url: '/dsh-remote/remote-agents',
+    body: {
+      action: 'plan',
+      driver: 'dsh-headless',
+      prompt: 'add tests',
+      measurements: [{ name: 'tests', command: 'echo 102', baseline: 100, tolerancePct: 5 }],
+    },
+  }, planRes)
+  assert.equal(planRes.status, 200)
+  const { planId, digest } = planRes.data.plan
+
+  const execRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'execute_plan', planId, digest, prompt: 'add tests' } }, execRes)
+  assert.equal(execRes.status, 200)
+
+  const measureRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'measure', planId } }, measureRes)
+  assert.equal(measureRes.status, 200)
+  assert.equal(measureRes.data.measurements.type, 'measurements')
+  assert.equal(measureRes.data.measurements.ok, true)
+  assert.equal(measureRes.data.measurements.results[0].driftPct, 2)
+
+  const statusRes = {}
+  await route.handler({ method: 'GET', url: `/dsh-remote/remote-agents?planId=${planId}` }, statusRes)
+  assert.equal(statusRes.status, 200)
+  assert.ok(statusRes.data.plan.artifacts.some(a => a.type === 'measurements'))
+})
+
+test('status parses remote TASK.md checklist and fires onCompletionNotification once per transition', async (t) => {
+  const planDir = mkdtempSync(path.join(os.tmpdir(), 'dsh-taskmd-route-'))
+  t.after(() => rmSync(planDir, { recursive: true, force: true }))
+  const notifications = []
+  const [route] = createRemoteAgentRoutes({
+    sendJson: (res, status, data) => { res.status = status; res.data = data },
+    readBody: async (req) => JSON.stringify(req.body || {}),
+    parseJsonObject: (raw) => JSON.parse(raw || '{}'),
+    planHome: () => planDir,
+    resolveLocalProvider: () => null,
+    onCompletionNotification: (note) => notifications.push(note),
+    resolveSessionBinding: () => ({
+      machine: { alias: 'devbox', host: '10.0.0.5' },
+      ws: '/srv/app',
+      pool: {
+        exec: async () => ({
+          code: 0,
+          stdout: JSON.stringify({
+            id: 'd'.repeat(32),
+            status: 'succeeded',
+            exitCode: 0,
+            agentDriver: 'dsh-headless',
+            taskChecklistText: '# TASK\n- [x] Build\n- [x] Test\n- [ ] Deploy\n',
+          }),
+          stderr: '',
+        }),
+      },
+    }),
+  })
+
+  const planRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'plan', driver: 'dsh-headless', prompt: 'ship it', acceptance: ['Build', 'Test', 'Deploy'] } }, planRes)
+  const { planId, digest } = planRes.data.plan
+
+  const execRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'execute_plan', planId, digest, prompt: 'ship it' } }, execRes)
+  assert.equal(execRes.status, 200)
+  assert.equal(notifications.length, 1, 'terminal transition fires completion notification once')
+  assert.equal(notifications[0].event, 'completed')
+
+  // Repeated status poll with same VERIFIED state reads TASK.md checklist without duplicate notification
+  const pollRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'status', jobId: 'd'.repeat(32), planId } }, pollRes)
+  assert.equal(pollRes.status, 200)
+  assert.equal(pollRes.data.job.checklist.total, 3)
+  assert.equal(pollRes.data.job.checklist.completed, 2)
+  assert.equal(pollRes.data.job.checklist.pending, 1)
+  assert.equal(notifications.length, 1, 'repeated status poll in same state must not duplicate notification')
+})
