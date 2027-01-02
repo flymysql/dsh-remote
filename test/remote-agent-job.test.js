@@ -24,7 +24,7 @@ function runShell(script, env) {
   return execFileSync('/bin/sh', ['-c', script], { env, encoding: 'utf8', timeout: 15000 })
 }
 
-test('remoteAgentLaunchScript + monitor.py runs detached pi agent, delivers stdin, injects 0600 models.json, and cleans up secrets on exit', { skip: !hasPython3 }, (t) => {
+test('remoteAgentLaunchScript + monitor.py runs detached pi agent, delivers stdin, injects 0600 models.json, and cleans up secrets on exit', { skip: process.platform === 'win32' || !hasPython3 }, (t) => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'dsh-remote-agent-test-'))
   t.after(() => rmSync(tmp, { recursive: true, force: true }))
   const fakeBin = path.join(tmp, 'bin')
