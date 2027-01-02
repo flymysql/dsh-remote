@@ -169,3 +169,55 @@ test('pi revise(resume) automatically carries forward prior task sessionDir via 
   assert.equal(jobIdReviseRes.status, 200)
   assert.ok(execCalls[2].includes('resumeFromJobId') && execCalls[2].includes('c'.repeat(32)), 'pi revise(resume) by jobId must wire resumeFromJobId')
 })
+
+test('POST /dsh-remote/remote-agents action="install" supports single-select, multi-select, and defaults to dsh-headless', async () => {
+  const persisted = []
+  const installed = new Set()
+  const [route] = createRemoteAgentRoutes({
+    sendJson: (res, status, data) => { res.status = status; res.data = data },
+    readBody: async (req) => JSON.stringify(req.body || {}),
+    parseJsonObject: (raw) => JSON.parse(raw || '{}'),
+    resolveSessionBinding: () => null,
+    resolveMachineBinding: (machineId) => (machineId === 'm1' ? {
+      machine: { id: 'm1', alias: 'devbox', host: '10.0.0.5' },
+      ws: '/srv/app',
+      pool: {
+        exec: async (script) => {
+          if (script.includes('command -v dsh')) {
+            return installed.has('dsh')
+              ? { code: 0, stdout: 'FOUND:/usr/local/bin/dsh\n0.4.0\n', stderr: '' }
+              : { code: 1, stdout: '', stderr: '' }
+          }
+          if (script.includes('command -v pi')) {
+            return installed.has('pi')
+              ? { code: 0, stdout: 'FOUND:/usr/local/bin/pi\n1.0.0\n', stderr: '' }
+              : { code: 1, stdout: '', stderr: '' }
+          }
+          if (script.includes('command -v npm')) return { code: 0, stdout: '/usr/bin/npm\n', stderr: '' }
+          if (script === 'npm install -g @deepseek-ai/dsh') { installed.add('dsh'); return { code: 0, stdout: '', stderr: '' } }
+          if (script === 'npm install -g @earendil-works/pi-coding-agent') { installed.add('pi'); return { code: 0, stdout: '', stderr: '' } }
+          return { code: 1, stdout: '', stderr: 'unexpected' }
+        },
+      },
+    } : null),
+    persistDshPath: (m, p) => { persisted.push([m.id, p]); return true },
+  })
+
+  // Default (no drivers specified) installs dsh-headless only and records webAttachCommand
+  const defRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'install', machineId: 'm1' } }, defRes)
+  assert.equal(defRes.status, 200)
+  assert.equal(defRes.data.ok, true)
+  assert.deepEqual(defRes.data.selected, ['dsh-headless'])
+  assert.equal(defRes.data.results[0].status, 'installed')
+  assert.deepEqual(persisted, [['m1', '/usr/local/bin/dsh']])
+
+  // Multi-select installs pi while reporting dsh-headless already-installed
+  const multiRes = {}
+  await route.handler({ method: 'POST', url: '/dsh-remote/remote-agents', body: { action: 'install', machineId: 'm1', drivers: ['dsh-headless', 'pi'] } }, multiRes)
+  assert.equal(multiRes.status, 200)
+  assert.equal(multiRes.data.ok, true)
+  assert.deepEqual(multiRes.data.selected, ['dsh-headless', 'pi'])
+  assert.equal(multiRes.data.results[0].status, 'already-installed')
+  assert.equal(multiRes.data.results[1].status, 'installed')
+})
