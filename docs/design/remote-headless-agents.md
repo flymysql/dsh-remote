@@ -62,7 +62,7 @@
 1. **审批只在派发时发生**：复用 `ssh-recipe.js` 状态机（SHA-256 内容指纹 + 10 分钟有效期 + 目标机器/目录锁定 + 派发前先落 `UNCONFIRMED` 回执防重复派发）。launch consent 一次性覆盖任务内容、权限档、审批策略（恒定 `--approval-policy never`）、分层超时、显式 `addDirs`、provider 模式，以及 **验收三元组**：
    - `acceptance[]`：人类可读验收标准；
    - `verify`：可执行检查配方（通过 `action="verify"` 在远端独立重跑，不采信主 Agent 自述，并将结果作为 `{ type: 'verify' }` artifact 追加进回执）；
-   - `measurements[]`：量化指标声明（M0 阶段仅记录于计划与回执中供人工/下轮核对；独立脚本重跑与 drift 记录安排在 M1.5 实现）。
+   - `measurements[]`：量化指标声明（通过 `action="measure"` 独立重跑命令，解析数值与 baseline 对比记录 drift 与容差，结果作为 `{ type: 'measurements' }` artifact 追加进回执）。
 2. **运行中监督（不打断的 Steer）**：`monitor.py` 在 `0700` 任务目录维护 `control-queue.jsonl`，本地可在断线前或运行中投递追加指令/授权，由无头 Agent 在下一次工具调用边界消费，不打断当前动作。
 3. **双模式修订闭环（`revise`）**：
    - `mode: "resume"`（原地保守续写）：携带 `--session-id` 并强制重传 `--permission-mode`、`--approval-policy never` 与 `addDirs`；
