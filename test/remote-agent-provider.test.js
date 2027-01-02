@@ -1,0 +1,109 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  resolveRemoteProvider,
+  buildDriverProviderMaterial,
+  sanitizeProviderForReceipt,
+  RemoteAgentProviderError,
+} from '../lib/engine/core/remote-agent-provider.js'
+
+test('resolveRemoteProvider defaults to remote-own with zero exported credentials', () => {
+  const r = resolveRemoteProvider({
+    localProvider: { protocol: 'deepseek', apiKey: 'sk-secret-local-1234567890123456', model: 'deepseek-chat' },
+    remoteProfile: { protocol: 'openai', model: 'gpt-4o' },
+  })
+  assert.equal(r.source, 'remote-own')
+  assert.equal(r.apiKey, '')
+  assert.equal(r.model, 'gpt-4o')
+  assert.equal(r.protocol, 'openai')
+})
+
+test('resolveRemoteProvider refuses inherit mode without explicit allowInherit opt-in', () => {
+  assert.throws(
+    () => resolveRemoteProvider({
+      mode: 'inherit',
+      localProvider: { protocol: 'deepseek', apiKey: 'sk-secret-local-1234567890123456' },
+    }),
+    (err) => err instanceof RemoteAgentProviderError && err.code === 'INHERIT_NOT_AUTHORIZED',
+  )
+})
+
+test('resolveRemoteProvider allows inherit mode when explicitly authorized and validates protocol', () => {
+  const r = resolveRemoteProvider({
+    mode: 'inherit',
+    allowInherit: true,
+    localProvider: {
+      protocol: 'openai-compatible',
+      baseURL: 'https://gateway.example.com/v1',
+      model: 'deepseek-chat',
+      apiKey: 'sk-secret-local-1234567890123456',
+    },
+    supportedProtocols: ['openai', 'anthropic'],
+  })
+  assert.equal(r.source, 'inherit')
+  assert.equal(r.protocol, 'openai')
+  assert.equal(r.baseURL, 'https://gateway.example.com/v1')
+  assert.equal(r.model, 'deepseek-chat')
+  assert.equal(r.apiKey, 'sk-secret-local-1234567890123456')
+
+  assert.throws(
+    () => resolveRemoteProvider({
+      mode: 'inherit',
+      allowInherit: true,
+      localProvider: { protocol: 'google', apiKey: 'sk-secret-local-1234567890123456' },
+      supportedProtocols: ['openai'],
+    }),
+    (err) => err instanceof RemoteAgentProviderError && err.code === 'PROTOCOL_UNSUPPORTED',
+  )
+})
+
+test('resolveRemoteProvider rejects non-http URLs and embedded URI credentials', () => {
+  assert.throws(
+    () => resolveRemoteProvider({
+      mode: 'task',
+      taskProvider: { protocol: 'openai', baseURL: 'file:///etc/passwd', apiKey: 'sk-12345678901234567890' },
+    }),
+    (err) => err.code === 'INVALID_PROVIDER_CONFIG',
+  )
+  assert.throws(
+    () => resolveRemoteProvider({
+      mode: 'task',
+      taskProvider: { protocol: 'openai', baseURL: 'https://user:pass@api.example.com/v1', apiKey: 'sk-12345678901234567890' },
+    }),
+    (err) => err.code === 'INVALID_PROVIDER_CONFIG',
+  )
+})
+
+test('buildDriverProviderMaterial maps dsh-headless and pi without leaking secrets into receipts', () => {
+  const resolved = resolveRemoteProvider({
+    mode: 'inherit',
+    allowInherit: true,
+    localProvider: {
+      protocol: 'openai',
+      baseURL: 'https://proxy.example.com/v1',
+      model: 'gpt-4.1',
+      apiKey: 'sk-test-key-1234567890123456',
+    },
+  })
+
+  const dshMat = buildDriverProviderMaterial('dsh-headless', resolved)
+  assert.equal(dshMat.env.OPENAI_API_KEY, 'sk-test-key-1234567890123456')
+  assert.equal(dshMat.env.OPENAI_BASE_URL, 'https://proxy.example.com/v1')
+  assert.deepEqual(dshMat.files, [])
+
+  const piMat = buildDriverProviderMaterial('pi', resolved)
+  assert.equal(piMat.env.PI_SKIP_VERSION_CHECK, '1')
+  assert.equal(piMat.env.PI_TELEMETRY, '0')
+  assert.equal(piMat.env.DSH_REMOTE_AGENT_API_KEY, 'sk-test-key-1234567890123456')
+  assert.equal(piMat.files.length, 1)
+  assert.equal(piMat.files[0].relPath, 'pi-agent/models.json')
+  assert.equal(piMat.files[0].mode, 0o600)
+  const parsedModels = JSON.parse(piMat.files[0].content)
+  assert.equal(parsedModels.providers.openai.baseUrl, 'https://proxy.example.com/v1')
+  assert.equal(parsedModels.providers.openai.apiKey, 'DSH_REMOTE_AGENT_API_KEY')
+
+  const receipt = sanitizeProviderForReceipt(resolved)
+  assert.equal(receipt.apiKey, undefined)
+  assert.equal(receipt.source, 'inherit')
+  assert.equal(receipt.model, 'gpt-4.1')
+})
