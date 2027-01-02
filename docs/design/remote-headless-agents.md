@@ -121,7 +121,7 @@
 - **2.1 恢复语义清单**：明确列出各 driver 恢复什么 / 不恢复什么 / 哪些 flags 必须重传。
 - **2.2 outbound worker 模型**：NAT 后主机出站拉取认领队列（原子 claim、持久 worker 身份、`suspended ≠ 终止`、恢复同 cwd + 持久卷）（对标 Devin Outposts、copilotd）。
 - **2.3 持久开发环境**：跨任务保留依赖/登录态 + 声明式 setup steps 预检 + 环境指纹入首事件（对标 Droid Computers）。
-- **2.4 append-only 事件 journal**：远端落盘带轮转上限的 JSONL 事件日志，补齐 head/tail 各 256KB 的中段丢失（对标 Codex rollout、OpenHands）。
+- **✅ 2.4 append-only 事件 journal**：`monitor.py` 在 `0700` 任务目录下以 `0600` 持续落盘带轮转上限的 `events.jsonl`（默认 2MB/段，保留 `events.1.jsonl`），通过 `action="journal"`（支持 `offset`/`limit` 分页重放与全链路 `secret-scan` 脱敏）补齐 head/tail 各 256KB 的中段丢失（对标 Codex rollout、OpenHands）。
 
 ### M3 — 互操作与协议（可与 M2 并行）
 - **3.1 OTel `gen_ai.*` 词表对齐**：归一事件对齐 OTel GenAI 语义约定，直接接入现成 Grafana / 告警巡检栈。
