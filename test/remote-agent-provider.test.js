@@ -128,6 +128,17 @@ test('extractLocalDshProvider reads active DSH session model, env, and .env gate
 
   const autoFallback = resolveRemoteProvider({ mode: 'auto', allowInherit: true, localProvider: null })
   assert.equal(autoFallback.source, 'remote-own')
+  assert.equal(autoFallback.apiKey, '')
+
+  // Negative regression: mode='auto' without explicit allowInherit=true must
+  // NEVER export local credentials even when localProvider is present.
+  const deniedExplicit = resolveRemoteProvider({ mode: 'auto', allowInherit: false, localProvider: local })
+  assert.equal(deniedExplicit.source, 'remote-own')
+  assert.equal(deniedExplicit.apiKey, '')
+
+  const deniedOmitted = resolveRemoteProvider({ mode: 'auto', localProvider: local })
+  assert.equal(deniedOmitted.source, 'remote-own')
+  assert.equal(deniedOmitted.apiKey, '')
 })
 
 test('high-low model tiering overlays selected tier onto inherited or task provider without leaking tier secrets', () => {
