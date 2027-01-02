@@ -119,7 +119,7 @@
 
 ### M2 — 会话恢复与云端自托管
 - **2.1 恢复语义清单**：明确列出各 driver 恢复什么 / 不恢复什么 / 哪些 flags 必须重传。
-- **2.2 outbound worker 模型**：NAT 后主机出站拉取认领队列（原子 claim、持久 worker 身份、`suspended ≠ 终止`、恢复同 cwd + 持久卷）（对标 Devin Outposts、copilotd）。
+- **✅ 2.2 outbound worker 模型**：基于 Git-as-queue（`dsh-agent-queue` 分支）+ Git ref CAS 原子认领（`refs/cas/claims/<planId>`）、持久 worker 身份、`queue_submit` / `queue_status` 控制面、独立 CLI `scripts/remote-agent-worker.mjs`，Phase 1 严禁 `inherit` 入队（详见 [remote-agent-outbound-worker.md](./remote-agent-outbound-worker.md)）。
 - **2.3 持久开发环境**：跨任务保留依赖/登录态 + 声明式 setup steps 预检 + 环境指纹入首事件（对标 Droid Computers）。
 - **2.4 append-only 事件 journal**：远端落盘带轮转上限的 JSONL 事件日志，补齐 head/tail 各 256KB 的中段丢失（对标 Codex rollout、OpenHands）。
 
