@@ -2,6 +2,7 @@
 // the REMOTE origin, and leave every other scope on the core implementation.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import iconv from 'iconv-lite'
 import { installWorkspaceFilesRemote } from '../lib/workspace-files-remote.js'
 
 const MIRROR = {
@@ -230,7 +231,9 @@ test('read rejects non-UTF-8 and NUL content as not-text', async () => {
   const service = new CoreService()
   const sftp = fakeSftp({
     files: {
-      '/srv/proj/bin.dat': { content: Buffer.from([0xff, 0xfe, 0x00, 0x01]) },
+      // [0xff, 0xfe, ...] is a valid UTF-16 LE BOM now, so use bytes that are
+      // neither UTF-8 nor a supported legacy encoding.
+      '/srv/proj/bin.dat': { content: Buffer.from([0xff, 0xff, 0xff]) },
       '/srv/proj/nul.txt': { content: 'a' + String.fromCharCode(0) + '\nb\n' },
     },
   })
@@ -238,6 +241,56 @@ test('read rejects non-UTF-8 and NUL content as not-text', async () => {
   try {
     await assert.rejects(service.read(mirrorScope, 'bin.dat', {}), (e) => e.code === 'workspace-file/not-text')
     await assert.rejects(service.read(mirrorScope, 'nul.txt', {}), (e) => e.code === 'workspace-file/not-text')
+  } finally {
+    handle.dispose()
+  }
+})
+
+test('read auto-detects GBK and UTF-16 text files', async () => {
+  const service = new CoreService()
+  const sftp = fakeSftp({
+    files: {
+      '/srv/proj/gbk.sql': { content: iconv.encode('-- 中文注释\r\nselect 1;\r\n', 'gbk') },
+      '/srv/proj/u16.txt': { content: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('第一行\r\n第二行\r\n', 'utf16le')]) },
+    },
+  })
+  const { handle } = harness({ service, sftp })
+  try {
+    const gbkPage = await service.read(mirrorScope, 'gbk.sql', {})
+    assert.match(gbkPage.text, /中文注释/)
+    const u16Page = await service.read(mirrorScope, 'u16.txt', {})
+    assert.match(u16Page.text, /第一行/)
+    assert.match(u16Page.text, /第二行/)
+  } finally {
+    handle.dispose()
+  }
+})
+
+test('read detects GBK after a long ASCII prefix and handles GB18030/UTF-16 BE', async () => {
+  const service = new CoreService()
+  service.config = { maxBytes: 128 * 1024, maxFileBytes: 256 * 1024, maxLines: 10, maxEntries: 22 }
+  const u16beBody = Buffer.from('第一行\r\n第二行\r\n', 'utf16le')
+  const u16be = Buffer.alloc(u16beBody.length)
+  for (let i = 0; i < u16beBody.length; i += 2) { u16be[i] = u16beBody[i + 1]; u16be[i + 1] = u16beBody[i] }
+  const sftp = fakeSftp({
+    files: {
+      '/srv/proj/long-prefix.txt': { content: Buffer.concat([Buffer.from('a\n'.repeat(35000)), iconv.encode('中文\n', 'gbk')]) },
+      '/srv/proj/gb18030.txt': { content: iconv.encode('𠀀 扩展汉字\n', 'gb18030') },
+      '/srv/proj/u16be.txt': { content: Buffer.concat([Buffer.from([0xfe, 0xff]), u16be]) },
+    },
+  })
+  const { handle } = harness({ service, sftp })
+  try {
+    const head = await service.read(mirrorScope, 'long-prefix.txt', {})
+    assert.equal(head.lines, 10)
+    assert.match(head.text, /^a\na\n/)
+    const tail = await service.read(mirrorScope, 'long-prefix.txt', { offset: 35001, limit: 2 })
+    assert.match(tail.text, /中文/)
+    const gb = await service.read(mirrorScope, 'gb18030.txt', {})
+    assert.match(gb.text, /𠀀 扩展汉字/)
+    const be = await service.read(mirrorScope, 'u16be.txt', {})
+    assert.match(be.text, /第一行/)
+    assert.match(be.text, /第二行/)
   } finally {
     handle.dispose()
   }

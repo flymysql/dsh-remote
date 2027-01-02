@@ -352,7 +352,7 @@ scripts/dev-run.sh --status    # 是否在运行
 | `proxy` | object | — | 跳板机：`{ host, port?, username?, password?, privateKeyPath? }`；语义是「在跳板机上连目标 host:port」，所以也能用来连跳板机上 docker 容器的 sshd（见「常见问题」里的 issue #56） |
 | `autoPush` | bool | `false` | 镜像内文件被编辑后自动推回远端（watcher，带防抖） |
 | `auditLog` | bool | `true` | 把执行的命令追加到 `$DSH_HOME/remote-workspaces/audit.log` |
-| `encoding` | string | `utf-8` | 远程文件读写的文本编码（如 `gbk`） |
+| `encoding` | string | `utf-8` | 默认 `utf-8` 会按文件自动识别 UTF-8（含/不含 BOM）、GBK/GB18030、GB2312 兼容、UTF-16 LE/BE 和 ASCII；设为其它值（如 `gbk`）保留原有显式回退/覆盖行为。编辑器状态栏也可对单个文件选择编码重新打开或转换保存 |
 | `fileReference` | bool | `true` | 远程 `@` 补全：远程会话的 `@` 列出**远端**目录树（issue #39）；关闭则只有本地镜像 |
 | `fileReferenceMaxResults` | int | `20` | 一次 `@` 查询最多返回多少候选 |
 | `fileReferenceMaxEntries` | int | `3000` | 一棵远程工作区索引最多保留多少条目 |
@@ -382,6 +382,12 @@ scripts/dev-run.sh --status    # 是否在运行
 | `credentialFallback` | string | `refuse` | 系统密钥库写密码失败时怎么办（0.8.54+）：`refuse`=不保存该密码（机器照常保存，界面报出失败原因，绝不把明文写进 machines.json）；`plain`=旧的明文回退（会警告）。主动关掉加密（`backend: plain`）不受影响 |
 
 > 权威清单是 `lib/index.js` 里的 `Config` schema，本表与之一致。
+
+### 文件编码
+
+远程文件编辑器、`/dsh-remote/read`、`/dsh-remote/write`、`/dsh-remote/fs`、工作区搜索以及 `rw_read_file` / `rw_write_file` / `rw_edit` / `rw_append` 工具会在读取时自动识别常见旧编码（UTF-8（含/不含 BOM）、GBK、GB2312 兼容、GB18030、带 BOM 的 UTF-16 LE/BE、ASCII），保存时保持原编码与 BOM。新文件默认使用无 BOM 的 UTF-8。写入前会校验每个字符能否由目标编码表示，无法无损转换时（例如用 GBK 保存表情符号）直接拒绝且不改动磁盘。
+
+点击编辑器状态栏里的编码标签（如 `GBK` 或 `UTF-8 with BOM`）可以**以其他编码重新打开**（重新读取原始字节，之后保存沿用确认的编码）或**以其他编码保存**（把当前草稿转换为目标编码，保存前显示源编码与目标编码）。选择器支持按名称或别名搜索（`CP936`、`Windows-936`、`GB18030` 等）。`GB2312` 在 `iconv-lite` 中实际使用 GBK 兼容字符集，选择器内会明确提示。二进制、图片、截断预览和只读文件会禁用**以其他编码保存**并显示原因（只读文件仍可只读地重新打开）。
 
 ## 常见问题 / 排查
 

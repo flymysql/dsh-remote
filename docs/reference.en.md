@@ -360,7 +360,7 @@ Deploying to a product profile is a separate, explicit action (`./sync.sh`) for 
 | `proxy` | object | — | jump host: `{ host, port?, username?, password?, privateKeyPath? }`; it means "reach the target host:port from the bastion", which is also what reaches a docker container's sshd on the bastion (see the issue #56 entry in the FAQ) |
 | `autoPush` | bool | `false` | auto-push edited mirror files back to the remote (watcher, debounced) |
 | `auditLog` | bool | `true` | append executed commands to `$DSH_HOME/remote-workspaces/audit.log` |
-| `encoding` | string | `utf-8` | text encoding for remote file reads/writes (e.g. `gbk`) |
+| `encoding` | string | `utf-8` | default `utf-8` auto-detects UTF-8 (with/without BOM), GBK/GB18030, GB2312-compatible, UTF-16 LE/BE and ASCII per file; any other value (e.g. `gbk`) keeps the legacy explicit fallback/override. The editor status bar can also reopen or save a single file with a chosen encoding |
 | `fileReference` | bool | `true` | remote `@` completion: in a remote session `@` lists the **remote** tree over SFTP (issue #39); off → only the local mirror |
 | `fileReferenceMaxResults` | int | `20` | max `@` candidates rendered for one query |
 | `fileReferenceMaxEntries` | int | `3000` | max entries retained in one remote workspace's `@` index |
@@ -390,6 +390,12 @@ Deploying to a product profile is a separate, explicit action (`./sync.sh`) for 
 | `credentialFallback` | string | `refuse` | what to do when the OS secure store refuses a password (0.8.54+): `refuse` saves no password (the machine is still saved, the UI reports why, and nothing is written to machines.json in plaintext); `plain` restores the legacy plaintext fallback (with a warning). Turning encryption off explicitly (`backend: plain`) is unaffected |
 
 > The authoritative list is the `Config` schema in `lib/index.js`; this table mirrors it.
+
+### File encodings
+
+The remote file editor, `/dsh-remote/read`, `/dsh-remote/write`, `/dsh-remote/fs`, workspace search and the `rw_read_file` / `rw_write_file` / `rw_edit` / `rw_append` tools detect common legacy encodings on read (UTF-8 with or without BOM, GBK, GB2312-compatible, GB18030, UTF-16 LE/BE with BOM, ASCII) and preserve the original encoding and BOM when saving. New files default to UTF-8 without a BOM. Saves validate that every character is representable in the target encoding and reject lossy conversions (for example an emoji saved as GBK) without touching disk.
+
+Click the encoding label in the editor status bar (for example `GBK` or `UTF-8 with BOM`) to **Reopen with Encoding** (re-reads the raw bytes; saves with the confirmed encoding afterwards) or **Save with Encoding** (converts the current draft to the target encoding; source and target are shown before saving). The picker supports search by name or alias (`CP936`, `Windows-936`, `GB18030`, …). `GB2312` uses the GBK-compatible range in `iconv-lite`, which the picker notes in place. Binary, image, truncated-preview and read-only files disable **Save with Encoding** with a reason (read-only files can still be reopened read-only).
 
 ## FAQ / troubleshooting
 
