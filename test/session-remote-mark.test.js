@@ -275,6 +275,36 @@ test('a host with no project label keeps its address even in a narrow header', a
   assert.ok(!chip.children.some(node => node?.props?.['data-rw-header-host'] === ''))
 })
 
+test('when an SSH config alias is present, header chip and hover card display user@alias while keeping real target in title', async () => {
+  const aliased = {
+    dir: MIRROR_ROOT + '\\10.0.0.9-root-2222\\srv',
+    host: '10.0.0.9',
+    port: 2222,
+    username: 'root',
+    remotePath: '/srv/data',
+    alias: 'prod-db',
+    name: 'prod-db',
+  }
+  const aliasedNamed = {
+    dir: MIRROR_ROOT + '\\10.0.0.1-lucas-22\\proj',
+    host: '10.0.0.1',
+    port: 22,
+    username: 'lucas',
+    remotePath: '/home/lucas/proj',
+    alias: 'devbox',
+    name: 'My Dev Box',
+  }
+  const render = await mounted({ s1: aliased.dir, s2: aliasedNamed.dir }, [aliased, aliasedNamed])
+  const chip = render(CHIP, 's1')
+  assert.equal(text(chip), 'root@prod-db · data')
+  assert.match(chip.props.title, /root@10\.0\.0\.9:2222/)
+  assert.match(chip.props.title, /prod-db/)
+  // Hover card avoids repeating name when name === alias
+  assert.match(text(render(HOVER, 's1')), /^root@prod-db\/srv\/data$/)
+  // Hover card keeps distinct friendly name alongside user@alias
+  assert.match(text(render(HOVER, 's2')), /lucas@devbox · My Dev Box/)
+})
+
 test('a failed registry read degrades to no badge, never to a wrong one', async () => {
   let loaded = null
   const React = { createElement: (t, p, ...c) => ({ type: t, props: p || {}, children: c }), useState: (v) => [typeof v === 'function' ? v() : v, () => {}], useEffect: () => {} }

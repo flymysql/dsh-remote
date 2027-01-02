@@ -38,6 +38,7 @@ const ROUTES = [
   { path: '/dsh-remote/forwards', allow: ['GET', 'POST'], body: true },
   { path: '/dsh-remote/task', allow: ['GET', 'POST'], body: true },
   { path: '/dsh-remote/tasks', allow: ['GET'] },
+  { path: '/dsh-remote/remote-agents', allow: ['GET', 'POST'], body: true },
   // audit now serves POST too (it opens the log file on the host), so the
   // wrong-method probe uses DELETE and the 405 branch still has to answer.
   { path: '/dsh-remote/audit', allow: ['GET', 'POST'], body: true },
