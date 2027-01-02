@@ -27,6 +27,10 @@ test('POST /dsh-remote/remote-agents rejects unbound sessions and invalid method
     assert.equal(res.json.ok, false)
     assert.match(res.json.error, /no remote workspace bound/)
 
+    const listRes = await host.call('/dsh-remote/remote-agents?action=list', { method: 'GET' })
+    assert.equal(listRes.status, 400)
+    assert.match(listRes.json.error, /no remote workspace bound/)
+
     const del = await host.call('/dsh-remote/remote-agents', { method: 'DELETE' })
     assert.equal(del.status, 405)
   } finally {
