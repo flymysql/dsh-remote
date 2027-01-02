@@ -188,6 +188,29 @@ def ctest_report(folder, source):
     return dict(total=len(cases), passed=passed, failed=failed, skipped=skipped + disabled)
 
 
+def ctest_receipt(folder, ident):
+    # List entries are independent. A missing or damaged receipt should never
+    # select a neighboring run or cause its status to be reused.
+    try:
+        task = private(folder / ident, create=False)
+        for name in ("meta", "progress", "failure"):
+            path = task / name
+            if os.path.lexists(path):
+                st = path.lstat()
+                require(stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_size <= MAX,
+                        "Invalid CTest record")
+        meta = load(task / "meta")
+        if (meta.get("id") != ident or meta.get("kind") != "task" or not isinstance(meta.get("ctest"), dict)
+                or meta.get("container") or meta.get("containerId")):
+            return None
+        job = summary(task)
+        if (all(job.get(k) == meta.get(k) for k in ("id", "kind", "ctest", "container", "containerId"))
+                and re.fullmatch("[a-f0-9]{64}", job["ctest"].get("digest", ""))):
+            return job
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+
+
 def ctest_action(req):
     if req["op"] == "ctestPlan":
         return ctest_plan()[0]
@@ -208,24 +231,48 @@ def ctest_action(req):
             raise
         return jobs(dict(op="launch", jobId=ident, label="CTest", timeout=1800, command=CTEST_COMMAND), ctest=plan)
 
-    if not folder.exists():
-        return dict(job=None)
-    candidates = [folder / key(req["id"])] if req.get("id") is not None else folder.iterdir()
-    latest = None
-    for task in candidates:
-        if task.is_symlink() or not (task / "meta").is_file() or (task / "meta").is_symlink():
-            continue
-        meta = load(task / "meta")
-        if meta.get("ctest") and meta.get("id") == task.name and (latest is None or meta["created"] > latest["created"]):
-            latest = meta
-    if latest is None:
-        return dict(job=None)
-    job = summary(folder / key(latest["id"]))
-    reviewed = job["ctest"]["digest"]
-    current = None
-    if job["status"] in ("succeeded", "failed", "cancelled", "timed-out"):
+    # Only the Studio host constructs evidenceIds, from the local task index.
+    # The primary receipt is read once, even when it also appears in history.
+    ident = req.get("id")
+    ids = req.get("evidenceIds", [])
+    require(isinstance(ids, list) and len(ids) <= 5 and all(
+        isinstance(i, str) and re.fullmatch("[a-f0-9]{32}", i) and i != ident for i in ids
+    ) and len(set(ids)) == len(ids), "Invalid CTest history")
+    job = None
+    if ident is not None and "evidenceIds" in req:
+        job = ctest_receipt(folder, key(ident))
+    elif folder.exists():
+        # Without an index preserve the original explicit-id or latest lookup.
+        candidates = [folder / key(ident)] if ident is not None else folder.iterdir()
+        latest = None
+        for task in candidates:
+            if task.is_symlink() or not (task / "meta").is_file() or (task / "meta").is_symlink():
+                continue
+            meta = load(task / "meta")
+            if meta.get("ctest") and meta.get("id") == task.name and (latest is None or meta["created"] > latest["created"]):
+                latest = meta
+        if latest:
+            ident = key(latest["id"])
+            job = ctest_receipt(folder, ident) if "evidenceIds" in req else summary(folder / ident)
+    others = [ctest_receipt(folder, i) for i in ids]
+    terminal = ("succeeded", "failed", "cancelled", "timed-out")
+    checked = None
+    # Polling a live run must not rescan the checkout for older results.
+    active = job and job.get("status") in ("starting", "running", "stopping")
+    if not active and any(item and item.get("status") in terminal for item in [job, *others]):
         try:
-            current = ctest_plan()[0]["digest"] == reviewed
-        except (ValueError, OSError):
+            checked = ctest_plan()[0]["digest"]
+        except (ValueError, OSError, RuntimeError):
             pass  # Still show the old result when inputs are no longer readable.
-    return dict(job=job, digest=reviewed, current=current, tests=job.get("tests"))
+    result = dict(job=job)
+    if job:
+        reviewed = job["ctest"]["digest"]
+        current = checked == reviewed if checked and job.get("status") in terminal else None
+        result.update(digest=reviewed, current=current, tests=job.get("tests"))
+    if "evidenceIds" in req:
+        keys = ("id", "kind", "container", "containerId", "status", "exitCode", "exitConfirmed", "tests")
+        result.update(checkedDigest=checked, receipts=[
+            dict(digest=item["ctest"]["digest"], **{k: item.get(k) for k in keys}) if item else None
+            for item in others
+        ])
+    return result

@@ -268,3 +268,108 @@ test('only a typed rejection before dispatch frees the preview, including an una
     assert.equal(calls.filter(c => c.op === 'ctestStart').length, 1)
   }
 })
+
+function historyClient(t) {
+  const target = { sessionId: 'alpha', scope: 's', workspaceId: 'w', targetRevision: 'rev', policy: 'workspace-write',
+    host: 'fixture', workspace: '/code' }
+  const run = (char, at) => ({
+    jobId: char.repeat(32), runId: 'run-' + char, at, digest: char.repeat(64), current: true, exitConfirmed: true,
+    status: 'succeeded', exitCode: 0, tests: { passed: 4, failed: 0, skipped: 0, total: 4 },
+  })
+  const recent = run('a', 1700001000000), old = run('b', 1700000000000)
+  const evidence = { runs: [recent, old], partial: false }
+  const fixture = { target, recent, old, evidence }
+  const ui = reviewClient(t, async q => {
+    const ok = data => ({ status: 200, data: { ...data, ok: true } })
+    if (q.op === 'info') return ok({ ...target })
+    assert.equal(q.op, 'ctestReview')
+    assert.equal(q.includeEvidence, true)
+    await fixture.pause?.()
+    const row = q.id ? evidence.runs.find(r => r.jobId === q.id) : evidence.runs[0]
+    if (!row || row.status === 'unknown') return ok({ job: null, evidence })
+    const { status, exitCode, current, tests, digest, jobId, exitConfirmed } = row
+    return ok({ evidence, current, tests, job: { id: jobId, status, exitCode, exitConfirmed, ctest: { digest, files: 3 } } })
+  })
+  const select = (tree, row) => elements(tree).find(el => el.props['data-rw-review-run'] === row.jobId)?.props
+  return { ...ui, ...fixture, select, hooks: fixture }
+}
+
+test('review binds earlier checks to the original run, keeps their outcome distinct and invalidates all matches together', async t => {
+  const { render, text, select, recent, old, calls, action, dispatch, store } = historyClient(t)
+  recent.status = 'failed'
+  recent.exitCode = 1
+  recent.tests = { total: 3, passed: 2, skipped: 0, failed: 1 }
+  let tree = await render()
+  assert.match(text(tree), /Build or tests failed/)
+  assert.equal(select(tree, recent)['aria-current'], 'true')
+  assert.match(text(tree), /Per-file coverage is unknown/)
+  assert.deepEqual(calls.map(q => q.op), ['info', 'ctestReview'])
+  await select(tree, old).onClick()
+  tree = await render()
+  assert.equal(calls.at(-1).id, old.jobId)
+  assert.equal(calls.at(-1).runId, old.runId)
+  assert.match(text(tree), /A newer run is available/)
+  assert.doesNotMatch(text(tree), /Files matched/)
+  dispatch('rw-file-saved', { detail: 'alpha' })
+  tree = await render()
+  assert.doesNotMatch(text(tree), /Inputs match/)
+  assert.match(text(tree), /Current files unverified/)
+  old.current = false
+  await action(tree, 'refresh')()
+  tree = await render()
+  assert.match(text(tree), /Inputs changed/)
+  assert.match(text(tree), /Inputs match/)
+  assert.equal(select(tree, old).disabled, true)
+  assert.equal(action(tree, 'plan'), undefined)
+  assert.match(text(tree), /passed for different inputs/)
+  await action(tree, 'latest')()
+  assert.equal(calls.at(-1).runId, recent.runId)
+  assert.match(text(await render()), /Build or tests failed/)
+  assert.ok(calls.every(q => ['info', 'ctestReview'].includes(q.op)))
+  assert.equal([...store.values()].some(value => value.includes(old.jobId)), false)
+})
+
+test('a missing recent receipt cannot be replaced or retried by selecting an earlier pass', async t => {
+  const { render, text, select, recent, old, evidence, action, calls } = historyClient(t)
+  Object.assign(recent, { status: 'unknown', exitConfirmed: false, current: null, tests: null })
+  evidence.partial = true
+  let tree = await render()
+  assert.match(text(tree), /Original job not found/)
+  assert.match(text(tree), /History may be incomplete/)
+  assert.equal(action(tree, 'plan'), undefined)
+  await action(tree, 'refresh')()
+  assert.equal(calls.at(-1).id, recent.jobId)
+  assert.equal(calls.at(-1).runId, recent.runId)
+  await select(await render(), old).onClick()
+  tree = await render()
+  assert.match(text(tree), /Check the most recent run/)
+  assert.equal(action(tree, 'plan'), undefined)
+  assert.ok(calls.every(q => ['info', 'ctestReview'].includes(q.op)))
+})
+
+test('a scope or permission change while browsing evidence drops previous results before any other task read', async t => {
+  for (const key of ['sessionId', 'workspaceId', 'scope', 'targetRevision', 'policy']) {
+    const { render, text, select, old, calls, target } = historyClient(t)
+    const first = await render()
+    target[key] = 'changed'
+    await select(first, old).onClick()
+    const tree = await render()
+    assert.match(text(tree), /Workspace changed/)
+    assert.doesNotMatch(text(tree), /Inputs match|Files matched/)
+    assert.deepEqual(calls.map(q => q.op), ['info', 'ctestReview', 'info'])
+  }
+})
+
+test('saving during an in-flight review prevents a late response from restoring a current verdict', async t => {
+  const { render, text, action, dispatch, hooks } = historyClient(t)
+  const tree = await render()
+  let release
+  hooks.pause = () => new Promise(resolve => { release = resolve })
+  const pending = action(tree, 'refresh')()
+  dispatch('rw-file-saved', { detail: 'alpha' })
+  release()
+  await pending
+  const updated = text(await render())
+  assert.match(updated, /Current files unverified/)
+  assert.doesNotMatch(updated, /Inputs match|Files matched/)
+})
