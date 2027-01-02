@@ -15,7 +15,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync, symlinkSyn
 import { gzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { lookupSessionCwd, resolveMirror, poolKey, encodeSegmentSafe } from '../lib/binding.js'
+import { lookupSessionCwd, resolveMirror, poolKey, encodeSegmentSafe, uncShareRoot } from '../lib/binding.js'
 
 const root = () => mkdtempSync(path.join(tmpdir(), 'dsh-remote-bind-'))
 
@@ -267,4 +267,47 @@ test('resolveMirror: a linked root never makes a NON-mirror path look bound', (t
     rmSync(real, { recursive: true, force: true })
     rmSync(links, { recursive: true, force: true })
   }
+})
+
+test('uncShareRoot distinguishes Windows UNC/WSL shares from local and extended-length drive paths', () => {
+  assert.equal(uncShareRoot('\\\\wsl.localhost\\Ubuntu\\home\\dev\\proj'), '//wsl.localhost/ubuntu')
+  assert.equal(uncShareRoot('\\\\WSL$\\Debian\\srv\\app'), '//wsl$/debian')
+  assert.equal(uncShareRoot('\\\\?\\UNC\\fileserver\\share\\dir'), '//fileserver/share')
+  assert.equal(uncShareRoot('\\\\fileserver\\share'), '//fileserver/share')
+  assert.equal(uncShareRoot('\\\\wsl.localhost'), '//wsl.localhost/')
+  assert.equal(uncShareRoot('\\\\?\\C:\\Users\\me\\.dsh\\remote-workspaces'), '')
+  assert.equal(uncShareRoot('\\\\.\\C:\\Users\\me\\proj'), '')
+  assert.equal(uncShareRoot('C:\\Users\\me\\proj'), '')
+  assert.equal(uncShareRoot('/home/dev/proj'), '')
+})
+
+test('resolveMirror (#734): skips realpathSync.native for UNC / WSL paths when mirror root is local', (t) => {
+  const d = root()
+  t.after(() => rmSync(d, { recursive: true, force: true }))
+  mirror(d, { host: '10.0.0.1', username: 'dev', remotePath: '/srv/app', base: 'app' })
+
+  const called = []
+  const spyRealpath = (p) => { called.push(p); return realpathSync.native(p) }
+  for (const unc of [
+    '\\\\wsl.localhost\\Ubuntu\\home\\dev\\projects\\app',
+    '\\\\wsl$\\Ubuntu\\home\\dev\\projects\\app',
+    '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\dev\\projects\\app',
+    '\\\\nas.local\\share\\repo',
+  ]) {
+    const r = resolveMirror(unc, d, { realpath: spyRealpath })
+    assert.deepEqual(r, { mirrorDir: null, remotePath: '', machine: null })
+  }
+  assert.deepEqual(called, [], 'UNC/WSL cwds must short-circuit before touching realpathSync.native')
+})
+
+test('resolveMirror (#734): skips realpathSync.native when the mirror registry has no mirrors', (t) => {
+  const emptyRoot = root()
+  t.after(() => rmSync(emptyRoot, { recursive: true, force: true }))
+
+  let called = 0
+  const r = resolveMirror(path.join(emptyRoot, 'some-local-project'), emptyRoot, {
+    realpath: (p) => { called += 1; return realpathSync.native(p) },
+  })
+  assert.deepEqual(r, { mirrorDir: null, remotePath: '', machine: null })
+  assert.equal(called, 0, 'an empty mirror root must not invoke realpathSync.native on local cwds')
 })
