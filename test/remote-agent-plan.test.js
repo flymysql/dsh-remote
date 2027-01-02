@@ -10,6 +10,7 @@ import {
   updateRemoteAgentReceipt,
   getRemoteAgentPlanStatus,
   listRemoteAgentPlans,
+  listWaitingOnYou,
   formatWalkthroughMemory,
   RemoteAgentPlanError,
 } from '../lib/engine/core/remote-agent-plan.js'
@@ -54,10 +55,11 @@ test('single-use plan lifecycle: plan -> digest verify -> atomic claim -> receip
     (err) => err instanceof RemoteAgentPlanError && err.code === 'AGENT_PLAN_ALREADY_CLAIMED',
   )
 
-  // Update receipt with completed-with-blocked walkthrough
+  // Update receipt with completed-with-blocked walkthrough -> soft terminal WAITING_FOR_USER
   const updated = updateRemoteAgentReceipt(plan.planId, {
     outcome: 'completed-with-blocked',
     exitCode: 0,
+    artifacts: [{ type: 'walkthrough', files: ['src/main.c'] }],
     walkthrough: {
       outcome: 'completed-with-blocked',
       summary: 'Fixed build; git push was blocked by policy.',
@@ -67,17 +69,23 @@ test('single-use plan lifecycle: plan -> digest verify -> atomic claim -> receip
       blockedActions: [{ tool: 'bash', reason: 'approval denied' }],
     },
   }, { home, now: t0 + 5000 })
-  assert.equal(updated.status, 'COMPLETED_WITH_BLOCKED')
+  assert.equal(updated.status, 'WAITING_FOR_USER')
+  assert.equal(updated.sessionCount, 1)
+  assert.equal(updated.artifacts.length, 1)
 
-  // Offline status and enumeration work without SSH
+  // Offline status, since incremental filter, and Waiting-on-you inbox work without SSH
   const status = getRemoteAgentPlanStatus(plan.planId, { home, now: t0 + 6000 })
-  assert.equal(status.status, 'COMPLETED_WITH_BLOCKED')
+  assert.equal(status.status, 'WAITING_FOR_USER')
   assert.deepEqual(status.walkthrough.filesTouched, ['src/main.c'])
 
-  const listed = listRemoteAgentPlans({ home, target: 'prod-web', cwd: '/srv/app', now: t0 + 6000 })
+  const listed = listRemoteAgentPlans({ home, target: 'prod-web', cwd: '/srv/app', since: t0 + 4000, now: t0 + 6000 })
   assert.equal(listed.offline, true)
   assert.equal(listed.total, 1)
-  assert.equal(listed.plans[0].planId, plan.planId)
+  assert.equal(listRemoteAgentPlans({ home, since: t0 + 6000, now: t0 + 6000 }).total, 0)
+
+  const inbox = listWaitingOnYou({ home, now: t0 + 6000 })
+  assert.equal(inbox.total, 1)
+  assert.equal(inbox.items[0].planId, plan.planId)
 
   // Walkthrough distills cleanly into a memory-hub note
   const note = formatWalkthroughMemory({ job: status.walkthrough, plan })

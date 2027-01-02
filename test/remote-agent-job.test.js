@@ -141,11 +141,13 @@ printf '{"type":"agent_settled"}\\n'
   assert.equal(listed[0].driver, 'pi')
   assert.equal(listed[0].outcome, 'completed')
 
-  // 5. Verify ephemeral 0600 models.json was cleaned up and meta contains no secret
+  // 5. Verify state.json, control-queue.jsonl, ephemeral cleanup, and task-private session dir
   const studioRoot = path.join(stateHome, '.dsh-remote-studio')
   const scopes = readdirSync(studioRoot)
   assert.equal(scopes.length, 1)
   const taskDir = path.join(studioRoot, scopes[0], 'jobs', jobId)
+  assert.equal(existsSync(path.join(taskDir, 'state.json')), true, 'monitor.py must maintain state.json as source of truth')
+  assert.equal(existsSync(path.join(taskDir, 'control-queue.jsonl')), true, 'monitor.py must create control-queue.jsonl for tool-boundary steer')
   assert.equal(existsSync(path.join(taskDir, 'pi-agent', 'models.json')), false, 'ephemeral models.json must be removed after exit')
   assert.equal(existsSync(path.join(taskDir, 'session')), true, 'pi session directory must stay confined inside taskDir')
   const metaText = readFileSync(path.join(taskDir, 'meta'), 'utf8')
