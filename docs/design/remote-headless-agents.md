@@ -1,6 +1,6 @@
 # dsh-remote 远端离线无头子 Agent 托管（Remote Headless Agents）— 设计 RFC
 
-> 状态：RFC 草案（待与维护者对齐边界后分 PR 实现）。
+> 状态：RFC #737（PR 1 #738 已合入；PR 2 #741 与 PR 3 #740 已按多轮对标评审收敛）。
 
 ## 1. 背景与目标
 
@@ -11,87 +11,87 @@
 
 **目标**
 
-1. **关机不中断**：将多轮自主任务委派给远端机器上运行的无头 Coding Agent，由远端 `monitor.py` 脱离 SSH 会话托管；本地电脑关机/断网后任务继续运行，开机连上后可找回状态、结构化日志与代码改动。
-2. **可插拔多无头 Agent 抽象**：参考 `lib/engine/collab/dispatch.js` 的可插拔 driver 模式，定义统一的 `RemoteAgentDriver` 接口。Phase 1 优先支持 **`dsh-headless`**（`dsh --profile headless`）和 **`pi`**（`@mariozechner/pi-coding-agent`），后续平滑扩展 `codex`、`claude`、`opencode`、`gemini` 等。
-3. **灵活的 Provider 配置与继承**：允许远端无头 Agent 使用自己的 Provider 配置（默认，零凭据外发），也支持在任务级覆盖或显式继承本机 Agent 的 Provider 配置。
-4. **复用现有安全与工程底座**：复用现有 `monitor.py` 心跳/硬超时/取消/脱敏日志、Git worktree 隔离与差异验收，不引入新的运行时依赖，不开放任何入站端口。
+1. **关机不中断**：将多轮自主任务委派给远端机器上运行的无头 Coding Agent，由远端 `monitor.py` 脱离 SSH 会话托管；本地电脑关机/断网后任务继续运行，开机连上后可通过离线回执与远端 `list` 找回、按 `since` 增量同步，并在「Waiting-on-you」待办队列集中处理需人拍板的阻塞项。
+2. **Task / Session 分离 + 软终态**：把「任务意图（Task）」与「执行尝试（Session）」拆成两层，引入 8 态任务状态机（`queued` / `in_progress` / `waiting_for_user` / `completed` / `failed` / `idle` / `timed_out` / `cancelled`）与 `waiting_for_user` 软终态（未批准动作或待人拍板点不粗暴算失败，而是零成本暂停待人工决策）。
+3. **模型 Provider 继承、用户指定与高低搭配策略（严格显式选入）**：
+   - **默认零凭据外发（`remote-own`）**：默认绝不外发本机 API Key；仅传 `model`/`protocol` 时也保持 `remote-own`，不会静默携带本机密钥。
+   - **显式继承本机 DSH 配置（`inherit` / `auto` + `allowInherit: true`）**：当用户显式开启 `allowInherit: true` 时，直接从本机 DSH 当前会话 `agent.model.current()` + 环境变量 + `$DSH_HOME/.env` 提取 `{ protocol, model, baseURL, apiKey }`（含自定义模型网关），通过一次性 `0600` 注入下发；API Key 绝不暴露为 LLM 工具参数，也不会进入会话日志或回执。
+   - **用户指定远端模型**：可通过远端自有配置或 UI/HTTP 路由的 `taskProvider` 为远端单独指定不同模型或网关（例如本机用 DeepSeek，远端指定其他模型）。
+   - **高低搭配策略（`tierPolicy`）**：在 Provider 与计划摘要中预留 `tierPolicy: { strategy: 'single' | 'high-low', selectedTier: 'high' | 'low', high, low }`，支持后续与 DSH 官方高低搭配策略无缝对接。
+4. **验收三元组 + 单次授权计划 + 记忆沉淀**：复用 `ssh-recipe.js` 的单次授权计划状态机，在 launch consent 固化 `acceptance[]` / `verify` / `measurements[]` 三元组（不采信主 Agent 自述）；验收完成后一键提炼为 `rw_memory_*` 共享记忆。
 
 **非目标（刻意）**
 
-- 不在远端部署新的常驻 HTTP/WebSocket 服务或暴露任何公网端口（坚持「只向外连、不暴露宿主」模型）。
-- 不把远端无头 Agent 的私有会话格式强行合并进本地 DSH 主会话；开机后通过回执、统一事件摘要与工作树 `git diff` 衔接。
+- 不在远端部署新的常驻公网 HTTP/WebSocket 服务或暴露任何入站端口（坚持「纯出站 SSH、不暴露宿主」模型）。
+- 不把远端无头 Agent 的私有会话格式强行合并进本地 DSH 主会话；开机后通过 `since` 增量回执、typed `artifacts[]`、结构化 Walkthrough 与工作树 `git diff` 衔接。
 - 不在未获用户显式授权的情况下自动把本机 API Key 下发到远端机器。
 
 ## 2. 总体架构
 
-复用仓库现有的两块成熟能力——`dispatch.js` 的无头 Agent Driver 抽象与 `studio/monitor.py` + `ssh-job.js` 的远端离线任务生命周期：
-
 ```
 ┌─ 本地 dsh-remote ──────────────────────────────────────────────────┐
 │  lib/engine/core/remote-agent-driver.js   可插拔 Driver 注册表     │
-│    ├─ dsh-headless  (dsh --profile headless --json)                │
-│    └─ pi            (pi -p --mode json)                            │
 │  lib/engine/core/remote-agent-provider.js 三层 Provider 解析与映射 │
-│  lib/engine/core/ssh-job.js               远端启动 / 查状态 / 取消 │
+│  lib/engine/core/remote-agent-plan.js     单次授权计划 + 离线回执  │
+│  lib/engine/core/remote-agent-job.js      probe/launch/list/steer  │
+│  lib/routes-remote-agents.js + rw_remote_agent 工具                │
 └───────────────────────────────┬────────────────────────────────────┘
-                                │ SSH (仅在派发 / 找回 / 取消时连接)
+                                │ SSH (仅在派发 / 找回 / steer / 修订时连接)
                                 ▼
 ┌─ 远端 POSIX 主机（本地关机后独立存活）─────────────────────────────┐
-│  monitor.py (detached supervisor, 硬超时 + 心跳 + 脱敏日志)        │
-│    ├─ 0700 任务私有目录 + 0600 一次性 env/models.json（启动后清理）│
-│    └─ 子进程: dsh --profile headless / pi（运行在指定 worktree）   │
-│         └─ stdout NDJSON/JSONL → 归一事件 + 退出码 + 产物/git diff │
+│  共享工作区作用域: state_for("remote-agents")                      │
+│  monitor.py (detached supervisor = 心跳与状态事实源)               │
+│    ├─ state.json (唯一事实源) + control-queue.jsonl (tool 边界 steer)│
+│    ├─ exit 100 计划性 checkpoint 重启 (有界重放)                   │
+│    ├─ 0700 任务私有目录 + 0600 一次性 models.json (finally & 巡检清)│
+│    ├─ 持续 drain stdout 防背压 + 分层超时 (idle 600s / hard 3600s) │
+│    └─ 子进程: dsh --profile headless / pi (独立 worktree)          │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-## 3. 核心抽象设计
+## 3. 核心设计
 
-### 3.1 `RemoteAgentDriver`（`lib/engine/core/remote-agent-driver.js`）
+### 3.1 Task / Session 分离与 8 态状态机
 
-零 DSH Host 依赖的纯逻辑注册表，每个 driver 实现统一契约：
+- **Task（意图层）**：由单次授权计划（`planId`）唯一标识，携带 `sessionCount`、typed `artifacts[]`（如 `{ type: 'diff' | 'walkthrough' | 'verify' | 'proof' | 'pr', ... }`）、验收三元组（`acceptance[]` / `verify` / `measurements[]`），支持按 `since` 时间戳增量拉取。
+- **Session（执行尝试层）**：每次 `launch` 或 `revise` 对应同一 Task 下的一次执行尝试（`sessionCount += 1`），历史不可变。
+- **8 态与软终态**：`queued` / `in_progress` / `waiting_for_user`（软终态：存在 `blocked` 动作或待人决策，零成本挂起并汇入 Waiting-on-you 收件箱）/ `completed` / `failed` / `idle` / `timed_out`（区分 `idle` / `hard`）/ `cancelled`。
 
-| 方法 | 职责 |
-|---|---|
-| `id` / `label` | 稳定标识（如 `dsh-headless`、`pi`）与展示名 |
-| `probeCommand()` | 远端只读探测命令（检查二进制存在性与版本，不产生副作用） |
-| `buildLaunchSpec({ task, cwd, sessionDir, permissionMode, providerEnv, providerFiles })` | 返回严格 `argv` 数组（**禁止通过 shell 拼接**）、`stdin`（承载 prompt，避免超长和引号转义问题）、注入的环境变量及可选临时配置文件 |
-| `parseEvent(line)` | 将 driver 原生 NDJSON/JSONL 归一为 `{ kind, timestamp, tool, summary, file, usage }`，供开机后「AI 工作记录」展示 |
-| `supportedProtocols` | 声明该 driver 支持的 Provider 协议族（如 `['deepseek', 'openai', 'anthropic', 'google']`），用于 `inherit` 模式下的预检拦截 |
+### 3.2 审批时机、单次授权计划与验收三元组
 
-### 3.2 Phase 1 两个内置 Driver
+1. **审批只在派发时发生**：复用 `ssh-recipe.js` 状态机（SHA-256 内容指纹 + 10 分钟有效期 + 目标机器/目录锁定 + 派发前先落 `UNCONFIRMED` 回执防重复派发）。launch consent 一次性覆盖任务内容、权限档、审批策略（恒定 `--approval-policy never`）、分层超时、显式 `addDirs`、provider 模式，以及 **验收三元组**：
+   - `acceptance[]`：人类可读验收标准；
+   - `verify`：可执行检查配方（独立 verifier 在干净环境重测，不采信主 Agent 自述）；
+   - `measurements[]`：量化指标声明（独立脚本重跑并记录 drift）。
+2. **运行中监督（不打断的 Steer）**：`monitor.py` 在 `0700` 任务目录维护 `control-queue.jsonl`，本地可在断线前或运行中投递追加指令/授权，由无头 Agent 在下一次工具调用边界消费，不打断当前动作。
+3. **双模式修订闭环（`revise`）**：
+   - `mode: "resume"`（原地保守续写）：携带 `--session-id` 并强制重传 `--permission-mode`、`--approval-policy never` 与 `addDirs`；
+   - `mode: "handoff"`（改向 / 验收失败）：开新任务目录，prompt 引用旧任务的事件日志与 diff，历史不可变、新线程聚焦。
+4. **知识沉淀回写记忆枢纽**：验收后调用 `distill_memory` 将结构化 Walkthrough 写入现有的 `rw_memory_*` 枢纽（append-only + `supersedes` + `project`/`machine`/`global` 三池 + 写前凭据扫描 + Git 同步）。
 
-| 维度 | `dsh-headless` | `pi`（`@mariozechner/pi-coding-agent`） |
-|---|---|---|
-| **启动 argv** | `['dsh', '--profile', 'headless', '--json', ...opts, '-']`（prompt 经 stdin 传入） | `['pi', '-p', '--mode', 'json', '--session-dir', '<taskDir>/session', ...opts]`（prompt 经 stdin/文件传入） |
-| **远端自有 Provider** | 沿用远端 `$DSH_HOME/.env` / `<cwd>/.env` / 启动环境（忽略 GUI 密钥库） | 沿用远端 `~/.pi/agent/models.json` 与已有环境变量 |
-| **继承本机 Provider** | 注入一次性 `0600` env 文件（如 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`OPENAI_BASE_URL` 等） | 标准内置 provider 注入对应 env；自定义 `baseURL` 时在任务私有目录生成一次性 `0600` 的 `PI_CODING_AGENT_DIR/models.json`（同时设置 `PI_SKIP_VERSION_CHECK=1`、`PI_TELEMETRY=0`） |
-| **结构化事件流** | `--json` NDJSON 事件 | `--mode json` JSONL 事件 |
+### 3.3 生命周期工程（`monitor.py`）
 
-### 3.3 三层 Provider 解析（`lib/engine/core/remote-agent-provider.js`）
+- **`state.json` 唯一事实源**：`monitor.py` 同步维护 `state.json`（状态、心跳、重启次数、控制队列游标、终态与 `timeoutReason`），并与现有 `progress` 兼容。
+- **计划性 checkpoint 重启（exit 100）**：当子进程以约定退出码 `100` 退出且未超重启上限（默认 3 次）时，`monitor.py` 自动记录 checkpoint 并在同工作区重放启动（适用于长任务分段提交后优雅重启）。
+- **持续排空 stdout 防背压**：`monitor.py` 通过 `selectors` 持续 drain stdout，防止 Pi/DSH 大量 JSONL 输出造成管道背压死锁。
+- **真终态判定**：`dsh-headless` 要求 `exitCode === 0` 且 `final.reason.kind === 'completed'`；`pi` 仅把 `agent_settled` 视为真终态（`agent_end` 后仍可能有 retry/compaction）。
 
-按优先级从高到低解析，缺省策略坚持「零凭据外发」：
+### 3.4 云端自托管形态（纯出站 + 挂起/唤醒语义）
 
-1. **`task`（任务级覆盖）**：本次派发显式指定 provider profile 或 model（例如夜间长任务指定更低成本模型）。
-2. **`remote-own`（默认）**：完全使用远端无头 Agent 自身已配置的 Provider，本机不传递任何 API Key。
-3. **`inherit`（显式继承本机 Agent Provider）**：仅当用户对当前任务或受信任主机显式开启时，从本机 DSH 当前会话读取 `{ protocol, baseURL, model, apiKey }` 并映射为目标 driver 所需格式；若目标 driver 不支持该协议族，在派发前预检阶段直接报错拒绝，避免远端启动后才失败。
+参照 Devin Outposts、Droid Computers 与 copilotd 的工程实践：
+- **纯出站、零入站**：远端主机作为「持久开发环境」（保留依赖、工具链与 `remote-own` 登录态），客户端断开不停止远端 `monitor.py`；
+- **挂起 ≠ 终止**：当任务进入 `waiting_for_user` 软终态时零成本暂停，不消耗 Token；客户端重连即按 `since` 触发状态同步与唤醒，通过 `revise`（`resume` 或 `handoff`）继续推进。
 
-## 4. 安全与无人值守边界
+## 4. 安全红线
 
-1. **凭据不进 argv / meta / 回执**：
-   - API Key 严禁出现在命令行参数（防 `ps` 泄露）、`.dsh-remote-meta.json` 或本地任务回执中。
-   - `inherit` 模式下由 `monitor.py` 在 `0700` 任务私有目录写入 `0600` 一次性 env/config 文件，注入子进程环境后立即 `unlink`（对于需读取 `models.json` 的场景在子进程启动读取后及 `finally` 退出路径中强制删除）。
-   - 所有日志输出继续经过 `secret-scan.js` 脱敏与大小上限截断。
-2. **工作区隔离**：
-   - 无人值守任务默认推荐/限定在独立 Git worktree 或独立分支运行，不直接修改用户主工作区；开机后通过现有工作树差异视图 Review 再合并。
-3. **硬超时与失控兜底**：
-   - `monitor.py` 外层强制执行最大耗时上限（例如默认 30–60 分钟，可配置上限），超时自动终止进程组并记录 `timed-out` 状态，防止死循环持续消耗 Token。
-4. **严格无 shell 拼接**：
-   - 沿用 `dispatch.js` 与 `jobs.py` 的红线，子进程启动全部采用 `argv` 数组直传，绝不经过 `/bin/sh -c` 拼接 prompt 或路径。
+1. **特权 CI 红线**：由离线 Agent 推送的分支/PR 默认**不得自动触发持有生产 secrets 的特权 CI 工作流**，必须经人工审核批准后放行；任何自愈/watch 循环严禁绕过此限制。
+2. **凭据不进 argv / meta / 回执**：API Key 仅经 `monitor.py` stdin 注入内存环境或 `0600` 临时文件（`pi` 的 `models.json` 使用 `"apiKey": "$DSH_REMOTE_AGENT_API_KEY"` 环境插值）；正常/异常退出在 `finally` 清理，且 `jobs.py` 巡检清扫 `SIGKILL` 残留。
+3. **Transcript 即敏感数据**：重放日志、Walkthrough 摘要与 `distill_memory` 写盘前均经过 `secret-scan` 截断前脱敏。
+4. **Workspace Trust**：`remote-own` 模式下远端 Agent 会读取仓库内配置与 hooks，对不可信仓库存在 prompt 注入风险；`--add-dir` 默认关闭、仅任务级显式授权。
 
-## 5. 分阶段实施计划（Small, Focused PRs）
+## 5. 分阶段实施路线
 
-遵循 `CONTRIBUTING.md`「One logical change per PR」原则，拆分为 3 个独立 PR：
-
-- **PR 1（纯核心模块 + 离线单测）**：新增 `lib/engine/core/remote-agent-driver.js`（`dsh-headless` / `pi`）与 `lib/engine/core/remote-agent-provider.js`（三层 Provider 解析、协议校验与脱敏边界），补齐完整单元测试，零运行时依赖。
-- **PR 2（远端离线托管与凭据清理）**：扩展 `lib/studio/monitor.py` / `jobs.py` / `lib/engine/core/ssh-job.js`，支持脱离 SSH 启动无头 Agent、一次性 `0600` 凭据注入与清理、开机找回状态与归一事件流。
-- **PR 3（工具 / 路由 / UI 接入）**：接入 `rw_*` 工具与 `/dsh-remote/*` 路由（同步登记 `routes-matrix.test.js`），并在「AI 工作记录」与工作树差异面板中支持状态查看与验收。
+- **PR 1（#738，已合入）**：设计文档 + `remote-agent-driver.js` + `remote-agent-provider.js` + 单元测试。
+- **PR 2（#741）**：`monitor.py`（`state.json` 事实源、exit 100 计划性重启、`control-queue.jsonl` steer 队列、分层超时、`agentSessionDirFlag`）+ `jobs.py`（SIGKILL 残留清扫）+ `remote-agent-plan.js`（单次授权计划、8 态回执、`acceptance`/`verify`/`measurements` 三元组、`since` 增量过滤、`artifacts[]`、`sessionCount`）+ `remote-agent-job.js`。
+- **PR 3（#740）**：`rw_remote_agent` 工具与 `/dsh-remote/remote-agents` 路由（`drivers` / `probe` / `plan` / `execute_plan` / `list_plans` / `inbox` / `list` / `steer` / `launch` / `revise(resume|handoff)` / `status` / `cancel` / `distill_memory`）。
+- **Phase 2（后续迭代）**：`amp sync` 式增量镜像到本地 mirror、Playbook 可命名复用模板化 recipe、`droid`/`pi` stdin JSON-RPC 运行中注入、OTel `gen_ai.*` 事件词表对齐、`watch-and-fix` 有界修复循环。
