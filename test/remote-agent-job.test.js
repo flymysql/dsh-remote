@@ -9,8 +9,10 @@ import {
   remoteAgentLaunchScript,
   remoteAgentListScript,
   remoteAgentStatusScript,
+  remoteAgentVerifyScript,
   parseRemoteAgentListResult,
   parseRemoteAgentJobResult,
+  parseRemoteAgentVerifyResult,
 } from '../lib/engine/core/remote-agent-job.js'
 
 const hasPython3 = (() => {
@@ -72,9 +74,14 @@ if [ "$DSH_REMOTE_AGENT_API_KEY" != "sk-ephemeral-secret-123456789012" ]; then
   echo '{"type":"error","message":"missing api key env"}'
   exit 3
 fi
+if ! printf '%s' "$PROMPT" | grep -q 'DSH_REMOTE_CONTROL_QUEUE'; then
+  echo '{"type":"error","message":"missing steer protocol note"}'
+  exit 6
+fi
+FIRST_LINE="$(printf '%s' "$PROMPT" | head -n 1)"
 printf '{"type":"tool_execution_start","toolName":"edit","args":{"file_path":"src/index.js"}}\\n'
 printf '{"type":"tool_execution_end","toolName":"edit","isError":false}\\n'
-printf '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Handled prompt in %s: %s"}],"usage":{"input":50,"output":12}}}\\n' "$(pwd)" "$PROMPT"
+printf '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Handled prompt in %s: %s (DSH_REMOTE_CONTROL_QUEUE ok)"}],"usage":{"input":50,"output":12}}}\\n' "$(pwd)" "$FIRST_LINE"
 printf '{"type":"agent_end"}\\n'
 printf '{"type":"agent_settled"}\\n'
 `, { mode: 0o755 })
@@ -131,8 +138,17 @@ printf '{"type":"agent_settled"}\\n'
   assert.equal(result.usage.outputTokens, 12)
   assert.equal(result.walkthrough.outcome, 'completed')
   assert.match(result.summary, /Refactor module/)
+  assert.match(result.summary, /DSH_REMOTE_CONTROL_QUEUE/, 'steer consumer protocol note must be delivered to the remote agent')
   assert.equal(result.provider.source, 'inherit')
   assert.equal(result.provider.apiKey, undefined)
+
+  // 3b. Independent verify runner executes in a clean subprocess and returns typed verify artifact
+  const verifyRaw = runShell(remoteAgentVerifyScript({ cwd: workDir, command: 'echo VERIFY_OK' }), env)
+  const verifyArtifact = parseRemoteAgentVerifyResult('echo VERIFY_OK', verifyRaw)
+  assert.equal(verifyArtifact.type, 'verify')
+  assert.equal(verifyArtifact.ok, true)
+  assert.equal(verifyArtifact.exitCode, 0)
+  assert.match(verifyArtifact.output, /VERIFY_OK/)
 
   // 4. Verify shared scope discovery via remoteAgentListScript()
   const listed = parseRemoteAgentListResult(runShell(remoteAgentListScript(), env))
