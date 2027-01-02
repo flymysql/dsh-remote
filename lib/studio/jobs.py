@@ -162,13 +162,28 @@ def verify_submission(req, command, timeout, recipe, ctest):
     require(req["submissionDigest"] == digest(payload.encode("utf-8")), "SSH submission digest mismatch")
 
 
+def _sweep_stale_ephemeral(task, info):
+    """Remove leftover ephemeral credential files from SIGKILL'd remote-agent tasks."""
+    if info.get("status") in ("starting", "running", "stopping"):
+        return
+    pi_agent_dir = task / "pi-agent"
+    if pi_agent_dir.exists():
+        shutil.rmtree(pi_agent_dir, ignore_errors=True)
+
+
 def jobs(req, *, recipe=None, ctest=None, agent=None):
     op = req["op"]
     if op == "containers":
         return dict(containers=run(["docker", "ps", "--format", "{{.Names}}"]).decode().splitlines())
     folder = private(STATE / "jobs")
     if op == "jobs":
-        rows = [summary(d) for d in folder.iterdir() if (d / "meta").is_file()]
+        rows = []
+        for d in folder.iterdir():
+            if not (d / "meta").is_file():
+                continue
+            info = summary(d)
+            _sweep_stale_ephemeral(d, info)
+            rows.append(info)
         return dict(jobs=sorted(rows, key=lambda item: item["created"], reverse=True)[:100])
     if op == "launch":
         command = req["command"]
@@ -238,6 +253,10 @@ def jobs(req, *, recipe=None, ctest=None, agent=None):
                 monitor_opts["agentConfigSubdir"] = agent["agentConfigSubdir"]
             if agent.get("agentConfigEnvVar"):
                 monitor_opts["agentConfigEnvVar"] = agent["agentConfigEnvVar"]
+            if agent.get("agentSessionDirFlag"):
+                monitor_opts["agentSessionDirFlag"] = agent["agentSessionDirFlag"]
+            if isinstance(agent.get("idleTimeout"), int) and agent["idleTimeout"] > 0:
+                monitor_opts["idleTimeout"] = agent["idleTimeout"]
             if agent.get("cwd"):
                 monitor_opts["cwd"] = agent["cwd"]
         if isinstance(req.get("headLimit"), int) and req["headLimit"] >= 0:
@@ -260,8 +279,10 @@ def jobs(req, *, recipe=None, ctest=None, agent=None):
     task = folder / key(req["id"])
     if op == "log":
         offset = max(0, int(req.get("offset", 0)))
+        info = summary(task)
+        _sweep_stale_ephemeral(task, info)
         if req.get("metadataOnly") is True:
-            return dict(summary(task), offset=offset, chunk="")
+            return dict(info, offset=offset, chunk="")
         return _read_job_log(task, offset, req.get("tail") is True)
     meta = summary(task)
     if op in ("cancel", "forget"):
