@@ -162,7 +162,7 @@ def verify_submission(req, command, timeout, recipe, ctest):
     require(req["submissionDigest"] == digest(payload.encode("utf-8")), "SSH submission digest mismatch")
 
 
-def jobs(req, *, recipe=None, ctest=None):
+def jobs(req, *, recipe=None, ctest=None, agent=None):
     op = req["op"]
     if op == "containers":
         return dict(containers=run(["docker", "ps", "--format", "{{.Names}}"]).decode().splitlines())
@@ -204,7 +204,7 @@ def jobs(req, *, recipe=None, ctest=None):
                 require(req.get("submissionDigest") == prior.get("submissionDigest") and prior.get("timeout") == timeout,
                         "SSH task identity mismatch")
             return prior
-        task.mkdir()
+        task.mkdir(mode=0o700)
         owned = True if req.get("owned") is True or kind == "service" else False
         port = req.get("port")
         save(task / "meta", dict(
@@ -222,10 +222,24 @@ def jobs(req, *, recipe=None, ctest=None):
             **({"submissionDigest": req["submissionDigest"]} if "submissionDigest" in req else {}),
             **({"ctest": ctest} if ctest is not None else {}),
             **({"containerControl": "stdin-v1"} if docker_exec else {}),
+            **({"agentDriver": str(agent["driver"]), "agentProvider": agent.get("providerSummary") or dict(source="remote-own")} if agent is not None else {}),
         ))
         monitor_opts = dict(argv=argv, timeout=timeout, dockerExec=docker_exec)
         if recipe is not None:
             monitor_opts.update(argv=recipe["argv"], recipeEnv=recipe["env"])
+        if agent is not None:
+            monitor_opts.update(
+                argv=agent["argv"],
+                stdinData=agent.get("stdin") or "",
+                agentEnv=agent.get("env") or {},
+                ephemeralFiles=agent.get("files") or [],
+            )
+            if agent.get("agentConfigSubdir"):
+                monitor_opts["agentConfigSubdir"] = agent["agentConfigSubdir"]
+            if agent.get("agentConfigEnvVar"):
+                monitor_opts["agentConfigEnvVar"] = agent["agentConfigEnvVar"]
+            if agent.get("cwd"):
+                monitor_opts["cwd"] = agent["cwd"]
         if isinstance(req.get("headLimit"), int) and req["headLimit"] >= 0:
             monitor_opts["headLimit"] = req["headLimit"]
         if isinstance(req.get("tailLimit"), int) and req["tailLimit"] >= 0:
