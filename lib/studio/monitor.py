@@ -123,9 +123,19 @@ def supervise():
         stdin_data = options.get("stdinData")
         use_stdin = docker_exec or (isinstance(stdin_data, str) and len(stdin_data) > 0)
         child_cwd = folder / "check" if options.get("ctest") else (options.get("cwd") or None)
+        launch_argv = list(options["argv"])
+        session_flag = options.get("agentSessionDirFlag")
+        if session_flag:
+            session_dir = folder / "session"
+            session_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            launch_argv.extend([str(session_flag), str(session_dir)])
+        idle_timeout = options.get("idleTimeout")
+        idle_limit = int(idle_timeout) if isinstance(idle_timeout, (int, float)) and idle_timeout > 0 else 0
+        last_activity = started
+        timeout_reason = None
         with (folder / "output").open("wb", buffering=0) as output:
             try:
-                proc = subprocess.Popen(options["argv"], env=child_env,
+                proc = subprocess.Popen(launch_argv, env=child_env,
                                         stdin=subprocess.PIPE if use_stdin else subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE if docker_exec else subprocess.STDOUT,
                                         cwd=child_cwd, start_new_session=True)
@@ -151,8 +161,12 @@ def supervise():
                 last = 0
                 while events.get_map() or proc.poll() is None:
                     now = time.time()
-                    if not stopping and ((folder / "cancel").exists() or now - started >= options["timeout"]):
+                    hard_expired = now - started >= options["timeout"]
+                    idle_expired = bool(idle_limit and (now - last_activity >= idle_limit))
+                    if not stopping and ((folder / "cancel").exists() or hard_expired or idle_expired):
                         stopping = now
+                        if not (folder / "cancel").exists():
+                            timeout_reason = "idle" if (idle_expired and not hard_expired) else "hard"
                         if docker_exec:
                             # EOF reaches the in-container watcher. Killing only the
                             # client can leave the command and its children alive.
@@ -179,6 +193,7 @@ def supervise():
                         if not chunk:
                             events.unregister(event.fd)
                             continue
+                        last_activity = time.time()
                         if event.fileobj is proc.stderr:
                             control = (control + chunk)[-500:]
                             continue
@@ -215,6 +230,8 @@ def supervise():
             status = ("cancelled" if (folder / "cancel").exists() else "timed-out") if stopping else (
                 "failed" if code else "succeeded")
             details = {}
+            if status == "timed-out" and timeout_reason:
+                details["timeoutReason"] = timeout_reason
             if options.get("ctest"):
                 try:
                     if not stopping:

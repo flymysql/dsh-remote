@@ -100,7 +100,7 @@ test('buildDriverProviderMaterial maps dsh-headless and pi without leaking secre
   assert.equal(piMat.files[0].mode, 0o600)
   const parsedModels = JSON.parse(piMat.files[0].content)
   assert.equal(parsedModels.providers.openai.baseUrl, 'https://proxy.example.com/v1')
-  assert.equal(parsedModels.providers.openai.apiKey, 'DSH_REMOTE_AGENT_API_KEY')
+  assert.equal(parsedModels.providers.openai.apiKey, '$DSH_REMOTE_AGENT_API_KEY')
 
   const receipt = sanitizeProviderForReceipt(resolved)
   assert.equal(receipt.apiKey, undefined)
