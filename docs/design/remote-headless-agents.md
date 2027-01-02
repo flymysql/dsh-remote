@@ -103,19 +103,19 @@
 
 > 排序理由：M1 排最前，是因为 watch-and-fix / 通知 / 增量镜像直接决定「无人任务敢不敢真的无人」，是其余一切的价值放大器；M2 紧跟其后回应云端自托管目标场景；M3 协议扩展可与 M2 并行，因为新 driver 接入不影响已稳定的核心。
 
-### M0 — 合并前（P0，已完成 / 随 PR #740 收口）
-- **0.1 合并主干**：PR #738（1/3）与 PR #741（2/3，含 `pi` `models.json` `$DSH_REMOTE_AGENT_API_KEY` 修复）已合入 `main`；PR #740（3/3）收口合并。
-- **0.2 `pi` `revise(resume)` 接线**：自动记录并在修订时携带前任务 `sessionDir`（支持从离线回执 `planId` 或 `resumeFromJobId` 自动解析）。
-- **0.3 用户文档补齐**：在中英文参考文档补齐 `rw_remote_agent` 14 个 action（路由 13 个 + `distill_memory`）与单次授权 consent 闭环流程图。
-- **0.4 `measurements[]` 措辞对齐**：明确 M0 为声明记录、独立重跑与 drift 统计在 M1.5 交付。
+### M0 — 合并前（P0，✅ 已全部合入 `main`）
+- **✅ 0.1 合并主干**：PR #738（1/3）、PR #741（2/3，含 `pi` `models.json` `$DSH_REMOTE_AGENT_API_KEY` 修复）与 PR #740（3/3）均已合入 `main`。
+- **✅ 0.2 `pi` `revise(resume)` 接线**：自动记录并在修订时携带前任务 `sessionDir`（支持从离线回执 `planId` 或 `resumeFromJobId` 自动解析）。
+- **✅ 0.3 用户文档补齐**：在中英文参考文档补齐 `rw_remote_agent` 全部 action 与单次授权 consent 闭环流程图。
+- **✅ 0.4 实用补位（PR #742 已合入）**：单选/多选远端无头子 Agent 安装器（默认 `dsh-headless`，支持版本锁定与设置页可视化安装）。
 
-### M1 — 可见性与验收闭环（第一优先）
-- **1.1 增量镜像**：远端改动持续镜像到本地 mirror，运行中即可早期反馈（对标 Amp `amp sync`）。
-- **1.2 Evolving `TASK.md` checklist + checkpoint commit**：逐项勾选推进，每次 checkpoint commit 内嵌事件日志锚（对标 Copilot）。
-- **1.3 完成通知**：终态 / `WAITING_FOR_USER` 出站推送，payload 含 usage / exit / diff stat（对标 Codex notify、Antigravity Inbox）。
-- **1.4 `watch-and-fix`**：终态后按预选 blocker 自动派发**有界**修复 session，人工终审（对标 Copilot Agent Merge）。
-- **1.5 `measurements` 执行器**：在独立环境中重跑量化声明脚本并记录 drift（对标 Cursor orchestrate）。
-- **1.6 特权 CI 门**：agent 触发的带 secrets 工作流「批准才跑」成文并接入检查。
+### M1 — 可见性与验收闭环（第一优先，当前 5/6 已完成）
+- **⏳ 1.1 增量镜像**：远端改动持续镜像到本地 mirror，运行中即可早期反馈（对标 Amp `amp sync`；下一步先落 `status(sync: true)` 简版）。
+- **✅ 1.2 Evolving `TASK.md` checklist + checkpoint commit**：写端协议注入 + 读端 `remoteAgentStatusScript` 回读 `TASK.md` → `parseTaskChecklist` → 工具/路由/UI 展示 `X/Y` 进度（PR #743）。
+- **✅ 1.3 完成通知**：脱敏通知载荷 `buildCompletionNotification` + 去重 `onCompletionNotification` 投递 hook（PR #743）。
+- **✅ 1.4 `watch-and-fix`**：`action="watch_fix"` 有界修复循环，默认关闭（`repairLimit = 0`），显式开启后在 `verifyOk === false` / `measurementsOk === false` 时派发 `revise(handoff)`、记录 `{ type: 'repair-round' }` artifact 并受 `repairLimit` 上限约束（对标 Copilot Agent Merge）。
+- **✅ 1.5 `measurements` 执行器**：`action="measure"` 独立重跑量化声明脚本、脱敏优先于取数、计算 baseline drift 与容差判定并入回执（PR #743）。
+- **✅ 1.6 特权 CI 门**：已成文写入红线 #7 与 `buildRepairHandoffPrompt` 提示词红线——agent 触发的带 secrets 工作流一律批准才跑，自愈循环严禁绕过。
 
 ### M2 — 会话恢复与云端自托管
 - **2.1 恢复语义清单**：明确列出各 driver 恢复什么 / 不恢复什么 / 哪些 flags 必须重传。
