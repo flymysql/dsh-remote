@@ -51,6 +51,11 @@ test('rw_remote_agent tool is registered and answers action="drivers"', async ()
     assert.equal(offlinePlans.status, 200)
     assert.equal(offlinePlans.json.offline, true)
     assert.deepEqual(offlinePlans.json.plans, [])
+
+    const inbox = await host.call('/dsh-remote/remote-agents?action=inbox', { method: 'GET' })
+    assert.equal(inbox.status, 200)
+    assert.equal(inbox.json.offline, true)
+    assert.deepEqual(inbox.json.items, [])
   } finally {
     await host.dispose()
   }
