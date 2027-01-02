@@ -61,8 +61,8 @@
 
 1. **审批只在派发时发生**：复用 `ssh-recipe.js` 状态机（SHA-256 内容指纹 + 10 分钟有效期 + 目标机器/目录锁定 + 派发前先落 `UNCONFIRMED` 回执防重复派发）。launch consent 一次性覆盖任务内容、权限档、审批策略（恒定 `--approval-policy never`）、分层超时、显式 `addDirs`、provider 模式，以及 **验收三元组**：
    - `acceptance[]`：人类可读验收标准；
-   - `verify`：可执行检查配方（独立 verifier 在干净环境重测，不采信主 Agent 自述）；
-   - `measurements[]`：量化指标声明（独立脚本重跑并记录 drift）。
+   - `verify`：可执行检查配方（通过 `action="verify"` 在远端独立重跑，不采信主 Agent 自述，并将结果作为 `{ type: 'verify' }` artifact 追加进回执）；
+   - `measurements[]`：量化指标声明（M0 阶段仅记录于计划与回执中供人工/下轮核对；独立脚本重跑与 drift 记录安排在 M1.5 实现）。
 2. **运行中监督（不打断的 Steer）**：`monitor.py` 在 `0700` 任务目录维护 `control-queue.jsonl`，本地可在断线前或运行中投递追加指令/授权，由无头 Agent 在下一次工具调用边界消费，不打断当前动作。
 3. **双模式修订闭环（`revise`）**：
    - `mode: "resume"`（原地保守续写）：携带 `--session-id` 并强制重传 `--permission-mode`、`--approval-policy never` 与 `addDirs`；
@@ -82,16 +82,62 @@
 - **纯出站、零入站**：远端主机作为「持久开发环境」（保留依赖、工具链与 `remote-own` 登录态），客户端断开不停止远端 `monitor.py`；
 - **挂起 ≠ 终止**：当任务进入 `waiting_for_user` 软终态时零成本暂停，不消耗 Token；客户端重连即按 `since` 触发状态同步与唤醒，通过 `revise`（`resume` 或 `handoff`）继续推进。
 
-## 4. 安全红线
+## 4. 持久红线（8 条，任何阶段不得回退）
 
-1. **特权 CI 红线**：由离线 Agent 推送的分支/PR 默认**不得自动触发持有生产 secrets 的特权 CI 工作流**，必须经人工审核批准后放行；任何自愈/watch 循环严禁绕过此限制。
-2. **凭据不进 argv / meta / 回执**：API Key 仅经 `monitor.py` stdin 注入内存环境或 `0600` 临时文件（`pi` 的 `models.json` 使用 `"apiKey": "$DSH_REMOTE_AGENT_API_KEY"` 环境插值）；正常/异常退出在 `finally` 清理，且 `jobs.py` 巡检清扫 `SIGKILL` 残留。
-3. **Transcript 即敏感数据**：重放日志、Walkthrough 摘要与 `distill_memory` 写盘前均经过 `secret-scan` 截断前脱敏。
-4. **Workspace Trust**：`remote-own` 模式下远端 Agent 会读取仓库内配置与 hooks，对不可信仓库存在 prompt 注入风险；`--add-dir` 默认关闭、仅任务级显式授权。
+1. **零凭据外发缺省 + `allowInherit` 显式选入**：默认 `providerMode='remote-own'`、`allowInherit === true` 显式选入；未授权时绝不读取或外发本机密钥，API Key 绝不暴露为模型工具参数。
+2. **argv-only + stdin prompt**：所有子进程启动严格数组 `argv`（禁用 shell 拼接），prompt 与凭据仅经 stdin / `0600` 临时文件传递，正常/异常退出在 `finally` 清理并由 `jobs.py` 巡检清扫 `SIGKILL` 残留。
+3. **无入站端口**：坚持纯出站 SSH / 出站 worker 拉取，不在远端暴露任何监听公网的入站服务。
+4. **secret-scan 全链路**：归一摘要、重放日志、Walkthrough、`verify` 输出与 `distill_memory` 写盘前均先经 `secret-scan` 脱敏再截断。
+5. **单次授权**：计划携带 SHA-256 `digest` + `promptDigest` + 10 分钟 TTL + 目标机器/目录锁定 + 派发前原子 `claim` 落 `UNCONFIRMED` 回执。
+6. **无人值守审批恒 `never`**：审批只在派发时发生，运行期恒为 `--approval-policy never`，未批准动作立即拒绝并记为 `blocked` 事件进入 `WAITING_FOR_USER`，绝不挂起等待。
+7. **特权 CI 批准门**：由离线 Agent 推送的分支/PR 默认**不得自动触发持有生产 secrets 的特权 CI 工作流**，必须经人工审核批准后放行；任何自愈/watch 循环严禁绕过此限制。
+8. **worktree 隔离 + diff 验收**：任务在独立 worktree 中执行，`--add-dir` 默认关闭、仅任务级显式授权；验收以真实 `git diff` + 独立 `verify` 输出为准。
 
-## 5. 分阶段实施路线
+**明确不做（反模式清单）**
+- 不引入中心化 relay（吸取 vibe-kanban 关停教训）；
+- 不在运行期挂起等待人工实时审批；
+- 不强行合并远端无头 Agent 的私有会话格式到本地 DSH 主会话；
+- 不提供默认全访问（always-approve）无头模式。
 
-- **PR 1（#738，已合入）**：设计文档 + `remote-agent-driver.js` + `remote-agent-provider.js` + 单元测试。
-- **PR 2（#741）**：`monitor.py`（`state.json` 事实源、exit 100 计划性重启、`control-queue.jsonl` steer 队列、分层超时、`agentSessionDirFlag`）+ `jobs.py`（SIGKILL 残留清扫）+ `remote-agent-plan.js`（单次授权计划、8 态回执、`acceptance`/`verify`/`measurements` 三元组、`since` 增量过滤、`artifacts[]`、`sessionCount`）+ `remote-agent-job.js`。
-- **PR 3（#740）**：`rw_remote_agent` 工具与 `/dsh-remote/remote-agents` 路由（`drivers` / `probe` / `plan` / `execute_plan` / `list_plans` / `inbox` / `list` / `steer` / `launch` / `revise(resume|handoff)` / `status` / `cancel` / `distill_memory`）。
-- **Phase 2（后续迭代）**：`amp sync` 式增量镜像到本地 mirror、Playbook 可命名复用模板化 recipe、`droid`/`pi` stdin JSON-RPC 运行中注入、OTel `gen_ai.*` 事件词表对齐、`watch-and-fix` 有界修复循环。
+## 5. 完整演进路线图
+
+> 排序理由：M1 排最前，是因为 watch-and-fix / 通知 / 增量镜像直接决定「无人任务敢不敢真的无人」，是其余一切的价值放大器；M2 紧跟其后回应云端自托管目标场景；M3 协议扩展可与 M2 并行，因为新 driver 接入不影响已稳定的核心。
+
+### M0 — 合并前（P0，已完成 / 随 PR #740 收口）
+- **0.1 合并主干**：PR #738（1/3）与 PR #741（2/3，含 `pi` `models.json` `$DSH_REMOTE_AGENT_API_KEY` 修复）已合入 `main`；PR #740（3/3）收口合并。
+- **0.2 `pi` `revise(resume)` 接线**：自动记录并在修订时携带前任务 `sessionDir`（支持从离线回执 `planId` 或 `resumeFromJobId` 自动解析）。
+- **0.3 用户文档补齐**：在中英文参考文档补齐 `rw_remote_agent` 14 个 action（路由 13 个 + `distill_memory`）与单次授权 consent 闭环流程图。
+- **0.4 `measurements[]` 措辞对齐**：明确 M0 为声明记录、独立重跑与 drift 统计在 M1.5 交付。
+
+### M1 — 可见性与验收闭环（第一优先）
+- **1.1 增量镜像**：远端改动持续镜像到本地 mirror，运行中即可早期反馈（对标 Amp `amp sync`）。
+- **1.2 Evolving `TASK.md` checklist + checkpoint commit**：逐项勾选推进，每次 checkpoint commit 内嵌事件日志锚（对标 Copilot）。
+- **1.3 完成通知**：终态 / `WAITING_FOR_USER` 出站推送，payload 含 usage / exit / diff stat（对标 Codex notify、Antigravity Inbox）。
+- **1.4 `watch-and-fix`**：终态后按预选 blocker 自动派发**有界**修复 session，人工终审（对标 Copilot Agent Merge）。
+- **1.5 `measurements` 执行器**：在独立环境中重跑量化声明脚本并记录 drift（对标 Cursor orchestrate）。
+- **1.6 特权 CI 门**：agent 触发的带 secrets 工作流「批准才跑」成文并接入检查。
+
+### M2 — 会话恢复与云端自托管
+- **2.1 恢复语义清单**：明确列出各 driver 恢复什么 / 不恢复什么 / 哪些 flags 必须重传。
+- **2.2 outbound worker 模型**：NAT 后主机出站拉取认领队列（原子 claim、持久 worker 身份、`suspended ≠ 终止`、恢复同 cwd + 持久卷）（对标 Devin Outposts、copilotd）。
+- **2.3 持久开发环境**：跨任务保留依赖/登录态 + 声明式 setup steps 预检 + 环境指纹入首事件（对标 Droid Computers）。
+- **2.4 append-only 事件 journal**：远端落盘带轮转上限的 JSONL 事件日志，补齐 head/tail 各 256KB 的中段丢失（对标 Codex rollout、OpenHands）。
+
+### M3 — 互操作与协议（可与 M2 并行）
+- **3.1 OTel `gen_ai.*` 词表对齐**：归一事件对齐 OTel GenAI 语义约定，直接接入现成 Grafana / 告警巡检栈。
+- **3.2 新 driver**：接入 `codex exec`、`claude -p --output-format stream-json --resume`、`opencode`、`gemini`。
+- **3.3 RPC 双向通道**：`pi --mode rpc` / `droid stream-jsonrpc`，将 steer 从约定队列文件升级为协议级双向通道。
+- **3.4 `spawn` / `wait` / `result` 原语**：独立 verifier 在干净环境执行验收。
+
+### M4 — 知识沉淀与复用
+- **4.1 Playbook 模板化**：将已验证 plan 固化为可命名 dispatch 模板，模板即预授权范围（对标 Devin Playbooks）。
+- **4.2 定时派发**：接入 DSH schedule 系统，支持夜间长任务与周期巡检（对标 goose schedule）。
+- **4.3 Wiki 化沉淀**：`distill_memory` 条目附来源锚点，定期汇总为项目知识库（对标 Devin Wiki）。
+
+### Phase 3 — 生态与深化
+- **5.1 多机并行编排 + 聚合看板**（对标 Cursor 2.0、vibe-kanban）。
+- **5.2 Egress 白名单 / 凭据 broker**：云端自托管必配（对标 Antigravity network secrets）。
+- **5.3 Workspace Trust**：远端仓库自身配置/hooks 的信任分级。
+- **5.4 成本护栏**：per-task token / cost 上限执行策略。
+- **5.5 重构任务的差分验证**（对标 Amp shadow systems）。
+- **5.6 声明式预授权规则文件**（对标 Codex `.rules` / execpolicy）。

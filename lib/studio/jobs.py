@@ -238,6 +238,7 @@ def jobs(req, *, recipe=None, ctest=None, agent=None):
             **({"ctest": ctest} if ctest is not None else {}),
             **({"containerControl": "stdin-v1"} if docker_exec else {}),
             **({"agentDriver": str(agent["driver"]), "agentProvider": agent.get("providerSummary") or dict(source="remote-own")} if agent is not None else {}),
+            **({"agentSessionDir": str(agent["sessionDir"]) if agent.get("sessionDir") else str(task / "session")} if agent is not None and (agent.get("sessionDir") or agent.get("agentSessionDirFlag")) else {}),
         ))
         monitor_opts = dict(argv=argv, timeout=timeout, dockerExec=docker_exec)
         if recipe is not None:
