@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -116,6 +116,68 @@ test('Git ref CAS allows exactly one worker to claim refs/cas/claims/<planId>', 
   assert.equal(status.queued, true)
   assert.equal(status.claimed, true)
   assert.equal(status.claim.workerId, 'worker-alpha')
+
+  // Expired lease can be atomically taken over via --force-with-lease
+  const futureNow = Date.now() + 7200 * 1000
+  const takeover = queueClaimAtomically({
+    repoDir: workerB,
+    planId: plan.planId,
+    workerId: 'worker-beta',
+    cwd: '/srv/app',
+    now: futureNow,
+  })
+  assert.equal(takeover.claimed, true)
+  assert.equal(takeover.tookOverExpiredLease, true)
+  assert.equal(takeover.previousWorkerId, 'worker-alpha')
+  const afterTakeover = queueReadStatus({ repoDir: controller, planId: plan.planId })
+  assert.equal(afterTakeover.claim.workerId, 'worker-beta')
+})
+
+const hasPython3 = spawnSync('python3', ['--version'], { stdio: 'ignore' }).status === 0
+
+test('defaultExecuteEnvelope waits for detached monitor.py completion and publishes COMPLETED walkthrough', { skip: process.platform === 'win32' || !hasPython3 }, async (t) => {
+  const { root, controller, workerA } = setupBareQueueRepos(t)
+  const home = path.join(root, 'plans')
+  const fakeBin = path.join(root, 'bin')
+  const workDir = path.join(root, 'work')
+  mkdirSync(fakeBin, { recursive: true })
+  mkdirSync(workDir, { recursive: true })
+  writeFileSync(path.join(workDir, 'TASK.md'), '- [x] All checks\n')
+
+  const fakePi = path.join(fakeBin, 'pi')
+  writeFileSync(fakePi, `#!/usr/bin/env python3
+import json, sys, time
+_ = sys.stdin.read()
+time.sleep(0.15)
+print(json.dumps({"type": "message_end", "message": {"role": "assistant", "content": [{"type": "text", "text": "Finished queued job cleanly"}]}}), flush=True)
+print(json.dumps({"type": "agent_settled"}), flush=True)
+`)
+  chmodSync(fakePi, 0o755)
+
+  const plan = createRemoteAgentPlan({
+    home,
+    target: 'cloud-1',
+    cwd: workDir,
+    driverId: 'pi',
+    prompt: 'run real monitor',
+  })
+  queueSubmit({ repoDir: controller, plan, prompt: 'run real monitor' })
+
+  const origPath = process.env.PATH
+  const origHome = process.env.HOME
+  process.env.PATH = `${fakeBin}:${origPath || ''}`
+  process.env.HOME = path.join(root, 'worker-home')
+  mkdirSync(process.env.HOME, { recursive: true })
+  try {
+    const res = await runWorkerOnce({ repoDir: workerA, workerId: 'real-worker-1' })
+    assert.equal(res.claimed, true)
+    assert.equal(res.receipt.status, 'COMPLETED')
+    assert.match(res.receipt.walkthrough.summary, /Finished queued job cleanly/)
+    assert.equal(res.receipt.walkthrough.checklist?.completed, 1)
+  } finally {
+    process.env.PATH = origPath
+    process.env.HOME = origHome
+  }
 })
 
 test('end-to-end outbound worker loop via routes: queue_submit -> worker claim/execute -> queue_status + notification', async (t) => {
