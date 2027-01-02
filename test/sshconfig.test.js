@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseSshConfig, importableEntries } from '../lib/sshconfig.js'
+import { parseSshConfig, importableEntries, findSshAliasForTarget } from '../lib/sshconfig.js'
 
 const SAMPLE = `
 # comment
@@ -76,4 +76,44 @@ test('parseSshConfig: the keyword=value form is parsed like the spaced form', ()
   assert.equal(c.hostName, '1.2.3.4')
   assert.equal(c.port, 2300)
   assert.equal(c.user, 'ops')
+})
+
+test('findSshAliasForTarget: matches unique concrete alias by hostName, port and user', () => {
+  const text = `
+Host build
+  HostName 9.134.186.191
+  User mmdev
+  Port 36000
+
+Host prod-any
+  HostName 10.0.0.5
+
+Host prod-root
+  HostName 10.0.0.5
+  User root
+
+Host dup-a
+  HostName 10.0.0.8
+  User ubuntu
+
+Host dup-b
+  HostName 10.0.0.8
+  User ubuntu
+
+Host 10.0.0.9
+  User ubuntu
+
+Host *
+  ServerAliveInterval 60
+`
+  assert.equal(findSshAliasForTarget({ host: '9.134.186.191', port: 36000, username: 'mmdev' }, { text }), 'build')
+  assert.equal(findSshAliasForTarget({ host: '9.134.186.191', port: 22, username: 'mmdev' }, { text }), '')
+  // Exact user match wins over user-less Host block on the same host+port
+  assert.equal(findSshAliasForTarget({ host: '10.0.0.5', port: 22, username: 'root' }, { text }), 'prod-root')
+  // Falls back to user-less Host block when username has no exact match
+  assert.equal(findSshAliasForTarget({ host: '10.0.0.5', port: 22, username: 'ubuntu' }, { text }), 'prod-any')
+  // Ambiguous duplicate aliases return ''
+  assert.equal(findSshAliasForTarget({ host: '10.0.0.8', port: 22, username: 'ubuntu' }, { text }), '')
+  // Literal self-host Host block is not treated as an alias
+  assert.equal(findSshAliasForTarget({ host: '10.0.0.9', port: 22, username: 'ubuntu' }, { text }), '')
 })
